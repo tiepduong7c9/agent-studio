@@ -67,6 +67,16 @@ export interface AcpUsage {
 }
 
 /** One rate-limit window from the Anthropic OAuth usage endpoint. */
+/** One MCP server a session loaded, as the SDK reports it at the start of a
+ *  turn. status is 'connected' | 'failed' | 'needs-auth' | 'pending' |
+ *  'disabled' (kept a string so newer values pass through); source is where it
+ *  is configured ('user', 'project', 'local', 'plugin', 'sdk', …) when known. */
+export interface AcpMcpServer {
+  name: string
+  status: string
+  source?: string
+}
+
 export interface AcpUsageWindow { utilization: number; resets_at: string }
 /** Subscription usage across the account's rate-limit windows. */
 export interface AcpUsageData {
@@ -104,6 +114,8 @@ export interface AcpSnapshot {
   modelState?: any
   effortState?: any
   usage?: AcpUsage | null
+  /** null until the session's first turn reports its MCP servers. */
+  mcpServers?: AcpMcpServer[] | null
   schedule?: SessionSchedule | null
   loading?: boolean
   /** First seq of the adapter that produced this snapshot. Held events below it
