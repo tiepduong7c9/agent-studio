@@ -23,6 +23,7 @@ import { useDrafts } from '../acp/drafts-store'
 import { useBookmarksStore, useSessionBookmarks, type Bookmark as ThreadBookmark } from '../acp/bookmarks-store'
 import { relTime } from '../session-format'
 import { fileTabId, planTabId, useTabsStore } from '../tabs-store'
+import { makeMatcher, pathTokens, type FileMatch, type FileMatcher } from '../acp/file-refs'
 import type { ProjectInfo } from '../../../shared/types'
 
 import './AcpThread.css'
@@ -31,62 +32,19 @@ const acp = () => window.studio.acp
 
 const fileBaseName = (p: string): string => p.split('/').pop() || p
 
-// Collapse "." and ".." segments in a posix path, keeping it absolute.
-function normalizePosix(path: string): string {
-  const out: string[] = []
-  for (const seg of path.split('/')) {
-    if (seg === '' || seg === '.') continue
-    if (seg === '..') out.pop()
-    else out.push(seg)
-  }
-  return '/' + out.join('/')
-}
-
 // Carries everything the assistant markdown needs to turn a file path it
-// mentions into an openable editor tab: the set of the project's files (relative
-// to root, so only real files linkify), the project root, the session cwd
-// (relative paths are resolved against it), and the opener.
-type FileMatch = { rel: string; abs: string }
+// mentions into an openable editor tab: a resolver built from the project's
+// files (see acp/file-refs.ts — only real files linkify, relative paths resolve
+// against the session cwd), and the opener.
 type FileRefCtx = {
   /** Resolve a raw path token to a project file, or null. */
-  match: ((token: string) => FileMatch | null) | null
+  match: FileMatcher | null
   open: (absPath: string) => void
 }
 const FileRefContext = createContext<FileRefCtx | null>(null)
 
-// Build a resolver from the project's file index: maps a raw path token to the
-// project file it names, or null. Accepts a path relative to the session cwd,
-// relative to the project root, an absolute path under root, or an unambiguous
-// basename; a trailing :line[:col] reference is stripped. Returns null unless it
-// names a real project file, so prose like `arr.length` or a URL never matches.
-function makeMatcher(
-  files: Set<string> | null,
-  root: string | null,
-  cwd: string | null
-): ((token: string) => FileMatch | null) | null {
-  if (!files || !root) return null
-  const r = root.replace(/\/+$/, '')
-  // basename → rel, but only where a basename names exactly one file (null marks
-  // an ambiguous basename, so it never resolves to an arbitrary match).
-  const byBase = new Map<string, string | null>()
-  for (const rel of files) {
-    const base = rel.slice(rel.lastIndexOf('/') + 1)
-    byBase.set(base, byBase.has(base) ? null : rel)
-  }
-  const hit = (rel: string): FileMatch | null => (files.has(rel) ? { rel, abs: `${r}/${rel}` } : null)
-  const under = (abs: string): FileMatch | null =>
-    abs.startsWith(r + '/') ? hit(abs.slice(r.length + 1)) : null
-  return (token: string) => {
-    const p = token.replace(/:\d+(?::\d+)?$/, '') // drop a trailing line[:col] ref
-    if (!p) return null
-    if (p.startsWith('/')) return under(normalizePosix(p))
-    if (cwd) { const m = under(normalizePosix(`${cwd}/${p}`)); if (m) return m }
-    const m = under(normalizePosix(`${r}/${p}`))
-    if (m) return m
-    if (!p.includes('/')) { const rel = byBase.get(p); if (rel) return hit(rel) }
-    return null
-  }
-}
+// How long a directory listing used to confirm unindexed files stays fresh.
+const DIR_PROBE_TTL_MS = 5000
 
 // hast node builder for a matched file path — a clickable inline <code>.
 function fileRefNode(text: string, m: FileMatch): unknown {
@@ -100,35 +58,30 @@ function fileRefNode(text: string, m: FileMatch): unknown {
 
 // rehype plugin: scan text (prose and inline code alike) for tokens that name a
 // project file and turn them into clickable <code class="acp-fileref"> nodes.
-// Fenced code (under <pre>) and link text (<a>) are left untouched.
-function rehypeFileRefs(match: (t: string) => FileMatch | null) {
-  const PATH_RE = /[A-Za-z0-9_@+.~/-]+/g
-  const TRAILING = /[).,;:'"`\]}!?]+$/
+// A fenced block whose whole content is one path is made clickable too; other
+// fenced code (under <pre>) and link text (<a>) are left untouched.
+function rehypeFileRefs(match: FileMatcher) {
   // Split a text value into text + file-ref nodes, or null if nothing matched.
   const splitText = (value: string): unknown[] | null => {
     const out: unknown[] = []
     let last = 0
     let changed = false
-    let m: RegExpExecArray | null
-    PATH_RE.lastIndex = 0
-    while ((m = PATH_RE.exec(value))) {
-      const raw = m[0]
-      const core = raw.replace(TRAILING, '') // strip prose punctuation for display
-      if (!core || (!core.includes('/') && !/\.[A-Za-z0-9]+$/.test(core))) continue
-      const hit = match(core)
+    for (const { index, text } of pathTokens(value)) {
+      const hit = match(text)
       if (!hit) continue
       changed = true
-      if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) })
-      out.push(fileRefNode(core, hit))
-      last = m.index + core.length
+      if (index > last) out.push({ type: 'text', value: value.slice(last, index) })
+      out.push(fileRefNode(text, hit))
+      last = index + text.length
     }
     if (!changed) return null
     if (last < value.length) out.push({ type: 'text', value: value.slice(last) })
     return out
   }
   const annotateCode = (node: any) => {
-    const text = (node.children ?? []).map((c: any) => (c.type === 'text' ? c.value : '')).join('')
-    const hit = match(text.trim())
+    const text = (node.children ?? []).map((c: any) => (c.type === 'text' ? c.value : '')).join('').trim()
+    if (!text || text.includes('\n')) return
+    const hit = match(text)
     if (!hit) return
     const props = (node.properties = node.properties || {})
     const cn = props.className
@@ -146,7 +99,12 @@ function rehypeFileRefs(match: (t: string) => FileMatch | null) {
       } else if (child.type === 'element' && child.tagName === 'code') {
         annotateCode(child) // inline code (block code lives under <pre>, skipped below)
         next.push(child)
-      } else if (child.type === 'element' && (child.tagName === 'pre' || child.tagName === 'a')) {
+      } else if (child.type === 'element' && child.tagName === 'pre') {
+        // A fenced block holding just a path: make its <code> clickable.
+        const els = (child.children ?? []).filter((c: any) => c.type === 'element')
+        if (els.length === 1 && els[0].tagName === 'code') annotateCode(els[0])
+        next.push(child)
+      } else if (child.type === 'element' && child.tagName === 'a') {
         next.push(child) // leave fenced code and existing links alone
       } else {
         visit(child)
@@ -874,9 +832,50 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
     )
   }, [workspace?.id, sid])
 
+  // Files the index doesn't list — gitignored ones (an agent home ignores its
+  // work/ and repos/ folders) or ones written after the index loaded — are
+  // confirmed on demand: the matcher asks to probe a file-shaped path, and the
+  // probe lists its directory through the workspace's provider (so it works on
+  // SSH hosts too). Confirmed paths land in `onDisk`, which rebuilds the matcher
+  // and re-renders the messages with the link. Listings are cached briefly per
+  // directory; a miss can be re-probed once the listing goes stale.
+  const probeWsId = workspace?.id ?? null
+  const [onDisk, setOnDisk] = useState<ReadonlySet<string>>(() => new Set())
+  const dirListings = useRef(new Map<string, { at: number; names: Promise<Set<string> | null> }>())
+  const probing = useRef(new Set<string>())
+  useEffect(() => {
+    dirListings.current.clear()
+    probing.current.clear()
+    setOnDisk(new Set())
+  }, [probeWsId])
+  const probeFile = useCallback((abs: string) => {
+    if (!probeWsId || probing.current.has(abs)) return
+    probing.current.add(abs)
+    const slash = abs.lastIndexOf('/')
+    const dir = abs.slice(0, slash) || '/'
+    const name = abs.slice(slash + 1)
+    let listing = dirListings.current.get(dir)
+    if (!listing || Date.now() - listing.at > DIR_PROBE_TTL_MS) {
+      const names = window.studio.readDir(probeWsId, dir)
+        .then((res) => (res.ok ? new Set(res.data.filter((e) => e.kind === 'file').map((e) => e.name)) : null))
+        .catch(() => null)
+      listing = { at: Date.now(), names }
+      dirListings.current.set(dir, listing)
+    }
+    listing.names.then((names) => {
+      if (names?.has(name)) setOnDisk((prev) => (prev.has(abs) ? prev : new Set(prev).add(abs)))
+      else probing.current.delete(abs) // not there (yet): allow a later re-check
+    })
+  }, [probeWsId])
+
   const fileCtx = useMemo<FileRefCtx>(
-    () => ({ match: makeMatcher(projectFiles, wsRoot, cwd), open: openProjectFile }),
-    [projectFiles, wsRoot, cwd, openProjectFile]
+    () => ({
+      match: projectFiles && wsRoot
+        ? makeMatcher({ files: projectFiles, root: wsRoot, cwd, exists: (abs) => onDisk.has(abs), probe: probeFile })
+        : null,
+      open: openProjectFile
+    }),
+    [projectFiles, wsRoot, cwd, onDisk, probeFile, openProjectFile]
   )
 
   // Slash-command autosuggest: active only while typing the command token — a

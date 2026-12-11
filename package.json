@@ -15,6 +15,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "check:sandbox-probe": "node scripts/check-sandbox-probe.mjs",
+    "check:file-refs": "node scripts/check-file-refs.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "package": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder"
