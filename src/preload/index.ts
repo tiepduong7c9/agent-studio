@@ -29,8 +29,21 @@ import type {
   SshConnectOptions,
   TransferProgress
 } from '../shared/types'
+import type { SandboxCheck } from '../shared/sandbox-check'
 
 const api = {
+  /** Can agent commands be sandboxed on each host? (bwrap/socat/userns on Linux) */
+  sandbox: {
+    /** Results already known (checked on connect). */
+    list: (): Promise<SandboxCheck[]> => ipcRenderer.invoke('sandbox:list'),
+    /** Run the check again for a host key ('local' or 'ssh:user@host'). */
+    check: (hostKey: string): Promise<SandboxCheck> => ipcRenderer.invoke('sandbox:check', hostKey),
+    onStatus: (cb: (check: SandboxCheck) => void): (() => void) => {
+      const h = (_e: unknown, check: SandboxCheck) => cb(check)
+      ipcRenderer.on('sandbox:status', h)
+      return () => ipcRenderer.removeListener('sandbox:status', h)
+    }
+  },
   /** Folder to open automatically on launch (STUDIO_OPEN_PATH) */
   initialProjectPath: process.env.STUDIO_OPEN_PATH || null,
   /** Dev aid: render sample sessions (STUDIO_DEMO_SESSIONS=1) */

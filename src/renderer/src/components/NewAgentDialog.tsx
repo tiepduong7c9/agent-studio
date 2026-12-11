@@ -4,6 +4,7 @@ import type { SessionMeta } from '../../../shared/acp'
 import { randomLook, useCharactersStore, type Character } from '../characters-store'
 import { CharacterAvatar } from './CharacterAvatar'
 import { AccountPicker } from './AccountPicker'
+import { SandboxNote } from './SandboxWarning'
 import { AllowedFoldersEditor, FOLDERS_HELP, GhToggle, ipcError } from './AgentSettingsDialog'
 
 // New agent: a face, a name, an optional one-line role, and the host it lives
@@ -128,6 +129,7 @@ export function NewAgentDialog({
             </label>
           </div>
         </div>
+        <SandboxNote host={host || null} />
         <div className="agent-settings-section">
           <div className="agent-settings-label">Allowed folders</div>
           <div className="agent-settings-help">{FOLDERS_HELP} You can change them later.</div>
