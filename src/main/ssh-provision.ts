@@ -5,7 +5,8 @@ import type { Client as SshClient, SFTPWrapper } from 'ssh2'
 import { sshExec, shellQuote } from './ssh-exec'
 
 // Bootstrap the engine onto a remote host, VS Code Server-style: check whether
-// the matching version is already installed under ~/.agent-studio-server/<ver>/,
+// the matching engine is already installed under ~/.agent-studio-server/<id>/
+// (id = VERSION+BUILD_ID, so any engine code change re-provisions),
 // and if not, SFTP-upload the packed tarball and extract it. Returns the remote
 // server directory (relative to the remote home).
 //
@@ -61,8 +62,8 @@ export async function resolveRemoteNode(client: SshClient): Promise<{ path: stri
   return { path: nodePath, version }
 }
 
-export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, version: string): Promise<ProvisionResult> {
-  const remoteDir = `${BASE}/${version}`
+export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, engineId: string): Promise<ProvisionResult> {
+  const remoteDir = `${BASE}/${engineId}`
 
   // Resolve the remote Node runtime first, then use its absolute path for every
   // subsequent `node` call — a login shell (sh -lc) may not have it on PATH.
@@ -70,11 +71,11 @@ export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, vers
   const nodeCmd = shellQuote(node.path)
   const cliPath = shellQuote(`${remoteDir}/dist/cli.js`)
 
-  // Already provisioned at the right version? (cli.js prints its version.)
+  // Already provisioned with this exact engine? (cli.js prints its ENGINE_ID.)
   // Compare the last non-empty line, since a login shell (sh -lc) may emit
   // banner/MOTD/nvm output to stdout before the command's own output.
   const check = await sshExec(client, `${nodeCmd} ${cliPath} version 2>/dev/null || true`)
-  if (lastLine(check.stdout) !== version) {
+  if (lastLine(check.stdout) !== engineId) {
     const tgz = localTarball()
     if (!fs.existsSync(tgz)) {
       throw new Error(`Engine tarball not found at ${tgz}. Build it with: (cd engine && npm run pack)`)
@@ -89,7 +90,7 @@ export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, vers
 
     // Verify the install responds.
     const verify = await sshExec(client, `${nodeCmd} ${cliPath} version`)
-    if (lastLine(verify.stdout) !== version) {
+    if (lastLine(verify.stdout) !== engineId) {
       throw new Error(`Engine provisioning verification failed (got '${lastLine(verify.stdout)}').`)
     }
   }
@@ -100,6 +101,21 @@ export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, vers
   await ensureRemoteNative(client, remoteDir, node.path)
 
   return { remoteDir, nodePath: node.path }
+}
+
+/** Best effort: remove engine installs other than `keepDir` (and the shared
+ *  natives/ cache) from ~/.agent-studio-server/. Call once the current engine's
+ *  daemon is up — its ensure-daemon has retired any older daemon by then. */
+export async function pruneOldEngines(client: SshClient, keepDir: string): Promise<void> {
+  const keep = path.posix.basename(keepDir)
+  await sshExec(client, [
+    `cd "$HOME"/${shellQuote(BASE)} 2>/dev/null || exit 0`,
+    'for d in */; do',
+    '  d=${d%/}',
+    `  case "$d" in natives|${shellQuote(keep)}|'*') continue;; esac`,
+    '  rm -rf -- "./$d"',
+    'done'
+  ].join('\n'))
 }
 
 // Make sure the remote engine has the Claude native binary for ITS OWN platform.

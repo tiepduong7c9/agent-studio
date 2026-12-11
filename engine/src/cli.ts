@@ -2,9 +2,9 @@
 // SSH exec during remote bootstrap. Subcommands:
 //   daemon        run the daemon in the foreground
 //   connect-info  ensure the daemon is up, print { socket, version } as JSON
-//   version       print the engine version (used for provisioning version checks)
+//   version       print the engine identity, VERSION+BUILD_ID (provisioning checks it)
 
-import { SOCKET_PATH, VERSION } from './constants.js'
+import { SOCKET_PATH, ENGINE_ID } from './constants.js'
 import { ensureDaemon } from './ensure-daemon.js'
 
 async function main(): Promise<void> {
@@ -19,13 +19,13 @@ async function main(): Promise<void> {
       // Ensure a daemon is running on this host, then tell the client where to
       // reach it. The client streamlocal-forwards to `socket` over SSH.
       await ensureDaemon()
-      process.stdout.write(JSON.stringify({ socket: SOCKET_PATH, version: VERSION }) + '\n')
+      process.stdout.write(JSON.stringify({ socket: SOCKET_PATH, version: ENGINE_ID }) + '\n')
       process.exit(0)
       return
     }
     case 'version':
     case '--version':
-      process.stdout.write(VERSION + '\n')
+      process.stdout.write(ENGINE_ID + '\n')
       process.exit(0)
       return
     default:

@@ -8,7 +8,7 @@ import { PingChannel, PING_CHANNEL } from './channels/ping.js'
 import { SessionManagerChannel, SESSION_MANAGER_CHANNEL } from './channels/session-manager.js'
 import { SessionManager } from './acp/session-manager.js'
 import { fetchModelCatalog } from './acp/model-catalog.cjs'
-import { STATE_DIR, SOCKET_PATH, PID_FILE, VERSION, DAEMON_LOG } from './constants.js'
+import { STATE_DIR, SOCKET_PATH, PID_FILE, ENGINE_ID, DAEMON_LOG } from './constants.js'
 
 // How often the daemon logs its memory use. The daemon is long-lived (days),
 // so a slow leak only shows up as a trend across these lines.
@@ -55,7 +55,7 @@ export async function startDaemon(): Promise<void> {
   try { fs.unlinkSync(SOCKET_PATH) } catch { /* not there — fine */ }
 
   log(
-    `agent-studio-engine ${VERSION} starting (pid=${process.pid}, node=${process.version}, ` +
+    `agent-studio-engine ${ENGINE_ID} starting (pid=${process.pid}, node=${process.version}, ` +
     `heapLimit=${mb(v8.getHeapStatistics().heap_size_limit)})`,
   )
   // Log before dying so the reason lands in the file with a timestamp; then
@@ -91,7 +91,8 @@ export async function startDaemon(): Promise<void> {
     manager.suspendAll() // adapters exit; conversations stay resumable
     server.dispose()
     try { fs.unlinkSync(SOCKET_PATH) } catch { /* ignore */ }
-    try { fs.unlinkSync(PID_FILE) } catch { /* ignore */ }
+    // Only remove the pid file if it's still ours (a newer daemon may own it).
+    try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE) } catch { /* ignore */ }
     process.exit(0)
   }
   process.on('SIGTERM', () => shutdown('SIGTERM'))

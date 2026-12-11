@@ -57,6 +57,8 @@ export interface AgentInfo {
   allowGh?: boolean
   /** The Claude account its sessions run on; null/absent = the host user's own login. */
   accountId?: string | null
+  /** Its tasks not finished yet (older engines omit it). */
+  openTasks?: number
 }
 
 /** Agent settings the user can change after creation. */
@@ -336,5 +338,9 @@ export interface EngineModule {
   createSessionManagerClient(channel: any): ISessionManagerClient
   SOCKET_PATH: string
   SESSION_MANAGER_CHANNEL: string
+  /** Display version. */
   VERSION: string
+  /** Full identity, VERSION+BUILD_ID (build id = content hash of the engine).
+   *  Keys the daemon socket and the remote install dir. */
+  ENGINE_ID: string
 }
