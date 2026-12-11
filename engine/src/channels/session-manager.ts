@@ -104,6 +104,7 @@ export interface ISessionManagerClient {
   createAgent(opts: CreateAgentOptions): Promise<{ agent: AgentInfo; session: SessionMeta }>;
   /** The agent's front chat, starting a new one if it has none. */
   openAgent(id: string): Promise<SessionMeta>;
+  /** Ends its sessions, moves its home to agents/.trash, prunes stale worktrees in outside repos. */
   deleteAgent(id: string): Promise<boolean>;
   /** An agent's task tool call, handled on this host (used by studio-mcp.js). */
   agentRequest(callerSid: string, tool: string, args: Record<string, unknown>): Promise<StudioResult>;

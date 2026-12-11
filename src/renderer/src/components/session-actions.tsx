@@ -133,6 +133,10 @@ export function useSessionMenu(s: SessionMeta, onDelete: () => void) {
     ...(s.agentId
       ? [{ label: 'Agent settings…', run: () => useAgentSettingsStore.getState().open(s.agentId!, s.host ?? null) }]
       : []),
+    // On the agent's front chat (not its tasks), so it isn't mistaken for Delete Session.
+    ...(s.agentId && !s.agentTask
+      ? [{ label: 'Delete agent…', run: () => useAgentSettingsStore.getState().askDelete(s.agentId!, s.host ?? null) }]
+      : []),
     { separator: true },
     { label: 'Rename', run: () => setEditing(true) },
     {

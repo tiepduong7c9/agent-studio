@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronRight, Plus, SquareKanban } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
 import { useSessionsStore } from '../acp/sessions-store'
@@ -8,6 +9,7 @@ import { CharacterAvatar, displayTitle, type AvatarMotion } from './CharacterAva
 import { renderTitle } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
 import { useAgentSettingsStore } from './AgentSettingsDialog'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import './SessionRoster.css'
 
 // A roster down the right of the session view: every session that needs you
@@ -124,6 +126,15 @@ function Row({
 // An agent whose front chat is gone (closed, or never opened on this machine):
 // still on the team, and clicking it starts a fresh front chat.
 function AgentRow({ character, onOpen }: { character: Character; onOpen: () => void }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const agent = character.agent
+  const items: MenuItem[] = agent
+    ? [
+        { label: 'Agent settings…', run: () => useAgentSettingsStore.getState().open(agent.id, agent.host ?? null) },
+        { separator: true },
+        { label: 'Delete agent…', run: () => useAgentSettingsStore.getState().askDelete(agent.id, agent.host ?? null) }
+      ]
+    : []
   return (
     <div
       className="roster-row"
@@ -132,9 +143,9 @@ function AgentRow({ character, onOpen }: { character: Character; onOpen: () => v
       title={`${character.name}\n${hostLabel(character.agent?.host ?? null)} · agent`}
       onClick={onOpen}
       onContextMenu={(e) => {
-        // No session here to carry a menu: go straight to its settings.
         e.preventDefault()
-        if (character.agent) useAgentSettingsStore.getState().open(character.agent.id, character.agent.host ?? null)
+        e.stopPropagation()
+        if (agent) setMenu({ x: e.clientX, y: e.clientY })
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') onOpen()
@@ -147,6 +158,13 @@ function AgentRow({ character, onOpen }: { character: Character; onOpen: () => v
         <span className="roster-name">{character.name}</span>
         <span className="roster-status">Not running · click to start</span>
       </span>
+      {menu && (
+        // Portaled, but React events still bubble here: keep the menu's clicks
+        // from also opening the agent.
+        <div style={{ display: 'contents' }} onClick={(e) => e.stopPropagation()}>
+          <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
+        </div>
+      )}
     </div>
   )
 }
