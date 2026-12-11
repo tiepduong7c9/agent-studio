@@ -53,6 +53,8 @@ export interface AgentInfo {
   allowGh: boolean;
   /** The Claude account (accounts.ts) its sessions run on; null = the host user's own. */
   accountId: string | null;
+  /** Tasks not finished yet (set by SessionManager.listAgents). */
+  openTasks?: number;
 }
 
 /** Settings the user can change after creation. */

@@ -4,6 +4,7 @@
 // streams + a session-list change event as VS Code Events so the channel layer
 // can forward them over IPC.
 
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -20,7 +21,7 @@ import { listSkills, readSkill } from './skills.js';
 import { getUsageDetail } from './usage.cjs';
 // CommonJS out-of-band title generator (subscription-OAuth call to /v1/messages).
 import { generateTitle } from './title.cjs';
-import { AgentStore, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions } from './agents.js';
+import { AgentStore, isWithin, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions } from './agents.js';
 import { AgentRuntime } from './agent-tasks.js';
 import { AccountStore, configDirOf, copyTranscripts, type ClaudeAccount } from './accounts.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, ClaudeStatus, CreateSessionOptions, ProjectConversations, SessionMeta, SessionSchedule, SkillFiles, SkillRef, StudioRequest, StudioResult } from './types.js';
@@ -475,7 +476,11 @@ export class SessionManager {
 
   /** This host's agents. frontSid is cleared when that session is gone. */
   listAgents(): AgentInfo[] {
-    return this.agents.list().map((a) => (a.frontSid && !this._sessions.has(a.frontSid) ? { ...a, frontSid: null } : a));
+    return this.agents.list().map((a) => ({
+      ...a,
+      frontSid: a.frontSid && !this._sessions.has(a.frontSid) ? null : a.frontSid,
+      openTasks: this.agents.tasks(a.id).filter((t) => !t.finishedAt).length,
+    }));
   }
 
   /** Creates an agent and its front chat, and starts the setup interview. */
@@ -545,12 +550,31 @@ export class SessionManager {
     return this._agentRuntime.rotateNow(id);
   }
 
-  /** Ends the agent's sessions and moves its home to agents/.trash. */
-  deleteAgent(id: string): boolean {
+  /** Ends the agent's sessions and moves its home to agents/.trash.
+   *  Task worktrees move along with the home (uncommitted work included); the
+   *  repos outside the home they were made from then get `git worktree prune`,
+   *  so they don't keep entries for folders that are gone. Branches are kept. */
+  async deleteAgent(id: string): Promise<boolean> {
+    const agent = this.agents.get(id);
+    if (!agent) return false;
+    const outside = [...new Set(
+      this.agents.tasks(id)
+        .filter((t) => t.worktree && t.repo && !isWithin(t.repo, agent.home))
+        .map((t) => t.repo!),
+    )];
     for (const rec of [...this._sessions.values()]) {
       if (rec.meta.agentId === id) this.kill(rec.meta.id);
     }
-    return this.agents.remove(id);
+    if (!this.agents.remove(id)) return false;
+    await Promise.all(outside.filter((repo) => fs.existsSync(repo)).map((repo) =>
+      new Promise<void>((resolve) => {
+        execFile('git', ['worktree', 'prune'], { cwd: repo, timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+          (e) => {
+            if (e) console.error(`[agents] git worktree prune in ${repo} failed: ${e.message}`);
+            resolve();
+          });
+      })));
+    return true;
   }
 
   private _startFrontChat(agent: AgentInfo): SessionMeta {

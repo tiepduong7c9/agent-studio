@@ -16,7 +16,7 @@ import { SessionRoster } from './components/SessionRoster'
 import { Banner } from './components/Banner'
 import { NeedsYouBanner } from './components/NeedsYouBanner'
 import { NewAgentDialog } from './components/NewAgentDialog'
-import { AgentSettingsDialog } from './components/AgentSettingsDialog'
+import { AgentSettingsDialog, DeleteAgentDialog } from './components/AgentSettingsDialog'
 import { ActivityBar } from './components/ActivityBar'
 import { Sash } from './components/Sash'
 import { SessionsPanel } from './components/SessionsPanel'
@@ -874,6 +874,7 @@ export function App() {
         />
       )}
       <AgentSettingsDialog />
+      <DeleteAgentDialog />
       {error && (
         <Banner tone="error" onDismiss={() => setError(null)}>
           {error}

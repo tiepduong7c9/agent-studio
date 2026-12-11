@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { FolderPlus, X } from 'lucide-react'
 import type { AgentInfo } from '../../../shared/acp'
 import { hostLabel } from '../session-format'
+import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
 
 // An agent's allowed folders: the only places on its host its sessions may
@@ -10,16 +11,56 @@ import { AccountPicker } from './AccountPicker'
 // refuse other paths; shell commands run sandboxed, kept out of the user's
 // personal folders and writing only inside these).
 
-/** Which agent's settings are open, from anywhere (a session's menu, the roster). */
+type AgentTarget = { id: string; host: string | null }
+
+/** Which agent's settings (or delete confirmation) are open, from anywhere (a
+ *  session's menu, the roster). */
 export const useAgentSettingsStore = create<{
-  target: { id: string; host: string | null } | null
+  target: AgentTarget | null
   open: (id: string, host: string | null) => void
   close: () => void
+  /** The agent the delete confirmation is open for. */
+  deleting: AgentTarget | null
+  askDelete: (id: string, host: string | null) => void
+  closeDelete: () => void
 }>()((set) => ({
   target: null,
   open: (id, host) => set({ target: { id, host } }),
-  close: () => set({ target: null })
+  close: () => set({ target: null }),
+  deleting: null,
+  askDelete: (id, host) => set({ deleting: { id, host } }),
+  closeDelete: () => set({ deleting: null })
 }))
+
+/** Looks the agent up on its host; `error` when it can't be found, and
+ *  `missing` when its host answered without it (it was deleted). */
+function useAgentInfo(target: AgentTarget | null) {
+  const [agent, setAgent] = useState<AgentInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    setAgent(null)
+    setError(null)
+    setMissing(false)
+    if (!target) return
+    let cancelled = false
+    window.studio.agents
+      .list()
+      .then((list) => {
+        if (cancelled) return
+        const a = list.find((x) => x.id === target.id && (x.host ?? null) === target.host)
+        if (!a) {
+          setError('This agent was not found. Is its host connected?')
+          setMissing(true)
+        } else setAgent(a)
+      })
+      .catch((err) => !cancelled && setError(ipcError(err)))
+    return () => {
+      cancelled = true
+    }
+  }, [target])
+  return { agent, error, setError, missing }
+}
 
 /** Strips Electron's "Error invoking remote method '…': Error:" wrapper. */
 export const ipcError = (err: any): string =>
@@ -122,36 +163,19 @@ export const FOLDERS_HELP =
 export function AgentSettingsDialog() {
   const target = useAgentSettingsStore((s) => s.target)
   const close = useAgentSettingsStore((s) => s.close)
-  const [agent, setAgent] = useState<AgentInfo | null>(null)
+  const askDelete = useAgentSettingsStore((s) => s.askDelete)
+  const { agent, error, setError } = useAgentInfo(target)
   const [folders, setFolders] = useState<string[]>([])
   const [allowGh, setAllowGh] = useState(false)
   const [accountId, setAccountId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setAgent(null)
-    setError(null)
-    if (!target) return
-    let cancelled = false
-    window.studio.agents
-      .list()
-      .then((list) => {
-        if (cancelled) return
-        const a = list.find((x) => x.id === target.id && (x.host ?? null) === target.host)
-        if (!a) setError('This agent was not found. Is its host connected?')
-        else {
-          setAgent(a)
-          setFolders(a.allowedFolders ?? [])
-          setAllowGh(!!a.allowGh)
-          setAccountId(a.accountId ?? null)
-        }
-      })
-      .catch((err) => !cancelled && setError(ipcError(err)))
-    return () => {
-      cancelled = true
-    }
-  }, [target])
+    if (!agent) return
+    setFolders(agent.allowedFolders ?? [])
+    setAllowGh(!!agent.allowGh)
+    setAccountId(agent.accountId ?? null)
+  }, [agent])
 
   if (!target) return null
   const changed =
@@ -212,6 +236,100 @@ export function AgentSettingsDialog() {
           <button className="btn btn-primary" onClick={() => void save()} disabled={!changed || busy}>
             {busy ? 'Saving…' : 'Save'}
           </button>
+        </div>
+        {agent && (
+          <div className="agent-danger-zone">
+            <div className="agent-danger-text">
+              <div className="agent-settings-label">Delete agent</div>
+              <div className="agent-settings-help">Stops its sessions and moves its home to the trash. Nothing is erased.</div>
+            </div>
+            <button className="btn btn-primary btn-danger" disabled={busy} onClick={() => askDelete(target.id, target.host)}>
+              Delete agent…
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Where `remove` moves an agent's home: agents/.trash beside it. */
+const trashOf = (home: string): string => home.replace(/[\\/][^\\/]+[\\/]?$/, '') + '/.trash'
+
+/** Rendered once (App), above the settings dialog. Confirms deleting the agent
+ *  in the store's `deleting`, then deletes it: the engine ends its sessions and
+ *  moves its home to agents/.trash; here its character leaves the team. Its
+ *  sessions drop out of the pushed session list, which closes their tabs. An
+ *  agent already gone from its host can still be dropped from the team. */
+export function DeleteAgentDialog() {
+  const target = useAgentSettingsStore((s) => s.deleting)
+  const closeDelete = useAgentSettingsStore((s) => s.closeDelete)
+  const { agent, error, setError, missing } = useAgentInfo(target)
+  const [busy, setBusy] = useState(false)
+  if (!target) return null
+
+  const forget = () => {
+    const chars = useCharactersStore.getState()
+    for (const c of chars.characters) {
+      if (c.agent?.id === target.id && (c.agent.host ?? null) === target.host) chars.removeCharacter(c.id)
+    }
+    const st = useAgentSettingsStore.getState()
+    if (st.target?.id === target.id && st.target.host === target.host) st.close()
+    closeDelete()
+  }
+  const cancel = () => !busy && closeDelete()
+
+  const remove = async () => {
+    if (!agent || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await window.studio.agents.remove(target.host, target.id)
+      forget()
+    } catch (err) {
+      setError(ipcError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const open = agent?.openTasks ?? 0
+  return (
+    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
+      <div className="modal modal-small" onKeyDown={(e) => e.key === 'Escape' && cancel()}>
+        <h2 className="modal-title">{agent ? `Delete agent “${agent.name}”?` : 'Delete agent?'}</h2>
+        {agent && (
+          <div className="modal-detail agent-delete-detail">
+            <p>
+              Its sessions are stopped
+              {open > 0 ? `, including ${open} open task${open === 1 ? '' : 's'}` : ''}.
+            </p>
+            <p>
+              Its home (ROLE.md, MEMORY.md, state, cloned repos and task worktrees) is moved to{' '}
+              <code>{trashOf(agent.home)}</code>
+              {target.host ? ` on ${hostLabel(target.host)}` : ''}, not erased.
+            </p>
+            <p>Branches are kept, including any already pushed to remotes.</p>
+          </div>
+        )}
+        {missing ? (
+          <div className="modal-detail">It no longer exists on {hostLabel(target.host)}. Remove it from the Team list?</div>
+        ) : (
+          error && <div className="new-agent-error">{error}</div>
+        )}
+        <div className="modal-actions">
+          <button className="btn" onClick={cancel} disabled={busy} autoFocus>
+            Cancel
+          </button>
+          {missing ? (
+            <button className="btn btn-primary btn-danger" onClick={forget}>
+              Remove from team
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-danger" onClick={() => void remove()} disabled={!agent || busy}>
+              {busy ? 'Deleting…' : 'Delete agent'}
+            </button>
+          )}
         </div>
       </div>
     </div>

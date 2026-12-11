@@ -57,6 +57,8 @@ export interface AgentInfo {
   allowGh?: boolean
   /** The Claude account its sessions run on; null/absent = the host user's own login. */
   accountId?: string | null
+  /** Its tasks not finished yet (older engines omit it). */
+  openTasks?: number
 }
 
 /** Agent settings the user can change after creation. */
