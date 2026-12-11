@@ -199,9 +199,18 @@ function adapterEntry() {
 }
 
 class AcpSession {
-  constructor({ cwd, env, seqStart = 0, mcpServers = [], systemPrompt = null, sessionOptions = null }) {
+  constructor({ cwd, env, catalogEnv = null, seqStart = 0, mcpServers = [], systemPrompt = null, sessionOptions = null, launch = null }) {
     this.cwd = cwd;
     this._env = env || process.env;
+    // Env whose Claude login the model catalog is fetched with (defaults to env).
+    this._catalogEnv = catalogEnv;
+    // async (argv) => { argv, env, unsetEnv, permissionMode } | null: how to
+    // start the adapter, called at every spawn. Non-null for an isolated agent
+    // (the adapter runs inside a bwrap box, and the session is put in
+    // `permissionMode` after every session/new + session/load). A rejection
+    // fails the start: the session never runs unboxed instead.
+    this._launch = launch;
+    this._forcedMode = null;
     this._mcpServers = mcpServers;   // ACP McpServer[] every session/new + session/load passes
     // () => string | null: text appended to Claude Code's system prompt, read
     // fresh at every session/new + session/load (an agent's role and memory
@@ -307,7 +316,7 @@ class AcpSession {
     // only cost of a cold miss is that this one session shows the adapter's
     // built-in list until the cache fills for the next session.
     try {
-      const models = peekModelCatalog(env);
+      const models = peekModelCatalog(this._catalogEnv ? { ...this._catalogEnv } : env);
       if (models && models.length) {
         const cfg = (existing && typeof existing === 'object') ? existing : {};
         cfg.availableModels = models.map((m) => m.id);
@@ -320,14 +329,30 @@ class AcpSession {
   async _start({ resumeSessionId }) {
     const { ClientSideConnection, ndJsonStream } = await loadSdk();
 
-    const child = spawn(process.execPath, [adapterEntry()], {
+    let argv = [process.execPath, adapterEntry()];
+    const env = this._spawnEnv();
+    const launch = typeof this._launch === 'function' ? await this._launch(argv) : null;
+    if (launch) {
+      argv = launch.argv;
+      for (const k of launch.unsetEnv || []) delete env[k];
+      Object.assign(env, launch.env || {});
+    }
+    this._forcedMode = (launch && launch.permissionMode) || null;
+
+    const child = spawn(argv[0], argv.slice(1), {
       cwd: this.cwd,
-      env: this._spawnEnv(),
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this._child = child;
     this.alive = true;
 
+    // A missing executable (e.g. bwrap) is an 'error' event, not an exit; left
+    // unhandled it would take the daemon down. Its 'exit'/'close' still follow.
+    child.on('error', (err) => {
+      if (child.pid === undefined) this.alive = false;
+      this._emit({ type: 'acp_error', message: `Failed to start ${path.basename(argv[0])}: ${err && err.message ? err.message : err}` });
+    });
     child.stderr.on('data', (d) => process.stderr.write(`[acp ${this.acpSessionId || '?'}] ${d}`));
     child.on('exit', (code) => {
       this.alive = false;
@@ -413,6 +438,7 @@ class AcpSession {
       if (res.modes) this.modeState = res.modes;
       this._applyConfigOptions(res.configOptions);
     }
+    await this._applyForcedMode();
     this._emitMode();
     this._emitModel();
     this._emitEffort();
@@ -880,6 +906,23 @@ class AcpSession {
     }, BG_TASK_WATCHDOG_MS);
   }
 
+  // An isolated session runs in the mode its launch asked for (bypassPermissions):
+  // set after every session/new + session/load, as each starts a new query in
+  // the adapter's default or the transcript's mode. If the adapter refuses
+  // (bypass disabled by settings), the session still runs inside its box,
+  // only with prompts; say so rather than fail.
+  async _applyForcedMode() {
+    const modeId = this._forcedMode;
+    if (!modeId || !this._conn || !this.acpSessionId) return;
+    if (this.modeState && this.modeState.currentModeId === modeId) return;
+    try {
+      await this._conn.setSessionMode({ sessionId: this.acpSessionId, modeId });
+      if (this.modeState) this.modeState.currentModeId = modeId;
+    } catch (err) {
+      this._emit({ type: 'acp_error', message: `Isolated mode: could not switch to ${modeId} (${err && err.message ? err.message : err}); this session will ask for approvals.` });
+    }
+  }
+
   async setMode(modeId) {
     await this.ready();
     if (!this._conn || !this.acpSessionId) return;
@@ -1108,6 +1151,7 @@ class AcpSession {
     if (res.modes) this.modeState = res.modes;
     this._resetThread();
     this._applyConfigOptions(res.configOptions); // after reset — reset nulls this.model
+    await this._applyForcedMode();
     this._emitMode();
     this._emitModel();
   }
@@ -1121,7 +1165,9 @@ class AcpSession {
     this._resetThread();
     try {
       const res = await this._conn.loadSession({ ...this._sessionParams(), sessionId });
-      if (res && res.modes) { this.modeState = res.modes; this._emitMode(); }
+      if (res && res.modes) this.modeState = res.modes;
+      await this._applyForcedMode();
+      if (res && res.modes) this._emitMode();
       if (res) { this._applyConfigOptions(res.configOptions); this._emitModel(); }
       this._refreshModel();
       this._refreshTitle();

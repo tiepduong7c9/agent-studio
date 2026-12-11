@@ -3,7 +3,9 @@ import { create } from 'zustand'
 import { FolderPlus, X } from 'lucide-react'
 import type { AgentInfo } from '../../../shared/acp'
 import { hostLabel } from '../session-format'
-import { SandboxNote } from './SandboxWarning'
+import { SandboxNote, sandboxHostName } from './SandboxWarning'
+import { sandboxKey, useSandboxStore } from '../sandbox-store'
+import { sandboxProblemSummary } from '../../../shared/sandbox-check'
 import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
 
@@ -158,6 +160,64 @@ export function GhToggle({ value, onChange, disabled }: { value: boolean; onChan
   )
 }
 
+/** The "Run isolated" switch. Turning it on needs a Linux host where bwrap
+ *  works (from the host sandbox check); turning it off is always allowed. The
+ *  engine checks again when a session starts and refuses to start it unboxed. */
+export function IsolatedToggle({
+  host,
+  value,
+  onChange,
+  disabled
+}: {
+  host: string | null
+  value: boolean
+  onChange: (v: boolean) => void
+  disabled?: boolean
+}) {
+  const key = sandboxKey(host)
+  const check = useSandboxStore((s) => s.checks[key])
+  const openFix = useSandboxStore((s) => s.openFix)
+  let blocked: string | null = null
+  if (check?.checked && !check.linux) blocked = `Needs a Linux host; ${sandboxHostName(key)} runs ${check.os || 'another system'}.`
+  else if (check?.checked && !check.bwrapWorks) blocked = `bwrap can't run on ${sandboxHostName(key)} (${sandboxProblemSummary(check) || 'it fails'}).`
+  return (
+    <>
+      <label className="agent-settings-check">
+        <input
+          type="checkbox"
+          checked={value}
+          disabled={disabled || (!value && !!blocked)}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>
+          Run unattended in an isolated box
+          <span className="agent-settings-help">
+            {' '}
+            — Linux hosts: no approval prompts; the agent can only see its own folders (its home, task worktrees, the
+            allowed folders), not the rest of your home, keys or other projects.
+          </span>
+        </span>
+      </label>
+      {blocked && (
+        <div className="agent-settings-help">
+          {blocked}{' '}
+          {check?.linux && (
+            <button className="sandbox-note-link" onClick={() => openFix(key)}>
+              How to fix
+            </button>
+          )}
+        </div>
+      )}
+      {value && !blocked && (
+        <div className="agent-settings-help">
+          Its sessions start inside a bubblewrap box with Claude Code&apos;s own sandbox off and permissions bypassed. If
+          the box can&apos;t be built, they don&apos;t start. Its MCP servers from your user config don&apos;t run there.
+        </div>
+      )}
+    </>
+  )
+}
+
 export const FOLDERS_HELP =
   'Its sessions can read and write only its home and these folders. Other files are off limits, and its commands are kept out of your Desktop, Documents, Downloads and other personal folders.'
 
@@ -169,6 +229,7 @@ export function AgentSettingsDialog() {
   const [folders, setFolders] = useState<string[]>([])
   const [allowGh, setAllowGh] = useState(false)
   const [accountId, setAccountId] = useState<string | null>(null)
+  const [isolated, setIsolated] = useState(false)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -176,20 +237,22 @@ export function AgentSettingsDialog() {
     setFolders(agent.allowedFolders ?? [])
     setAllowGh(!!agent.allowGh)
     setAccountId(agent.accountId ?? null)
+    setIsolated(!!agent.isolated)
   }, [agent])
 
   if (!target) return null
   const changed =
     !!agent && (JSON.stringify(folders) !== JSON.stringify(agent.allowedFolders ?? []) ||
       allowGh !== !!agent.allowGh ||
-      accountId !== (agent.accountId ?? null))
+      accountId !== (agent.accountId ?? null) ||
+      isolated !== !!agent.isolated)
 
   const save = async () => {
     if (!agent || busy) return
     setBusy(true)
     setError(null)
     try {
-      await window.studio.agents.update(target.host, target.id, { allowedFolders: folders, allowGh, accountId })
+      await window.studio.agents.update(target.host, target.id, { allowedFolders: folders, allowGh, accountId, isolated })
       close()
     } catch (err) {
       setError(ipcError(err))
@@ -217,6 +280,8 @@ export function AgentSettingsDialog() {
             <AccountPicker host={target.host} value={accountId} onChange={setAccountId} disabled={busy} />
             <div className="agent-settings-label">Tools</div>
             <GhToggle value={allowGh} onChange={setAllowGh} disabled={busy} />
+            <div className="agent-settings-label">Unattended</div>
+            <IsolatedToggle host={target.host} value={isolated} onChange={setIsolated} disabled={busy} />
             <div className="agent-settings-help">
               Sandbox overrides (<code>allowUnsandboxedCommands</code>, <code>excludedCommands</code>, extra
               filesystem/network entries) come from the <code>sandbox</code> block in{' '}

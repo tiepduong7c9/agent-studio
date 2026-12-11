@@ -57,6 +57,9 @@ export interface AgentInfo {
   allowGh?: boolean
   /** The Claude account its sessions run on; null/absent = the host user's own login. */
   accountId?: string | null
+  /** Its sessions run unattended in an isolated box (Linux hosts with bwrap):
+   *  no approval prompts, and only its own folders visible. */
+  isolated?: boolean
   /** Its tasks not finished yet (older engines omit it). */
   openTasks?: number
 }
@@ -66,6 +69,7 @@ export interface AgentSettings {
   allowedFolders?: string[]
   allowGh?: boolean
   accountId?: string | null
+  isolated?: boolean
 }
 
 /** A Claude login on one host an agent can run on (engine/src/acp/accounts.ts). */

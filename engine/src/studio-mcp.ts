@@ -23,6 +23,9 @@ import { SOCKET_PATH, VERSION } from './constants.js';
 const CALLER_SID = process.env.AGENT_STUDIO_SID || '';
 const SOCKET = process.env.AGENT_STUDIO_SOCKET || SOCKET_PATH;
 const AGENT_ID = process.env.AGENT_STUDIO_AGENT_ID || '';
+// An isolated agent's front chat: its task tools go over this narrow socket
+// (acp/agent-socket.ts), as the daemon socket isn't in its box.
+const AGENT_SOCKET = process.env.AGENT_STUDIO_AGENT_SOCKET || '';
 
 const sessionId = { type: 'string', description: 'The session id, from list_sessions.' };
 const timeout = {
@@ -229,6 +232,51 @@ function sessionManager(): Promise<ISessionManagerClient> {
   return client;
 }
 
+// ── isolated front chat: the task-tools socket ────────────────────────────────
+
+let agentConn: Promise<net.Socket> | null = null;
+const agentWaiting = new Map<number, (r: { isError?: boolean; text: string }) => void>();
+let agentNextId = 1;
+
+function agentSocket(): Promise<net.Socket> {
+  if (!agentConn) {
+    agentConn = new Promise<net.Socket>((resolve, reject) => {
+      const socket = net.createConnection(AGENT_SOCKET);
+      let buf = '';
+      socket.setEncoding('utf8');
+      socket.on('data', (chunk: string) => {
+        buf += chunk;
+        let nl: number;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          let msg: any;
+          try { msg = JSON.parse(line); } catch { continue; }
+          const done = agentWaiting.get(msg?.id);
+          if (done) { agentWaiting.delete(msg.id); done({ isError: !!msg.isError, text: String(msg.text ?? '') }); }
+        }
+      });
+      socket.once('connect', () => resolve(socket));
+      socket.once('error', (err) => { agentConn = null; reject(err); });
+      socket.once('close', () => {
+        agentConn = null;
+        for (const [, done] of agentWaiting) done({ isError: true, text: 'Agent Studio engine connection closed.' });
+        agentWaiting.clear();
+      });
+    });
+  }
+  return agentConn;
+}
+
+async function agentSocketRequest(tool: string, args: Record<string, unknown>): Promise<{ isError?: boolean; text: string }> {
+  const socket = await agentSocket();
+  const id = agentNextId++;
+  return new Promise((resolve) => {
+    agentWaiting.set(id, resolve);
+    socket.write(JSON.stringify({ id, tool, args }) + '\n');
+  });
+}
+
 // ── JSON-RPC over stdio ───────────────────────────────────────────────────────
 
 const send = (msg: unknown): void => { process.stdout.write(JSON.stringify(msg) + '\n'); };
@@ -254,10 +302,11 @@ async function handle(msg: any): Promise<void> {
       const name = params?.name;
       if (!(AGENT_ID ? AGENT_TOOLS : TOOLS).some((t) => t.name === name)) return fail(id, -32602, `Unknown tool: ${name}`);
       try {
-        const sm = await sessionManager();
-        const res = AGENT_ID
-          ? await sm.agentRequest(CALLER_SID, name, params?.arguments || {})
-          : await sm.studioRequest(CALLER_SID, name, params?.arguments || {});
+        const res = AGENT_ID && AGENT_SOCKET
+          ? await agentSocketRequest(name, params?.arguments || {})
+          : AGENT_ID
+            ? await (await sessionManager()).agentRequest(CALLER_SID, name, params?.arguments || {})
+            : await (await sessionManager()).studioRequest(CALLER_SID, name, params?.arguments || {});
         return reply(id, { content: [{ type: 'text', text: res.text }], isError: !!res.isError });
       } catch (err: any) {
         return reply(id, {

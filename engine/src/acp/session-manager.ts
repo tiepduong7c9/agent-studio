@@ -21,7 +21,8 @@ import { listSkills, readSkill } from './skills.js';
 import { getUsageDetail } from './usage.cjs';
 // CommonJS out-of-band title generator (subscription-OAuth call to /v1/messages).
 import { generateTitle } from './title.cjs';
-import { AgentStore, isWithin, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions } from './agents.js';
+import { AgentStore, isWithin, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions, type IsolationLaunch } from './agents.js';
+import { closeAgentSocket, serveAgentSocket } from './agent-socket.js';
 import { AgentRuntime } from './agent-tasks.js';
 import { AccountStore, configDirOf, copyTranscripts, type ClaudeAccount } from './accounts.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, ClaudeStatus, CreateSessionOptions, ProjectConversations, SessionMeta, SessionSchedule, SkillFiles, SkillRef, StudioRequest, StudioResult } from './types.js';
@@ -81,6 +82,8 @@ export class SessionManager {
   readonly agents: AgentStore;
   readonly accounts = new AccountStore();
   private readonly _agentRuntime: AgentRuntime;
+  /** Task-tools sockets of isolated front chats, by session id (see agent-socket.ts). */
+  private readonly _agentSockets = new Map<string, { file: string; server: import('net').Server; ready: Promise<void> }>();
 
   constructor() {
     fs.mkdirSync(STATE_DIR, { recursive: true });
@@ -290,7 +293,11 @@ export class SessionManager {
   async regenerateTitle(id: string): Promise<SessionMeta | null> {
     const rec = this._sessions.get(id);
     if (!rec) return null;
-    const title = await generateTitle({ cwd: rec.meta.cwd, acpSessionId: rec.meta.acpSessionId, configDir: rec.acp._env?.CLAUDE_CONFIG_DIR });
+    const title = await generateTitle({
+      cwd: rec.meta.cwd, acpSessionId: rec.meta.acpSessionId, configDir: rec.acp._env?.CLAUDE_CONFIG_DIR,
+      // An isolated session's login is in its account's folder (see _newAcp).
+      authDir: rec.acp._catalogEnv ? (rec.acp._catalogEnv.CLAUDE_CONFIG_DIR ?? null) : undefined,
+    });
     if (!title) return null;
     // Re-check: the session may have been killed while the request was in flight.
     if (!this._sessions.has(id)) return null;
@@ -305,6 +312,7 @@ export class SessionManager {
     if (!rec) return false;
     try { rec.acp.kill(); } catch { /* ignore */ }
     this._sessions.delete(id);
+    this._closeAgentSocket(id);
     // An agent outlives its sessions: forget the session, keep the agent.
     const agentId = rec.meta.agentId;
     if (agentId && this.agents.get(agentId)?.frontSid === id) this.agents.setFrontSid(agentId, null);
@@ -465,11 +473,49 @@ export class SessionManager {
     return new AcpSession({
       cwd: meta.cwd,
       env: this._childEnv(meta.id, agentId),
+      // The model list is fetched with the account's real login (an isolated
+      // session's private config folder only gets it mounted inside its box).
+      catalogEnv: this._childEnv(meta.id, agentId, { real: true }),
       seqStart,
       mcpServers: this._mcpServers(meta),
       systemPrompt: agentId ? () => this.agents.systemPrompt(agentId, agentTask) : null,
       sessionOptions: agentId ? () => this.agents.sessionOptions(agentId, agentTask) : null,
+      launch: agentId ? (argv: string[]) => this._isolationLaunch(meta, argv) : null,
     });
+  }
+
+  /** For an isolated agent's session: the box to start its adapter in (null
+   *  when the agent isn't isolated). Rejects when the box can't be built, and
+   *  the session then fails to start with that message. */
+  private async _isolationLaunch(meta: SessionMeta, argv: string[]): Promise<IsolationLaunch | null> {
+    const agentId = meta.agentId!;
+    if (!this.agents.get(agentId)?.isolated) return null;
+    const real = this._childEnv(meta.id, agentId, { real: true });
+    const realConfigDir = configDirOf(real);
+    const realClaudeJson = real.CLAUDE_CONFIG_DIR ? path.join(realConfigDir, '.claude.json') : path.join(os.homedir(), '.claude.json');
+    let socket: string | null = null;
+    if (!meta.agentTask) {
+      let s = this._agentSockets.get(meta.id);
+      if (!s) {
+        const file = this.agents.isolationSocket(agentId, meta.id);
+        const { server, ready } = serveAgentSocket(file, (tool, args) => this._agentRuntime.handle(meta.id, tool, args));
+        s = { file, server, ready };
+        this._agentSockets.set(meta.id, s);
+      }
+      await s.ready.catch((err) => {
+        this._closeAgentSocket(meta.id);
+        throw new Error(`Isolated mode can't start: the task-tools socket failed (${err?.message || err}). The session was not started.`);
+      });
+      socket = s.file;
+    }
+    return this.agents.isolationLaunch(agentId, meta.agentTask, { argv, realConfigDir, realClaudeJson, socket });
+  }
+
+  private _closeAgentSocket(sid: string): void {
+    const s = this._agentSockets.get(sid);
+    if (!s) return;
+    this._agentSockets.delete(sid);
+    closeAgentSocket(s.server, s.file);
   }
 
   // ── agents ──────────────────────────────────────────────────────────────────
@@ -507,17 +553,19 @@ export class SessionManager {
     if (settings.accountId && !this.accounts.get(settings.accountId)) throw new Error('That Claude account no longer exists.');
     const before = this.agents.get(id);
     const agent = this.agents.updateSettings(id, settings);
-    // Another account means another config folder: take the agent's
-    // transcripts along so its sessions resume where they were.
-    if (before && before.accountId !== agent.accountId) {
-      const dirOf = (acct: string | null) => configDirOf(acct ? { CLAUDE_CONFIG_DIR: this.accounts.get(acct)?.configDir } : {});
-      const from = dirOf(before.accountId);
-      const to = dirOf(agent.accountId);
+    // Another account, or isolated mode on or off, means another config
+    // folder: take the agent's transcripts along so its sessions resume where they were.
+    const from = before ? this._agentConfigDir(before) : null;
+    const to = this._agentConfigDir(agent);
+    if (from && path.resolve(from) !== path.resolve(to)) {
       const cwds = new Set([...this._sessions.values()].filter((r) => r.meta.agentId === id).map((r) => r.meta.cwd));
       cwds.add(agent.home);
       for (const cwd of cwds) copyTranscripts(cwd, from, to);
       // Sessions carry their agent's account (see list()): re-announce them.
       this._changed();
+    }
+    if (before && before.isolated !== agent.isolated) {
+      process.stderr.write(`${new Date().toISOString()} [isolation] ${agent.name} (${id}): isolated mode ${agent.isolated ? 'on' : 'off'}\n`);
     }
     const restart: string[] = [];
     for (const rec of this._sessions.values()) {
@@ -565,6 +613,7 @@ export class SessionManager {
     for (const rec of [...this._sessions.values()]) {
       if (rec.meta.agentId === id) this.kill(rec.meta.id);
     }
+    // Its isolated-mode folder goes with it (kill closed the sockets in it).
     if (!this.agents.remove(id)) return false;
     await Promise.all(outside.filter((repo) => fs.existsSync(repo)).map((repo) =>
       new Promise<void>((resolve) => {
@@ -586,7 +635,10 @@ export class SessionManager {
     return session;
   }
 
-  private _childEnv(sid: string, agentId?: string): NodeJS.ProcessEnv {
+  /** A session's env. An isolated agent's sessions use its private config
+   *  folder (inside and outside the box, so transcripts are found); `real`
+   *  gives the account's own folder instead. */
+  private _childEnv(sid: string, agentId?: string, opts: { real?: boolean } = {}): NodeJS.ProcessEnv {
     const extraBins = [
       path.dirname(process.execPath),
       path.join(os.homedir(), '.local', 'bin'),
@@ -595,10 +647,17 @@ export class SessionManager {
     const parts = [...extraBins, process.env.PATH || ''].filter(Boolean);
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: parts.join(path.delimiter), AGENT_STUDIO_SID: sid };
     // An agent set to another Claude account runs on that account's config folder.
-    const accountId = agentId ? this.agents.get(agentId)?.accountId : null;
-    const account = accountId ? this.accounts.get(accountId) : null;
+    const agent = agentId ? this.agents.get(agentId) : null;
+    const account = agent?.accountId ? this.accounts.get(agent.accountId) : null;
     if (account) env.CLAUDE_CONFIG_DIR = account.configDir;
+    if (agent?.isolated && !opts.real) env.CLAUDE_CONFIG_DIR = this.agents.isolatedConfigDir(agent.id);
     return env;
+  }
+
+  /** The Claude config folder an agent's sessions keep transcripts in. */
+  private _agentConfigDir(agent: AgentInfo): string {
+    if (agent.isolated) return this.agents.isolatedConfigDir(agent.id);
+    return configDirOf(agent.accountId ? { CLAUDE_CONFIG_DIR: this.accounts.get(agent.accountId)?.configDir } : {});
   }
 
   // The MCP servers a session gets. Only the controller session gets
@@ -624,8 +683,18 @@ export class SessionManager {
       return { name, command: process.execPath, args: [STUDIO_MCP_SCRIPT], env };
     };
     const servers: any[] = [];
-    if (meta.controller && process.env.AGENT_STUDIO_MCP === '1') servers.push(server('agent-studio'));
-    if (meta.agentId && !meta.agentTask) servers.push(server('agent', [{ name: 'AGENT_STUDIO_AGENT_ID', value: meta.agentId }]));
+    // An isolated agent's box never sees the daemon socket: no controller
+    // server, and its `agent` server talks over the narrow task-tools socket.
+    const isolated = !!meta.agentId && !!this.agents.get(meta.agentId)?.isolated;
+    if (meta.controller && process.env.AGENT_STUDIO_MCP === '1' && !isolated) servers.push(server('agent-studio'));
+    if (meta.agentId && !meta.agentTask) {
+      const extra = [{ name: 'AGENT_STUDIO_AGENT_ID', value: meta.agentId }];
+      if (isolated) {
+        const s = server('agent', [...extra, { name: 'AGENT_STUDIO_AGENT_SOCKET', value: this.agents.isolationSocket(meta.agentId, meta.id) }]);
+        s.env = s.env.filter((e: { name: string }) => e.name !== 'AGENT_STUDIO_SOCKET');
+        servers.push(s);
+      } else servers.push(server('agent', extra));
+    }
     return servers;
   }
 

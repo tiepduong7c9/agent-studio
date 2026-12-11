@@ -23,12 +23,17 @@ import { execFile, execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 import { nanoid } from 'nanoid';
 import { STATE_DIR } from '../constants.js';
 import { ACCOUNTS_DIR } from './accounts.js';
 import { homeSettingsFiles, mergeSandbox, readsAroundWrites, readUserSandbox } from './agent-sandbox.js';
+import { bwrapArgs, checkBwrap, describeCommand, prepareConfigDir, secretPaths, SYSTEM_RO, type IsolationPlan } from './isolation.js';
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
+/** Per-agent folders of isolated mode (see isolation.ts): the private Claude
+ *  config folder and the task-tools socket. Outside the homes. */
+const ISOLATION_DIR = path.join(STATE_DIR, 'isolation');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
 /** Per-agent skills plugins for task sessions (see skillsPlugin): outside the
  *  homes, so an agent can't change what its plugin loads. */
@@ -58,6 +63,9 @@ export interface AgentInfo {
   allowGh: boolean;
   /** The Claude account (accounts.ts) its sessions run on; null = the host user's own. */
   accountId: string | null;
+  /** Its sessions run unattended in an isolated box (Linux, bwrap): no
+   *  approval prompts, and only its own folders visible. See isolation.ts. */
+  isolated: boolean;
   /** Tasks not finished yet (set by SessionManager.listAgents). */
   openTasks?: number;
 }
@@ -68,6 +76,7 @@ export interface AgentSettings {
   allowGh?: boolean;
   /** null = the host user's own Claude login. */
   accountId?: string | null;
+  isolated?: boolean;
 }
 
 interface AgentFile {
@@ -79,7 +88,33 @@ interface AgentFile {
   allowedFolders?: string[];
   allowGh?: boolean;
   accountId?: string | null;
+  isolated?: boolean;
 }
+
+/** How to start an isolated session's adapter (see AgentStore.isolationLaunch). */
+export interface IsolationLaunch {
+  argv: string[];
+  /** Set on top of the session's env. */
+  env: Record<string, string>;
+  /** Removed from the session's env. */
+  unsetEnv: string[];
+  /** Applied right after every session/new and session/load. */
+  permissionMode: string;
+}
+
+/** What isolationLaunch needs from the session manager. */
+export interface IsolationContext {
+  /** The adapter command line it would run unboxed: [node, adapter entry]. */
+  argv: string[];
+  /** The Claude config folder of the agent's account, and its .claude.json. */
+  realConfigDir: string;
+  realClaudeJson: string;
+  /** The front chat's task-tools socket, if it has one. */
+  socket?: string | null;
+}
+
+/** The engine's own folder (dist/ and node_modules/), read-only in a box. */
+const ENGINE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // macOS services sandboxed commands need to check TLS certificates (Go tools
 // such as gh fail without them) and to reach the gh token's keychain entry.
@@ -200,6 +235,7 @@ export class AgentStore {
       allowedFolders: Array.isArray(file.allowedFolders) ? file.allowedFolders : [],
       allowGh: !!file.allowGh,
       accountId: file.accountId ?? null,
+      isolated: !!file.isolated,
     };
   }
 
@@ -211,7 +247,7 @@ export class AgentStore {
     const home = this.homeOf(id);
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
     const allowedFolders = this._checkFolders(opts.allowedFolders ?? []);
-    const file: AgentFile = { id, name, role: (opts.role || '').trim(), createdAt: new Date().toISOString(), frontSid: null, allowedFolders, allowGh: !!opts.allowGh, accountId: opts.accountId ?? null };
+    const file: AgentFile = { id, name, role: (opts.role || '').trim(), createdAt: new Date().toISOString(), frontSid: null, allowedFolders, allowGh: !!opts.allowGh, accountId: opts.accountId ?? null, isolated: !!opts.isolated };
     fs.writeFileSync(path.join(home, 'agent.json'), JSON.stringify(file, null, 2) + '\n');
     fs.writeFileSync(path.join(home, 'MEMORY.md'), `# ${name}'s memory\n`);
     fs.writeFileSync(path.join(home, 'state', '.gitkeep'), '');
@@ -275,6 +311,7 @@ export class AgentStore {
     if (settings.allowedFolders) patch.allowedFolders = this._checkFolders(settings.allowedFolders);
     if (settings.allowGh !== undefined) patch.allowGh = !!settings.allowGh;
     if (settings.accountId !== undefined) patch.accountId = settings.accountId || null;
+    if (settings.isolated !== undefined) patch.isolated = !!settings.isolated;
     this._patchFile(id, patch);
     return this.get(id)!;
   }
@@ -376,6 +413,21 @@ export class AgentStore {
     // The session's cwd is writable anyway (Claude Code adds it); listed so
     // the read list below is worked out around it too.
     const cwd = task ? task.cwd : agent.home;
+    if (agent.isolated) {
+      // The outer box (isolationLaunch) is the boundary: Claude Code's own
+      // sandbox is off and the session runs in bypassPermissions, so nothing
+      // asks. Deny rules still apply in that mode; the box also mounts these
+      // files read-only.
+      return {
+        additionalDirectories: folders,
+        ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),
+        ...(token ? { env: { GH_TOKEN: token } } : {}),
+        settings: {
+          permissions: { deny: settingsFiles.map((f) => `Edit(/${f})`) },
+          sandbox: { enabled: false },
+        },
+      };
+    }
     const allowWrite = [...new Set([cwd, ...folders])];
     const sandbox = mergeSandbox({
       enabled: true,
@@ -447,9 +499,110 @@ export class AgentStore {
     const home = this.homeOf(id);
     if (!this.get(id)) return false;
     fs.mkdirSync(TRASH_DIR, { recursive: true });
-    fs.renameSync(home, path.join(TRASH_DIR, `${id}-${Date.now()}`));
+    const stamp = Date.now();
+    fs.renameSync(home, path.join(TRASH_DIR, `${id}-${stamp}`));
     fs.rmSync(path.join(PLUGINS_DIR, id), { recursive: true, force: true });
+    // Isolated mode's private config folder holds its transcripts: trash it too.
+    try { fs.renameSync(this.isolationDir(id), path.join(TRASH_DIR, `${id}-${stamp}-isolation`)); } catch { /* never isolated */ }
     return true;
+  }
+
+  /** The agent's isolated-mode folder (private Claude config, sockets). */
+  isolationDir(id: string): string {
+    return path.join(ISOLATION_DIR, id);
+  }
+
+  /** Its private Claude config folder: CLAUDE_CONFIG_DIR of its isolated
+   *  sessions, inside and outside the box (transcripts live there). */
+  isolatedConfigDir(id: string): string {
+    return path.join(this.isolationDir(id), 'claude');
+  }
+
+  /** Where the front chat's task-tools socket goes (see SessionManager). */
+  isolationSocket(id: string, sid: string): string {
+    return path.join(this.isolationDir(id), 'sock', `${sid}.sock`);
+  }
+
+  /** The box an isolated session of the agent runs in, from the same folder
+   *  lists as sessionOptions. Pure apart from reading what exists on disk. */
+  isolationPlan(id: string, taskId: string | undefined, configDir: string, configBinds: IsolationPlan['configBinds'], socket?: string | null): IsolationPlan {
+    const agent = this.get(id);
+    if (!agent) throw new Error(`Unknown agent ${id}`);
+    const home = os.homedir();
+    const folders = this.workingFolders(id, taskId);
+    const task = taskId ? this.tasks(id).find((t) => t.id === taskId) : undefined;
+    const cwd = task ? task.cwd : agent.home;
+    const plugin = task && !reachesHomeSkills(task.cwd, agent.home) ? this.skillsPlugin(id) : null;
+    const settingsFiles = homeSettingsFiles(agent.home);
+    // Every protected file must exist to be mounted over (bwrap would
+    // otherwise create an empty, invalid one in the writable home).
+    for (const f of settingsFiles) {
+      if (!fs.existsSync(f)) { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{}\n'); } catch { /* checked below */ } }
+    }
+    // A worktree's git data lives in its repository's .git, which must be
+    // writable for commits: the clone (in workingFolders) or an allowed folder.
+    const writable = [...new Set([cwd, ...folders])];
+    const readOnly = [agent.home, ...(plugin ? [plugin] : [])];
+    // node (nvm's whole version folder, so its lib/ is there too), the engine,
+    // and the Claude binaries it links to (remote engines keep them in a cache).
+    const runtime: string[] = [];
+    const node = fs.realpathSync(process.execPath);
+    runtime.push(path.basename(path.dirname(node)) === 'bin' ? path.dirname(path.dirname(node)) : path.dirname(node));
+    runtime.push(ENGINE_ROOT);
+    const scope = path.join(ENGINE_ROOT, 'node_modules', '@anthropic-ai');
+    try {
+      for (const name of fs.readdirSync(scope)) {
+        const p = path.join(scope, name);
+        if (fs.lstatSync(p).isSymbolicLink()) runtime.push(fs.realpathSync(p));
+      }
+    } catch { /* no SDK packages */ }
+    const extraRo = [path.join(home, '.gitconfig'), path.join(home, '.config', 'git')];
+    if (agent.allowGh) extraRo.push(path.join(home, '.config', 'gh'));
+    // systemd-resolved: /etc/resolv.conf links into /run.
+    try {
+      const resolv = fs.realpathSync('/etc/resolv.conf');
+      if (!resolv.startsWith('/etc/')) extraRo.push(path.dirname(resolv));
+    } catch { /* none */ }
+    return {
+      hostHome: home,
+      cwd,
+      writable,
+      readOnly,
+      protect: settingsFiles.filter((f) => fs.existsSync(f)),
+      configDir,
+      configBinds,
+      runtime,
+      system: SYSTEM_RO,
+      extraRo,
+      sockets: socket ? [socket] : [],
+      secrets: secretPaths(home, { allowGh: agent.allowGh }),
+      containers: [home, STATE_DIR, AGENTS_DIR, ACCOUNTS_DIR, ISOLATION_DIR, PLUGINS_DIR],
+    };
+  }
+
+  /** How to start an isolated session's adapter: bwrap around the usual
+   *  command. Null when the agent isn't isolated. Throws, so the session does
+   *  not start at all, when the box can't be built here: never a silent
+   *  fallback to an unconfined, prompt-free session. */
+  isolationLaunch(id: string, taskId: string | undefined, ctx: IsolationContext): IsolationLaunch | null {
+    const agent = this.get(id);
+    if (!agent?.isolated) return null;
+    if (process.platform !== 'linux') {
+      throw new Error(`Isolated mode needs a Linux host with bubblewrap (bwrap); this host runs ${process.platform}. The session was not started. Turn isolated mode off in the agent's settings to use it here.`);
+    }
+    checkBwrap();
+    const { configDir, binds } = prepareConfigDir({ realConfigDir: ctx.realConfigDir, realClaudeJson: ctx.realClaudeJson, isolationDir: this.isolationDir(id) });
+    const plan = this.isolationPlan(id, taskId, configDir, binds, ctx.socket);
+    const argv = ['bwrap', ...bwrapArgs(plan), '--', ...ctx.argv];
+    process.stderr.write(`${new Date().toISOString()} [isolation] ${agent.name} (${id}${taskId ? ` task ${taskId}` : ''}): ${describeCommand(argv)}\n`);
+    return {
+      argv,
+      // IS_SANDBOX: the adapter and Claude Code allow bypassPermissions for
+      // root only inside a sandbox, which this is.
+      env: { CLAUDE_CONFIG_DIR: configDir, IS_SANDBOX: '1' },
+      unsetEnv: ['SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'DBUS_SESSION_BUS_ADDRESS', 'AGENT_STUDIO_SOCKET'],
+      permissionMode: 'bypassPermissions',
+    };
   }
 
   /** Commits whatever changed in the home (best effort; needs git on PATH). */
@@ -506,7 +659,7 @@ Your home is a git repository that Agent Studio commits after each turn, so don'
 
 ${folderRules(agent)}
 
-${shellRules()}
+${shellRules(agent)}
 
 ## Doing work: tasks
 This chat is for talking with the user and keeping track of things. Do real work — changing code, investigating a bug, anything that takes more than a few quick steps — in a task, using your \`agent\` tools (start_task and the rest), not in this chat:
@@ -539,7 +692,11 @@ ${agent.allowGh
  *  file read by relative path after a `cd`, except in the one-line
  *  `cd <dir> && …` form, because of its built-in read denies for keys and
  *  sign-in files. Neither ask can be lifted by an allow rule. */
-function shellRules(): string {
+function shellRules(agent: AgentInfo): string {
+  if (agent.isolated) {
+    return `## Shell commands
+You run in an isolated box: commands and edits run without approval prompts. Only your home, your working folders and the allowed folders exist in it; your home is read-only outside your working folder, and the rest of the user's home (keys, other projects) isn't there at all. Changes outside your folders (for example in ~ or /tmp) are thrown away when the session ends.`;
+  }
   return `## Shell commands
 Shell commands run in a sandbox and are approved automatically, but some shapes make Claude Code ask the user first, and you wait until they answer:
 - Read, search and list files with the Read, Grep and Glob tools, not cat, grep, sed or find in the shell.
@@ -569,7 +726,7 @@ Work only on this task. ${agent.name}'s role and memory follow: the rules in the
 Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
 End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.
 
-${shellRules()}`;
+${shellRules(agent)}`;
 }
 
 /** Where a task finds the agent's own skills, if it has any (see sessionOptions). */

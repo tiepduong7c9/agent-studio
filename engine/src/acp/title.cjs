@@ -102,12 +102,15 @@ function _cleanTitle(raw) {
 // Returns a generated title string, or null if the transcript is empty, the
 // credentials are missing/expired, or the API call fails.
 // configDir: the session's Claude config folder when it runs on another account.
-async function generateTitle({ cwd, acpSessionId, configDir }) {
+// authDir: where its login is, when not there (an isolated session's private
+// folder only has it mounted inside the box).
+async function generateTitle({ cwd, acpSessionId, configDir, authDir }) {
   if (!acpSessionId) return null;
   const transcript = await _readTranscript(cwd, acpSessionId, configDir);
   if (!transcript) return null;
 
-  const token = readOAuthToken(configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env);
+  const loginDir = authDir === undefined ? configDir : authDir;
+  const token = readOAuthToken(loginDir ? { ...process.env, CLAUDE_CONFIG_DIR: loginDir } : process.env);
   if (!token) return null;
 
   const body = {
