@@ -7,8 +7,9 @@ import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
 
 // An agent's allowed folders: the only places on its host its sessions may
-// use besides its home. Claude Code's file tools refuse other paths; shell
-// commands are kept to them by auto mode and the agent's instructions.
+// use besides its home. Claude Code's file tools can't edit other paths; the
+// rest is kept to them by Read deny rules, auto mode and the agent's
+// instructions.
 
 type AgentTarget = { id: string; host: string | null }
 
@@ -157,7 +158,7 @@ export function GhToggle({ value, onChange, disabled }: { value: boolean; onChan
 }
 
 export const FOLDERS_HELP =
-  'Its sessions work only in its home and these folders. Its file tools refuse other paths, and its instructions and auto mode keep its commands away from your other files.'
+  "Its sessions work only in its home and these folders. Its file tools can't edit other paths, reading keys and logins is denied, and its instructions and auto mode keep it away from your other files."
 
 export function AgentSettingsDialog() {
   const target = useAgentSettingsStore((s) => s.target)

@@ -10,7 +10,7 @@ import fs from 'fs';
 import { createRequire } from 'module';
 import os from 'os';
 import path from 'path';
-import { absoluteRule, credentialDeny, ensureHomeSettings, GH_DENY, homeSettingsFiles, initialHomeSettings, requiredDeny, taskPermissions } from '../src/acp/agent-home.ts';
+import { absoluteRule, credentialDeny, ensureHomeSettings, GH_DENY, homeSettingsFiles, initialHomeSettings, requiredDeny, SETTINGS_VERSION, settingsMarkerFile, taskPermissions } from '../src/acp/agent-home.ts';
 
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local.json)'];
@@ -50,20 +50,51 @@ const CRED_DENY = credentialDeny();
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-home-settings-'));
   const [file, local] = homeSettingsFiles(home);
+  const marker = settingsMarkerFile(home);
+  assert.equal(marker, path.join(home, '.claude', 'agent-studio.json'));
   const logs = [];
   const warn = (m) => logs.push(m);
 
   assert.equal(ensureHomeSettings(home, warn), true);
   const created = read(file);
   assert.deepEqual(created, initialHomeSettings());
-  assert.equal(created.permissions.blockReadsOutsideWorkingDirectories, true);
+  assert.ok(!('blockReadsOutsideWorkingDirectories' in created.permissions), 'no read block: it makes untraceable commands prompt in auto mode');
   assert.equal(created.permissions.blockWritesOutsideWorkingDirectories, true);
+  assert.deepEqual(read(marker), { settingsVersion: SETTINGS_VERSION }, 'a new home is already migrated');
   assert.deepEqual(created.permissions.deny, [...SELF_DENY, ...CRED_DENY]);
   assert.equal(created.permissions.defaultMode, undefined, 'auto is ignored from project settings: the engine sets the mode');
   // Idempotent: nothing to add, file untouched.
   const before = fs.readFileSync(file, 'utf8');
   assert.equal(ensureHomeSettings(home, warn), false);
   assert.equal(fs.readFileSync(file, 'utf8'), before);
+
+  // The one-time migration: a home from a test build (read block on, no
+  // marker) loses the read block, and keeps everything else.
+  fs.rmSync(marker);
+  fs.writeFileSync(file, JSON.stringify({ permissions: { ...initialHomeSettings().permissions, blockReadsOutsideWorkingDirectories: true, allow: ['Bash(npm test)'] } }));
+  assert.equal(ensureHomeSettings(home, warn), true);
+  assert.ok(!('blockReadsOutsideWorkingDirectories' in read(file).permissions));
+  assert.deepEqual(read(file).permissions.allow, ['Bash(npm test)']);
+  assert.equal(read(marker).settingsVersion, SETTINGS_VERSION);
+  // A user who turns it on again keeps it.
+  const again = read(file);
+  again.permissions.blockReadsOutsideWorkingDirectories = true;
+  fs.writeFileSync(file, JSON.stringify(again));
+  assert.equal(ensureHomeSettings(home, warn), false);
+  assert.equal(read(file).permissions.blockReadsOutsideWorkingDirectories, true, "the user's re-added read block stays");
+  // A false value from before the migration isn't ours: kept.
+  fs.rmSync(marker);
+  fs.writeFileSync(file, JSON.stringify({ permissions: { blockReadsOutsideWorkingDirectories: false } }));
+  ensureHomeSettings(home, warn);
+  assert.equal(read(file).permissions.blockReadsOutsideWorkingDirectories, false);
+  // An invalid file waits: the migration runs once it can be read.
+  fs.rmSync(marker);
+  fs.writeFileSync(file, '{ broken');
+  ensureHomeSettings(home, () => {});
+  assert.ok(!fs.existsSync(marker));
+  fs.writeFileSync(file, JSON.stringify({ permissions: { blockReadsOutsideWorkingDirectories: true } }));
+  ensureHomeSettings(home, warn);
+  assert.ok(!('blockReadsOutsideWorkingDirectories' in read(file).permissions));
 
   // An older home: user values kept, missing keys added, nothing removed.
   const old = {
@@ -88,7 +119,7 @@ const CRED_DENY = credentialDeny();
   // No permissions block at all.
   fs.writeFileSync(file, JSON.stringify({ env: { A: '1' } }));
   ensureHomeSettings(home, warn);
-  assert.deepEqual(read(file), { env: { A: '1' }, permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: [...SELF_DENY, ...CRED_DENY] } });
+  assert.deepEqual(read(file), { env: { A: '1' }, permissions: { blockWritesOutsideWorkingDirectories: true, deny: [...SELF_DENY, ...CRED_DENY] } });
 
   // Invalid files are never rewritten.
   assert.equal(logs.length, 0);
@@ -117,7 +148,7 @@ const CRED_DENY = credentialDeny();
   assert.deepEqual(tp.deny, [`Edit(/${file})`, `Edit(/${local})`, ...CRED_DENY, 'Bash(rm -rf *)', `Read(/${home}/private/**)`]);
   // Without any file: the defaults, credential denies included.
   fs.rmSync(path.join(home, '.claude'), { recursive: true });
-  assert.deepEqual(taskPermissions(home, warn), { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: [`Edit(/${file})`, `Edit(/${local})`, ...CRED_DENY] });
+  assert.deepEqual(taskPermissions(home, warn), { blockWritesOutsideWorkingDirectories: true, deny: [`Edit(/${file})`, `Edit(/${local})`, ...CRED_DENY] });
   fs.rmSync(home, { recursive: true, force: true });
 }
 

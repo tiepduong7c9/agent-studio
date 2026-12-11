@@ -57,7 +57,7 @@ const print = (label, o) => { if (process.env.PRINT_SESSION_OPTIONS) console.log
 // A new home: settings.json with the restrictions, CLAUDE.md with the rules.
 {
   const s = readJson(settingsFile);
-  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, true);
+  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, undefined);
   assert.equal(s.permissions.blockWritesOutsideWorkingDirectories, true);
   assert.deepEqual(s.permissions.deny, ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local.json)', ...CRED_DENY]);
   assert.ok(!s.permissions.deny.includes(GH_DENY), 'the gh rule is never written to the home');
@@ -75,9 +75,9 @@ function common(opts, readOnly) {
   const { permissions } = opts.settings;
   assert.equal(opts.settings.sandbox, undefined);
   assert.equal(opts.permissionMode, undefined);
-  const exempt = [...new Set(readOnly.flatMap(spellings))];
-  assert.deepEqual(permissions.blockReadsExemptPaths, exempt);
-  for (const p of exempt) assert.ok(permissions.allow.includes(`Read(/${p}/**)`), `reads of ${p} allowed`);
+  assert.equal(permissions.blockReadsExemptPaths, undefined);
+  assert.equal(permissions.blockReadsOutsideWorkingDirectories, undefined);
+  for (const p of new Set(readOnly.flatMap(spellings))) assert.ok(permissions.allow.includes(`Read(/${p}/**)`), `reads of ${p} allowed`);
   // Read-only: nothing in the home becomes a working directory.
   assert.ok(!opts.additionalDirectories.includes(home));
 }
@@ -87,7 +87,7 @@ let front = store.sessionOptions(agent.id);
 print('front chat', front);
 common(front, [home]);
 // (plus the gh deny: gh isn't allowed by default).
-assert.deepEqual(Object.keys(front.settings.permissions).sort(), ['allow', 'blockReadsExemptPaths', 'deny']);
+assert.deepEqual(Object.keys(front.settings.permissions).sort(), ['allow', 'deny']);
 assert.deepEqual(front.settings.permissions.deny, [GH_DENY]);
 assert.equal(front.plugins, undefined);
 
@@ -96,7 +96,6 @@ let task = store.sessionOptions(agent.id, 'task-1');
 print('task', task);
 common(task, [home]);
 assert.deepEqual(task.additionalDirectories, [repo]);
-assert.equal(task.settings.permissions.blockReadsOutsideWorkingDirectories, true);
 assert.equal(task.settings.permissions.blockWritesOutsideWorkingDirectories, true);
 assert.ok(task.settings.permissions.deny.includes(`Edit(/${settingsFile})`));
 assert.ok(task.settings.permissions.deny.includes(`Edit(/${localFile})`));
@@ -118,23 +117,28 @@ fs.rmSync(localFile);
 store.updateSettings(agent.id, { allowGh: false });
 assert.ok(store.sessionOptions(agent.id, 'task-1').settings.permissions.deny.includes(GH_DENY));
 
-// The user's own rules reach tasks; local settings win for single values.
-fs.writeFileSync(localFile, JSON.stringify({ permissions: { deny: ['Read(./secrets/**)'], blockReadsOutsideWorkingDirectories: false } }));
+// The user's own rules reach tasks, a read block they turn on included.
+fs.writeFileSync(localFile, JSON.stringify({ permissions: { deny: ['Read(./secrets/**)'], blockReadsOutsideWorkingDirectories: true } }));
 task = store.sessionOptions(agent.id, 'task-1');
 assert.ok(task.settings.permissions.deny.includes(`Read(/${path.join(home, 'secrets/**')})`));
-assert.equal(task.settings.permissions.blockReadsOutsideWorkingDirectories, false);
+assert.equal(task.settings.permissions.blockReadsOutsideWorkingDirectories, true);
 fs.rmSync(localFile);
 
-// An older home (sandbox-era settings, no CLAUDE.md) is brought up to date at
-// session start without losing the user's values.
-fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: ['mcp__agent__*'], ask: ['Edit(/ROLE.md)'], deny: ['Bash(curl *)', 'Read(~/.aws/**)'] }, sandbox: { excludedCommands: ['x'] } }));
+// An older home (settings from a test build with the read block on, no
+// marker, no CLAUDE.md) is brought up to date at session start without losing
+// the user's values; the read block goes, once.
+const marker = path.join(home, '.claude', 'agent-studio.json');
+assert.ok(fs.existsSync(marker));
+fs.rmSync(marker);
+fs.writeFileSync(settingsFile, JSON.stringify({ permissions: { allow: ['mcp__agent__*'], ask: ['Edit(/ROLE.md)'], deny: ['Bash(curl *)', 'Read(~/.aws/**)'], blockReadsOutsideWorkingDirectories: true }, sandbox: { excludedCommands: ['x'] } }));
 fs.rmSync(claudeMd);
 store.sessionOptions(agent.id);
 {
   const s = readJson(settingsFile);
   assert.deepEqual(s.permissions.allow, ['mcp__agent__*']);
   assert.deepEqual(s.permissions.ask, ['Edit(/ROLE.md)']);
-  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, true);
+  assert.equal(s.permissions.blockReadsOutsideWorkingDirectories, undefined);
+  assert.equal(readJson(marker).settingsVersion, 2);
   assert.equal(s.permissions.blockWritesOutsideWorkingDirectories, true);
   assert.deepEqual(s.permissions.deny, ['Bash(curl *)', 'Read(~/.aws/**)', 'Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local.json)', ...CRED_DENY.filter((r) => r !== 'Read(~/.aws/**)')]);
   assert.deepEqual(s.sandbox, { excludedCommands: ['x'] });
@@ -176,7 +180,8 @@ for (const prompt of [store.systemPrompt(agent.id), store.systemPrompt(agent.id,
   assert.match(prompt, /## Shell commands/);
   assert.match(prompt, /auto mode/);
   assert.match(prompt, /`cd <dir> && cmd \| head`/);
-  assert.match(prompt, /grep pattern like `name\\s\*=`/);
+  assert.match(prompt, /Edit and Write tools, not scripts or heredocs/);
+  assert.doesNotMatch(prompt, /containing `=`/, 'the = rule came from the sandbox auto-allow');
   assert.match(prompt, /~\/\.ssh/);
   assert.doesNotMatch(prompt, /sandbox/i);
 }

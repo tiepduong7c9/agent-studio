@@ -1,7 +1,8 @@
 // What restricts an agent's sessions, kept in its home where the user can see
 // and edit it:
-//   .claude/settings.json — Claude Code permissions: file tools limited to the
-//     working directories, and the agent can't edit its own settings files;
+//   .claude/settings.json — Claude Code permissions: file edits limited to the
+//     working directories, reads of keys and logins denied, and the agent
+//     can't edit its own settings files;
 //   CLAUDE.md — plain instructions: where it may work, what it must not touch,
 //     and to ask the user for anything outside.
 // Sessions run in Claude Code's auto mode (set by the engine after each
@@ -33,7 +34,7 @@ const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local
  *  opens files itself. Claude Code reads its own login internally, so denying
  *  the login files to tools doesn't sign it out. Agent logins live under
  *  ~/.agent-studio/accounts (CLAUDE_CONFIG_DIR per account). ~/.config/gh is
- *  not here: it depends on the agent's allowGh (see ghDenyRule). */
+ *  not here: it depends on the agent's allowGh (see GH_DENY). */
 export function credentialDeny(platform: NodeJS.Platform = process.platform): string[] {
   const folders = ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.config/gcloud', '.config/glab-cli',
     '.agent-studio/accounts', ...(platform === 'darwin' ? ['Library/Keychains'] : [])];
@@ -54,11 +55,35 @@ export function requiredDeny(platform: NodeJS.Platform = process.platform): stri
 
 /** Keys every home's permissions must have; added when absent, never
  *  overwritten. `defaultMode` is not among them: Claude Code ignores `auto`
- *  from project settings, so the engine sets the mode itself. */
+ *  from project settings, so the engine sets the mode itself.
+ *  Not `blockReadsOutsideWorkingDirectories` either: with it on, any shell
+ *  command Claude Code's parser can't trace (a subshell, `$( )`, more than
+ *  one `cd`, a script heredoc) prompts in every mode, auto included. The
+ *  write block limits only Write/Edit/NotebookEdit and never prompts. */
 const REQUIRED: Obj = {
-  blockReadsOutsideWorkingDirectories: true,
   blockWritesOutsideWorkingDirectories: true,
 };
+
+/** The version of what ensureHomeSettings has done to a home, kept in
+ *  .claude/agent-studio.json (not in settings.json, whose schema Claude Code
+ *  checks). 2: the read block that test builds wrote was taken out again. */
+export const SETTINGS_VERSION = 2;
+
+export function settingsMarkerFile(home: string): string {
+  return path.join(home, '.claude', 'agent-studio.json');
+}
+
+function settingsVersion(home: string): number {
+  try {
+    const v = JSON.parse(fs.readFileSync(settingsMarkerFile(home), 'utf8'))?.settingsVersion;
+    return typeof v === 'number' ? v : 0;
+  } catch { return 0; }
+}
+
+function writeSettingsVersion(home: string): void {
+  if (settingsVersion(home) >= SETTINGS_VERSION) return;
+  fs.writeFileSync(settingsMarkerFile(home), JSON.stringify({ settingsVersion: SETTINGS_VERSION }, null, 2) + '\n');
+}
 
 /** The settings.json a new home starts with. The front chat may use its task
  *  tools and keep its memory and state without asking; changing ROLE.md or
@@ -87,8 +112,11 @@ const log = (m: string) => console.warn(m);
 /** Creates <home>/.claude/settings.json, or adds what an existing one lacks:
  *  the REQUIRED keys when absent, and the self-edit and credential deny rules
  *  (requiredDeny) when missing from `deny`. The user's values are never
- *  changed or removed. An unreadable
- *  or invalid file is left alone (and logged). Returns true if it wrote. */
+ *  changed or removed, with one exception, done once per home (see
+ *  SETTINGS_VERSION): `blockReadsOutsideWorkingDirectories: true`, which test
+ *  builds added, is taken out; a user who sets it again keeps it. An
+ *  unreadable or invalid file is left alone (and logged), and the one-time
+ *  step waits for a readable one. Returns true if it wrote settings.json. */
 export function ensureHomeSettings(home: string, warn: (msg: string) => void = log): boolean {
   const file = homeSettingsFiles(home)[0];
   let text: string;
@@ -96,6 +124,7 @@ export function ensureHomeSettings(home: string, warn: (msg: string) => void = l
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { warn(`[agents] can't read ${file}: ${(e as Error).message}`); return false; }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(initialHomeSettings(), null, 2) + '\n');
+    writeSettingsVersion(home);
     return true;
   }
   let parsed: unknown;
@@ -108,6 +137,10 @@ export function ensureHomeSettings(home: string, warn: (msg: string) => void = l
   const perms = parsed.permissions;
   if (!isObj(perms)) { warn(`[agents] not updating ${file}: "permissions" is not an object`); return false; }
   let changed = text.trim() === '';
+  if (settingsVersion(home) < 2 && perms.blockReadsOutsideWorkingDirectories === true) {
+    delete perms.blockReadsOutsideWorkingDirectories;
+    changed = true;
+  }
   for (const [k, v] of Object.entries(REQUIRED)) {
     if (!(k in perms)) { perms[k] = v; changed = true; }
   }
@@ -119,9 +152,9 @@ export function ensureHomeSettings(home: string, warn: (msg: string) => void = l
   } else {
     warn(`[agents] ${file}: "permissions.deny" is not a list; not adding the required deny rules`);
   }
-  if (!changed) return false;
-  fs.writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n');
-  return true;
+  if (changed) fs.writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n');
+  writeSettingsVersion(home);
+  return changed;
 }
 
 /** The home's CLAUDE.md, written when missing (never overwritten: the user

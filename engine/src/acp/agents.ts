@@ -316,14 +316,11 @@ export class AgentStore {
    *  them itself); the engine never removes the user's rules there.
    *
    *  The agent's home is readable (never writable, beyond the working folders
-   *  inside it) by every session of the agent, without prompts. A task's file
-   *  tools would otherwise refuse it (the read block), yet tasks are told to
-   *  read the role, memory and the agent's skills:
-   *  - permissions.blockReadsExemptPaths lets the file tools through the read
-   *    block for the home without making it a working directory, so the write
-   *    block still refuses writes there (a host-only key: Claude Code reads it
-   *    only from --settings, i.e. this `settings` option);
-   *  - a Read allow rule so those reads don't prompt.
+   *  inside it) by every session of the agent, without prompts: tasks are
+   *  told to read the role, memory and the agent's skills, and a read outside
+   *  the working directories would otherwise ask (in Manual mode, or go to
+   *  auto mode's review). So a Read allow rule for the home, not a working
+   *  directory: the write block still refuses file edits there.
    *  The agent's own skills (<home>/.claude/skills) load in tasks through a
    *  small local plugin (see skillsPlugin); the front chat, whose cwd is the
    *  home, and plain task folders in the home load them as project skills
@@ -335,8 +332,8 @@ export class AgentStore {
     const folders = this.workingFolders(id, taskId);
     const task = taskId ? this.tasks(id).find((t) => t.id === taskId) : undefined;
     const plugin = task && !reachesHomeSkills(task.cwd, agent.home) ? this.skillsPlugin(id) : null;
-    // Read-only paths: the home, and the skills plugin of a task. The exempt
-    // list takes paths as written (links not followed), so give both spellings.
+    // Read-only paths: the home, and the skills plugin of a task, in both
+    // spellings (as written and with links resolved).
     const readOnly = [agent.home, ...(plugin ? [plugin] : [])];
     const readSpellings = [...new Set(readOnly.flatMap((p) => {
       try { return [p, fs.realpathSync(p)]; } catch { return [p]; }
@@ -356,7 +353,7 @@ export class AgentStore {
       ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),
       ...(token ? { env: { GH_TOKEN: token } } : {}),
       settings: {
-        permissions: { ...base, blockReadsExemptPaths: readSpellings, allow, ...(deny.length ? { deny } : {}) },
+        permissions: { ...base, allow, ...(deny.length ? { deny } : {}) },
       },
     };
   }
@@ -482,24 +479,25 @@ function folderRules(agent: AgentInfo): string {
   return `## Folders you may use
 Besides your home, the user has allowed these folders on this machine:
 ${list}
-You and your tasks work only there: file tools refuse other paths, and you must not use shell commands to read or change anything else either — not keys and credentials (~/.ssh, ~/.aws, …), not the user's other projects or personal folders, not other agents' homes. Don't search the disk for projects. Repositories given as git URLs are fine: start_task clones them into your home. If you need another folder, ask the user to add it in your agent settings (right-click you in Agent Studio's Team list, then "Agent settings…").
+You and your tasks work only there: file tools refuse to edit other paths, reads of keys and logins are denied, and you must not read or change anything else, with any tool or shell command — not keys and credentials (~/.ssh, ~/.aws, …), not the user's other projects or personal folders, not other agents' homes. Don't search the disk for projects. Repositories given as git URLs are fine: start_task clones them into your home. If you need another folder, ask the user to add it in your agent settings (right-click you in Agent Studio's Team list, then "Agent settings…").
 ${agent.allowGh
     ? 'The GitHub CLI (gh) is available to you and your tasks, logged in as the user; still follow your role on what needs their approval (pushing, opening or merging pull requests, commenting).'
     : "The GitHub CLI (gh) is not enabled for you. If you need it, ask the user to turn on \"Allow GitHub CLI\" in your agent settings."}`;
 }
 
-/** How to shape shell commands so Claude Code (2.1.322) doesn't stop on them.
- *  A call with an argument holding `=` (other than `-flag=value`), or a file
- *  read by relative path after a `cd` other than the one-line `cd <dir> && …`
- *  form, gets an "ask" from its built-in checks (read denies for keys and
- *  sign-in files) that no allow rule lifts; auto mode then has to review it
- *  or hand it to the user. */
+/** How to shape shell commands so auto mode can approve them. Claude Code
+ *  (2.1.322) checks file reads in a command against the Read deny rules (keys
+ *  and logins); a relative path after a `cd` it can't follow (other than the
+ *  one-line `cd <dir> && …` form) makes that check ask, and auto mode then
+ *  has to review the command or hand it to the user. Without the read block
+ *  (see agent-home.ts) other untraceable commands no longer prompt as such,
+ *  but short, plain commands are still the easiest to review. */
 function shellRules(): string {
   return `## Shell commands
-Your session runs in auto mode: Claude Code approves most commands by itself. Some command shapes still make it ask the user first, and you wait until they answer:
+Your session runs in auto mode: Claude Code reviews and approves most commands by itself. Keep commands easy to review, or it may stop and ask the user while you wait:
 - Read, search and list files with the Read, Grep and Glob tools, not cat, grep, sed or find in the shell.
-- In the shell, use absolute paths or paths relative to your working directory, without \`cd\`. If you need \`cd\`, use it once, at the start of a single line, followed only by \`&&\` or \`|\`: \`cd <dir> && cmd | head\`. A \`cd\` on its own line or followed by \`;\` can make every later relative path need approval.
-- An argument containing \`=\` that isn't a \`--flag=value\` (for example a grep pattern like \`name\\s*=\`) can stop the whole command for approval. Search for such patterns with the Grep tool.
+- In the shell, use absolute paths or paths relative to your working directory, without \`cd\`. If you need \`cd\`, use it once, at the start of a single line, followed only by \`&&\` or \`|\`: \`cd <dir> && cmd | head\`.
+- Edit files with the Edit and Write tools, not scripts or heredocs.
 - Prefer one command per call over multi-line scripts.`;
 }
 
