@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { characterLabel, useSessionCharacter, type Character } from '../characters-store'
 import { animalUrl } from '../characters/animals'
 
@@ -42,7 +41,7 @@ export function SessionCharacterName({ sid, className }: { sid: string; classNam
   const c = useSessionCharacter(sid)
   if (!c.name.trim()) return null
   return (
-    <span className={`char-name ${className ?? ''}`} style={{ '--char-accent': c.accent } as CSSProperties}>
+    <span className={`char-name ${className ?? ''}`}>
       {c.name.trim()}
       {c.role.trim() && <span className="char-role"> · {c.role.trim()}</span>}
     </span>

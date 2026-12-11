@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Dices, Lock, Plus, Trash2, Users } from 'lucide-react'
 import {
-  CHARACTER_ACCENTS,
   GENERIC_CHARACTER,
   characterLabel,
   randomLook,
@@ -16,7 +15,7 @@ import { CharacterAvatar } from './CharacterAvatar'
 // menu). Left: the generic character and the user's own. Right: the selected
 // one's face and its fields. Edits apply immediately, like tags.
 
-/** Every animal face on the character's accent; click one to pick it. */
+/** Every animal face; click one to pick it. */
 function AnimalPicker({ c, onPick }: { c: Character; onPick: (a: CharacterLook) => void }) {
   return (
     <div className="char-field">
@@ -92,21 +91,6 @@ function Editor({
               onChange={(e) => update(c.id, { role: e.target.value })}
             />
           </label>
-          <div className="char-field">
-            <span className="char-field-label">Colour</span>
-            <span className="tag-swatches">
-              {CHARACTER_ACCENTS.map((a) => (
-                <button
-                  key={a}
-                  className={`tag-swatch ${a === c.accent ? 'selected' : ''}`}
-                  style={{ background: a }}
-                  aria-label={a}
-                  aria-pressed={a === c.accent}
-                  onClick={() => update(c.id, { accent: a })}
-                />
-              ))}
-            </span>
-          </div>
           <AnimalPicker c={c} onPick={setLook} />
           <div className="char-editor-actions">
             <button className="btn" onClick={() => setLook(randomLook())}>
