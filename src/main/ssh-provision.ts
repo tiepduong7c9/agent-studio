@@ -105,14 +105,23 @@ export async function provisionEngine(client: SshClient, sftp: SFTPWrapper, engi
 
 /** Best effort: remove engine installs other than `keepDir` (and the shared
  *  natives/ cache) from ~/.agent-studio-server/. Call once the current engine's
- *  daemon is up — its ensure-daemon has retired any older daemon by then. */
+ *  daemon is up — its ensure-daemon has retired older daemons by then. A folder
+ *  that a running process's command line still names is kept (an older client
+ *  may have started its daemon again since): the next prune, after the next
+ *  connect retires that daemon, removes it. The pattern reaches awk through
+ *  the environment, so awk's own command line can't match it. */
 export async function pruneOldEngines(client: SshClient, keepDir: string): Promise<void> {
   const keep = path.posix.basename(keepDir)
   await sshExec(client, [
     `cd "$HOME"/${shellQuote(BASE)} 2>/dev/null || exit 0`,
+    'inuse() {',
+    "  if [ -d /proc/self ]; then cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' '\\n'; else ps -axo command= 2>/dev/null; fi |",
+    `    P="$1" awk 'index($0, ENVIRON["P"]) { f = 1 } END { exit !f }'`,
+    '}',
     'for d in */; do',
     '  d=${d%/}',
     `  case "$d" in natives|${shellQuote(keep)}|'*') continue;; esac`,
+    `  inuse ${shellQuote('/' + BASE + '/')}"$d/" && continue`,
     '  rm -rf -- "./$d"',
     'done'
   ].join('\n'))

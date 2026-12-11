@@ -13,7 +13,8 @@
     "pack": "node esbuild.mjs && node scripts/pack.mjs",
     "smoke": "node esbuild.mjs && node dist/smoke.js",
     "smoke:acp": "node esbuild.mjs && node dist/smoke-acp.js",
-    "check:sandbox": "node scripts/check-agent-sandbox.mjs"
+    "check:sandbox": "node scripts/check-agent-sandbox.mjs",
+    "check:daemons": "node scripts/check-daemon-retire.mjs"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "^0.106.0",

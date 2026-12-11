@@ -86,6 +86,7 @@ function mergeSandboxBlocks(lower: Obj, higher: Obj): Obj {
 /** Agent Studio's sandbox for a session with the user's block on top:
  *  - `enabled` stays true unless the user set `enabled: false`;
  *  - `allowUnsandboxedCommands` is the user's boolean, else false;
+ *  - `autoAllowBashIfSandboxed` is the user's boolean, else the generated value;
  *  - `excludedCommands` is the user's list, de-duplicated;
  *  - `filesystem` / `network` keep every generated entry, plus the user's
  *    array entries (union). Other user keys are not passed on. */
@@ -93,9 +94,52 @@ export function mergeSandbox(generated: Obj, user: Obj): Obj {
   const out: Obj = { ...generated };
   if (user.enabled === false) out.enabled = false;
   out.allowUnsandboxedCommands = typeof user.allowUnsandboxedCommands === 'boolean' ? user.allowUnsandboxedCommands : false;
+  if (typeof user.autoAllowBashIfSandboxed === 'boolean') out.autoAllowBashIfSandboxed = user.autoAllowBashIfSandboxed;
   const excluded = union(user.excludedCommands);
   if (excluded.length) out.excludedCommands = excluded;
   out.filesystem = unionArrays(isObj(generated.filesystem) ? generated.filesystem : {}, user.filesystem);
   out.network = unionArrays(isObj(generated.network) ? generated.network : {}, user.network);
+  return out;
+}
+
+function within(p: string, dir: string): boolean {
+  const rel = path.relative(dir, p);
+  return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** `allowRead` rewritten so that no entry contains a writable path: an entry
+ *  that does is replaced by its children, recursively, minus the writable
+ *  paths and the folders leading to them (the writable paths are readable
+ *  anyway). Entries at or inside a writable path are kept: Claude Code skips
+ *  them when it binds, as they can't hide anything. Relative, `~` and glob entries are kept as they are.
+ *
+ *  Why: on Linux, Claude Code's sandbox (bubblewrap) hides the user's home
+ *  behind a tmpfs when permissions.blockReadsOutsideWorkingDirectories is on,
+ *  then binds back the writable paths, and after them the readable ones,
+ *  read-only. A readable folder that contains a writable one (the agent home
+ *  around a task's worktree and clone) is mounted over it, so the worktree ends
+ *  up read-only, and every command then fails before it runs: bubblewrap can't
+ *  create the mount point that write-protects <cwd>/.claude/settings.json
+ *  ("Can't create file at …: Read-only file system"). Claude Code 2.1.322
+ *  skips only readable paths *inside* writable ones (K8 in its Linux wrapper).
+ *
+ *  The children are listed when the session starts: an entry added later at a
+ *  level that was split is readable by that session's shell commands from its
+ *  next start (its file tools are not affected). */
+export function readsAroundWrites(reads: string[], writes: string[]): string[] {
+  const abs = writes.filter((w) => path.isAbsolute(w)).map((w) => path.resolve(w));
+  const out: string[] = [];
+  const add = (p: string) => { if (!out.includes(p)) out.push(p); };
+  const visit = (dir: string) => {
+    // Inside (or equal to) a writable path, or around none: kept as it is.
+    if (!abs.some((w) => w !== dir && within(w, dir)) || abs.some((w) => within(dir, w))) return add(dir);
+    let names: string[];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const name of names.sort()) visit(path.join(dir, name));
+  };
+  for (const r of reads) {
+    if (!path.isAbsolute(r) || /[*?[]/.test(r)) add(r);
+    else visit(path.resolve(r));
+  }
   return out;
 }
