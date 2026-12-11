@@ -2689,9 +2689,9 @@ body {
 .tags-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ── Characters (avatars + Customizations → Characters) ─────────────── */
-/* The animal face on a white disc (like the original sheet) inside a thin
-   ring of the character's accent; the face is animated per motion. White in
-   every theme, so the faces' own colours always read the same. */
+/* The animal face on a plain white disc, like the original sheet, animated
+   per motion. White in every theme, so the faces' own colours always read the
+   same; a faint neutral hairline keeps it off a light background. */
 .char-avatar {
   position: relative;
   flex: 0 0 auto;
@@ -2700,7 +2700,7 @@ body {
   box-sizing: border-box;
   border-radius: 50%;
   background: #fff;
-  box-shadow: inset 0 0 0 var(--char-ring, 1.5px) var(--char-accent);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 .char-avatar img {
   position: absolute;

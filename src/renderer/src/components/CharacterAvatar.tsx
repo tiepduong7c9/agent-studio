@@ -6,8 +6,8 @@ import { animalUrl } from '../characters/animals'
  *  idle breathes (CSS animations; off under prefers-reduced-motion). */
 export type AvatarMotion = 'idle' | 'busy' | 'alert' | 'done'
 
-/** A character's animal face on a round white disc inside a thin ring of its
- *  accent colour. With `motion` the face is animated on the disc. */
+/** A character's animal face on a round white disc. With `motion` the face
+ *  is animated on the disc. */
 export function CharacterAvatar({
   character,
   size = 20,
@@ -20,15 +20,12 @@ export function CharacterAvatar({
   motion?: AvatarMotion
 }) {
   const url = animalUrl(character.look)
-  const style = {
-    width: size,
-    height: size,
-    '--char-accent': character.accent,
-    // Thin but clear: 2px at 32px, never under 1.5px or over 4px.
-    '--char-ring': `${Math.min(4, Math.max(1.5, size / 16))}px`
-  } as CSSProperties
   return (
-    <span className={`char-avatar${motion ? ` char-motion-${motion}` : ''}`} style={style} title={title ?? characterTitle(character)}>
+    <span
+      className={`char-avatar${motion ? ` char-motion-${motion}` : ''}`}
+      style={{ width: size, height: size }}
+      title={title ?? characterTitle(character)}
+    >
       {url && <img src={url} alt="" draggable={false} />}
     </span>
   )
