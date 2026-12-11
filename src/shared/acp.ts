@@ -30,6 +30,9 @@ export interface SessionMeta {
   agentId?: string
   /** Set on an agent's task sessions: the task id. */
   agentTask?: string
+  /** An agent's sessions: the Claude account they run on (ClaudeAccount.id);
+   *  null/absent = the host user's own login. */
+  accountId?: string | null
 }
 
 /** A persistent agent on one host (see engine/src/acp/agents.ts): a home
@@ -284,7 +287,9 @@ export interface ISessionManagerClient {
    *  conversations yet (e.g. a new worktree). Older engines ignore it. */
   listSkills(extraCwd?: string): Promise<SkillRef[]>
   readSkill(dir: string): Promise<SkillFiles>
-  getUsage(): Promise<AcpUsageDetail>
+  /** `accountId`: one of the host's Claude accounts; omitted = the host
+   *  user's own login. Older engines ignore it. */
+  getUsage(accountId?: string | null): Promise<AcpUsageDetail>
   create(opts: { cwd: string; name?: string }): Promise<SessionMeta>
   snapshot(sid: string): Promise<AcpSnapshot | null>
   prompt(sid: string, blocks: any[]): Promise<void>

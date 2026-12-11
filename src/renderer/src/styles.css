@@ -2967,6 +2967,17 @@ body {
 .usage-summary {
   font-variant-numeric: tabular-nums;
 }
+/* The active session's account email, ahead of its usage. Pre-shortened in JS;
+   the max-width is a backstop for wide glyphs. */
+.usage-email {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  opacity: 0.8;
+}
 .usage-num {
   font-weight: 600;
 }

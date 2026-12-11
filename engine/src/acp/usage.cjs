@@ -9,22 +9,25 @@
 //  - Account : `claude auth status --json`
 //  - Usage   : GET https://api.anthropic.com/api/oauth/usage with the OAuth
 //              access token from ~/.claude/.credentials.json
+//
+// Both honour the given env's CLAUDE_CONFIG_DIR, so a caller can ask about one
+// of the host's other Claude accounts (accounts.ts) instead of its own login.
 
 const { execFile } = require('child_process');
 const { readOAuthToken } = require('./claude-auth.cjs');
 
-function getAccount() {
+function getAccount(env) {
   return new Promise((resolve) => {
-    execFile('claude', ['auth', 'status', '--json'], { timeout: 10000 }, (err, stdout) => {
+    execFile('claude', ['auth', 'status', '--json'], { timeout: 10000, env }, (err, stdout) => {
       if (err) return resolve(null);
       try { resolve(JSON.parse(stdout)); } catch (_) { resolve(null); }
     });
   });
 }
 
-async function getUsage() {
+async function getUsage(env) {
   try {
-    const token = readOAuthToken(process.env);
+    const token = readOAuthToken(env);
     if (!token) return null;
     const res = await fetch('https://api.anthropic.com/api/oauth/usage', {
       headers: {
@@ -40,8 +43,8 @@ async function getUsage() {
   }
 }
 
-async function getUsageDetail() {
-  const [account, usage] = await Promise.all([getAccount(), getUsage()]);
+async function getUsageDetail(env = process.env) {
+  const [account, usage] = await Promise.all([getAccount(env), getUsage(env)]);
   return { account, usage };
 }
 

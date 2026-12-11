@@ -21,7 +21,7 @@ export class SessionManagerChannel implements IServerChannel {
       case 'listProjects': return this.manager.listProjects();
       case 'listSkills': return this.manager.listSkills(typeof arg === 'string' ? arg : undefined);
       case 'readSkill': return this.manager.readSkill(arg as string);
-      case 'getUsage': return this.manager.getUsage();
+      case 'getUsage': return this.manager.getUsage(typeof arg === 'string' ? arg : null);
       case 'create': return this.manager.create(arg as CreateSessionOptions);
       case 'snapshot': return this.manager.snapshot(arg as string);
       case 'prompt': this.manager.prompt(arg.sid, arg.blocks); return;
@@ -77,7 +77,9 @@ export interface ISessionManagerClient {
    *  conversations yet. Engines predating the argument ignore it. */
   listSkills(extraCwd?: string): Promise<SkillRef[]>;
   readSkill(dir: string): Promise<SkillFiles>;
-  getUsage(): Promise<AcpUsageDetail>;
+  /** `accountId`: one of the host's Claude accounts; omitted = the host user's
+   *  own login. Engines predating the argument ignore it. */
+  getUsage(accountId?: string | null): Promise<AcpUsageDetail>;
   create(opts: CreateSessionOptions): Promise<SessionMeta>;
   snapshot(sid: string): Promise<AcpSnapshot | null>;
   prompt(sid: string, blocks: any[]): Promise<void>;
@@ -132,7 +134,7 @@ export function createSessionManagerClient(channel: IChannel): ISessionManagerCl
     listProjects: () => channel.call('listProjects'),
     listSkills: (extraCwd) => channel.call('listSkills', extraCwd),
     readSkill: (dir) => channel.call('readSkill', dir),
-    getUsage: () => channel.call('getUsage'),
+    getUsage: (accountId) => channel.call('getUsage', accountId ?? undefined),
     create: (opts) => channel.call('create', opts),
     snapshot: (sid) => channel.call('snapshot', sid),
     prompt: (sid, blocks) => channel.call('prompt', { sid, blocks }),

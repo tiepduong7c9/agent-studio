@@ -433,13 +433,14 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
   })
 
   // Account + subscription usage for a host's Claude credentials (null host =
-  // local). Fetched on the owning engine, so each host reports its own limits.
+  // local; accountId = one of its Claude accounts, null = the host user's own
+  // login). Fetched on the owning engine, so each host reports its own limits.
   // Returns nulls rather than throwing if the host isn't reachable.
-  ipcMain.handle('acp:getUsage', async (_e, host?: string | null) => {
+  ipcMain.handle('acp:getUsage', async (_e, host?: string | null, accountId?: string | null) => {
     const key = host ? `ssh:${host}` : LOCAL_HOST_KEY
     try {
       const e = await connectHost(ensureHostConn(key))
-      return await e.sm.getUsage()
+      return await e.sm.getUsage(accountId ?? null)
     } catch {
       return { account: null, usage: null }
     }

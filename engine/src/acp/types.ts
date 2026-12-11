@@ -27,6 +27,9 @@ export interface SessionMeta {
   agentId?: string;
   /** Set on an agent's task sessions: the task id (in the agent's tasks.json). */
   agentTask?: string;
+  /** The Claude account (accounts.ts) an agent's session runs on; null/absent =
+   *  the host user's own login. Not stored: list() fills it in from the agent. */
+  accountId?: string | null;
 }
 
 export interface SessionCron {
