@@ -837,7 +837,38 @@ body {
 .acp-session-badge:hover { text-decoration: underline; }
 .acp-session-badge-pr { color: var(--vscode-charts-green, #89d185); }
 .acp-session-badge-ticket { color: var(--vscode-charts-blue, #3794ff); }
-/* Overflow count for captures beyond MAX_BADGES — muted, not a link. */
+/* max="fit": the strip takes the room it's given; a hidden, unclipped copy of
+   every badge measures how many fit. */
+.acp-session-badges.fit { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.acp-session-badges-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+.acp-session-badges-measure > * { flex-shrink: 0; }
+/* A character's name as a chip (board cards, the switcher): neutral, like a
+   badge with no colour of its own. */
+.char-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.quick-open-name .char-chip { display: inline-block; max-width: 14em; margin-right: 6px; vertical-align: 1px; }
+/* Overflow count for captures beyond the limit — muted, not a link. */
 .acp-session-badge-more { color: var(--vscode-descriptionForeground); cursor: default; }
 .acp-session-badge-more:hover { text-decoration: none; }
 .acp-session-row.active .acp-session-badge { color: var(--vscode-list-activeSelectionForeground); }

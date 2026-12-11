@@ -53,26 +53,30 @@ export function displayTitle(c: Character, title: string): { name: string; title
   return m ? { name, title: title.slice(m[0].length), offset: m[0].length } : { name, title, offset: 0 }
 }
 
-/** The character's name, a muted "·", then the session title (shortened by
- *  displayTitle). The name is left out when the title is just the name.
+/** The character's name, then the session title (shortened by displayTitle);
+ *  the name is left out when the title is just the name. The name is muted
+ *  text and a "·" by default, or with `chip` a neutral chip (char-chip).
  *  `render` draws the title text; `offset` is where it starts in the full one. */
 export function CharacterTitle({
   sid,
   title,
   render,
   nameClassName = 'char-name',
-  titleClassName
+  titleClassName,
+  chip
 }: {
   sid: string
   title: string
   render: (text: string, offset: number) => ReactNode
   nameClassName?: string
   titleClassName?: string
+  chip?: boolean
 }) {
   const d = displayTitle(useSessionCharacter(sid), title)
   return (
     <>
-      {d.name && (
+      {d.name && chip && <span className="char-chip">{d.name}</span>}
+      {d.name && !chip && (
         <>
           <span className={nameClassName}>{d.name}</span>
           <span className="char-title-sep">·</span>

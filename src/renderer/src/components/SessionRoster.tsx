@@ -4,7 +4,7 @@ import { useSessionsStore } from '../acp/sessions-store'
 import { useCharactersStore, useSessionCharacter, type Character } from '../characters-store'
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../session-format'
 import { laneOf, useSnoozeStore } from './SessionsBoard'
-import { CharacterAvatar, type AvatarMotion } from './CharacterAvatar'
+import { CharacterAvatar, displayTitle, type AvatarMotion } from './CharacterAvatar'
 import { renderTitle } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
 import { useAgentSettingsStore } from './AgentSettingsDialog'
@@ -75,6 +75,8 @@ function Row({
   const menu = useSessionMenu(s, onDelete)
   const status = statusOf(s, done, active)
   const named = character.name.trim()
+  // The title without the "Agent · " prefix an agent's sessions are named with.
+  const shortTitle = displayTitle(character, s.name).title
   return (
     <div
       className={`roster-row ${current ? 'current' : ''} ${nested ? 'task' : ''}`}
@@ -109,20 +111,14 @@ function Row({
             onBlur={(e) => menu.commitRename(e.currentTarget.value)}
           />
         ) : (
-          <span className="roster-name">{nested ? taskTitle(s, named) : named || renderTitle(s.name)}</span>
+          <span className="roster-name">{nested ? renderTitle(shortTitle) : named || renderTitle(s.name)}</span>
         )}
-        {named && !nested && <span className="roster-sub">{s.agentTask ? `Task · ${taskTitle(s, named)}` : renderTitle(s.name)}</span>}
+        {named && !nested && <span className="roster-sub">{s.agentTask ? `Task · ${shortTitle}` : renderTitle(shortTitle)}</span>}
         <span className={`roster-status ${status.cls}`}>{menu.busy ? `${menu.busy}…` : status.text}</span>
       </span>
       {menu.node}
     </div>
   )
-}
-
-/** A task session's own title, without the "Agent · " prefix it is named with. */
-function taskTitle(s: SessionMeta, agentName: string): string {
-  const prefix = `${agentName} · `
-  return agentName && s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name
 }
 
 // An agent whose front chat is gone (closed, or never opened on this machine):

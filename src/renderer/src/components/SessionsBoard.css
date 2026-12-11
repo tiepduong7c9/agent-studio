@@ -366,7 +366,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.board-card-badges { display: flex; min-width: 0; }
+.board-card-badges { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .board-card-unread {
   display: inline-flex;
   flex-shrink: 0;

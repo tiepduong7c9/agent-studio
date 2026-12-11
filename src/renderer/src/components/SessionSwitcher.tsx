@@ -151,6 +151,7 @@ export function SessionSwitcher({
                   <CharacterTitle
                     sid={result.entry.s.id}
                     title={result.entry.s.name}
+                    chip
                     render={(t, offset) =>
                       highlightMatch(
                         t,

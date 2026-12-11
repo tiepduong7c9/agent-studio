@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlarmClock, Hash, Info, Network, Tag } from 'lucide-react'
 import type { AcpConversation, ProjectConversations, SessionMeta } from '../../../shared/acp'
 import { useSessionsStore } from '../acp/sessions-store'
@@ -62,43 +62,80 @@ export function ControllerBadge({ s }: { s: SessionMeta }) {
   )
 }
 
-// Max badges rendered inline before collapsing the rest into a "+N" chip. Keeps
-// the strip's width bounded so the session name always keeps room, however many
-// PRs / tickets a long conversation captures.
+// Badges shown inline before the rest collapse into a "+N" chip, where space is
+// tight (sidebar rows, the title bar pill), so the session name keeps its room
+// however many PRs / tickets a long conversation captures.
 const MAX_BADGES = 2
 
 // Clickable PR / ticket badges captured from the session's conversation. Each
 // opens its source URL; clicks are stopped so they don't select/rename the row.
-// Beyond MAX_BADGES the overflow collapses into a "+N" chip whose tooltip lists
-// the hidden identifiers.
-export function CaptureBadges({ captures }: { captures: Capture[] }) {
+// After `max` badges the rest collapse into a "+N" chip whose tooltip lists
+// them. `max="fit"` shows as many as fit on one line: the strip fills the
+// space it's given, and a hidden copy measures the badges whenever it resizes.
+export function CaptureBadges({ captures, max = MAX_BADGES }: { captures: Capture[]; max?: number | 'fit' }) {
+  const fit = max === 'fit'
+  const boxRef = useRef<HTMLSpanElement>(null)
+  const measureRef = useRef<HTMLSpanElement>(null)
+  const [fitCount, setFitCount] = useState(captures.length)
+  const labels = captures.map((c) => c.label).join('\n')
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const measure = measureRef.current
+    if (!fit || !box || !measure) return
+    const compute = (): void => {
+      const items = Array.from(measure.children) as HTMLElement[]
+      const more = items.pop()
+      const gap = parseFloat(getComputedStyle(measure).columnGap) || 0
+      const avail = box.clientWidth
+      // Width of the first k badges, with the gaps between them.
+      const span = (k: number): number => items.slice(0, k).reduce((w, el) => w + el.offsetWidth, 0) + gap * Math.max(0, k - 1)
+      let k = items.length
+      if (span(k) > avail) {
+        const moreW = (more?.offsetWidth ?? 0) + gap
+        while (k > 0 && span(k) + moreW > avail) k--
+      }
+      setFitCount(k)
+    }
+    compute()
+    const ro = new ResizeObserver(compute)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [fit, labels])
   if (captures.length === 0) return null
   const open = (e: MouseEvent, url: string): void => {
     e.preventDefault()
     e.stopPropagation()
     window.studio.links.openInWindow(url).catch(() => {})
   }
-  const shown = captures.slice(0, MAX_BADGES)
-  const hidden = captures.slice(MAX_BADGES)
+  const limit = fit ? fitCount : max
+  const shown = captures.slice(0, limit)
+  const hidden = captures.slice(limit)
+  const badge = (c: Capture, measuring = false) => (
+    <span
+      key={`${c.patternId}:${c.id}`}
+      className={`acp-session-badge acp-session-badge-${c.kind}`}
+      title={measuring ? undefined : c.url}
+      role={measuring ? undefined : 'link'}
+      onClick={measuring ? undefined : (e) => open(e, c.url)}
+    >
+      {c.label}
+    </span>
+  )
   return (
-    <span className="acp-session-badges">
-      {shown.map((c) => (
-        <span
-          key={`${c.patternId}:${c.id}`}
-          className={`acp-session-badge acp-session-badge-${c.kind}`}
-          title={c.url}
-          role="link"
-          onClick={(e) => open(e, c.url)}
-        >
-          {c.label}
-        </span>
-      ))}
+    <span ref={boxRef} className={`acp-session-badges ${fit ? 'fit' : ''}`}>
+      {shown.map((c) => badge(c))}
       {hidden.length > 0 && (
         <span
           className="acp-session-badge acp-session-badge-more"
           title={hidden.map((c) => c.label).join(', ')}
         >
           +{hidden.length}
+        </span>
+      )}
+      {fit && (
+        <span ref={measureRef} className="acp-session-badges acp-session-badges-measure" aria-hidden>
+          {captures.map((c) => badge(c, true))}
+          <span className="acp-session-badge acp-session-badge-more">+{captures.length}</span>
         </span>
       )}
     </span>

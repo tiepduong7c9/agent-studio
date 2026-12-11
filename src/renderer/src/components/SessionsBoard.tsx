@@ -11,7 +11,7 @@ import { useViewPrefsStore } from '../view-prefs-store'
 import { useGitInfoStore } from '../git-info-store'
 import { CaptureBadges, ControllerBadge, renderTitle, SessionTagIcon, WorktreeChip } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
-import { SessionAvatar, SessionCharacterName, CharacterTitle, displayTitle } from './CharacterAvatar'
+import { SessionAvatar, SessionCharacterName, displayTitle } from './CharacterAvatar'
 import { useSessionCharacter } from '../characters-store'
 import './SessionsBoard.css'
 
@@ -412,6 +412,9 @@ function BoardCard({
 }) {
   const { s } = c
   const menu = useSessionMenu(s, onDelete)
+  // An agent's sessions are titled "Agent · task": the title line shows the
+  // task, the name goes in a chip on the badge row (none on its front chat).
+  const shown = displayTitle(useSessionCharacter(s.id), s.name)
   const status = menu.busy ? { cls: 'busy', text: `${menu.busy}…` } : cardStatus(c)
   const unread = useViewPrefsStore((st) => !!st.unreadSessions[s.id])
   const time = relTime(c.done && c.doneAt ? c.doneAt : sessionActivity(s))
@@ -466,7 +469,7 @@ function BoardCard({
           />
         ) : (
           <span className="board-card-title" title={s.name}>
-            <CharacterTitle sid={s.id} title={s.name} render={(t) => renderTitle(t)} />
+            {renderTitle(shown.title)}
           </span>
         )}
         <ControllerBadge s={s} />
@@ -476,10 +479,12 @@ function BoardCard({
           </span>
         )}
       </div>
-      {/* On their own row, so the title keeps the card's full width. */}
-      {captures.length > 0 && (
+      {/* The character chip and PR / ticket badges, on their own row so the
+          title keeps the card's full width; as many badges as fit, then +N. */}
+      {(shown.name || captures.length > 0) && (
         <div className="board-card-badges">
-          <CaptureBadges captures={captures} />
+          {shown.name && <span className="char-chip">{shown.name}</span>}
+          <CaptureBadges captures={captures} max="fit" />
         </div>
       )}
       {status ? (
