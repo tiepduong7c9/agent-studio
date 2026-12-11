@@ -2,11 +2,11 @@ import type { Duplex } from 'stream'
 import type { Client as SshClient, SFTPWrapper } from 'ssh2'
 import type { EngineModule } from '../shared/acp'
 import type { Engine } from './engine'
-import { provisionEngine } from './ssh-provision'
+import { provisionEngine, pruneOldEngines } from './ssh-provision'
 import { sshExec, shellQuote } from './ssh-exec'
 
 // Connect to a remote engine over SSH, the VS Code Remote-SSH way:
-//   1. provision the engine onto the host (SFTP the bundle, version-gated)
+//   1. provision the engine onto the host (SFTP the bundle, gated on ENGINE_ID)
 //   2. `cli.js connect-info` ensures the remote daemon and prints its socket
 //   3. streamlocal-forward that Unix socket over SSH → a duplex stream
 //   4. build the IPC client over that stream (connectOverStream)
@@ -21,9 +21,13 @@ export async function connectRemoteEngine(
   sftp: SFTPWrapper,
   host: string
 ): Promise<Engine> {
-  const { remoteDir, nodePath } = await provisionEngine(client, sftp, mod.VERSION)
+  const { remoteDir, nodePath } = await provisionEngine(client, sftp, mod.ENGINE_ID)
 
+  // connect-info runs the remote's ensure-daemon, which retires a daemon of any
+  // other engine build before starting this one.
   const info = await connectInfo(client, remoteDir, nodePath)
+  // Only now — with no daemon left running from them — drop older installs.
+  void pruneOldEngines(client, remoteDir).catch(() => {})
   const stream = await streamLocalForward(client, info.socket)
 
   const conn = mod.connectOverStream(stream, `agent-studio-ssh-${host}`)

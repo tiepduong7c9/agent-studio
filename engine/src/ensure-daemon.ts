@@ -3,12 +3,12 @@
 // client so sessions survive an app restart — the client just reconnects. This
 // is the local analogue of VS Code Server persisting on the remote host.
 
-import { spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { SOCKET_PATH, LOG_DIR, DAEMON_LOG } from './constants.js';
+import { SOCKET_PATH, LOG_DIR, DAEMON_LOG, PID_FILE } from './constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -39,6 +39,54 @@ function canConnect(): Promise<boolean> {
   });
 }
 
+function isAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (err: any) { return err?.code === 'EPERM'; }
+}
+
+/** Is `pid` one of our engine daemons? Guards against a stale pid file whose
+ *  pid now belongs to an unrelated process. Spawned daemons run `.../daemon.js`,
+ *  foreground ones `.../cli.js daemon`. */
+function isEngineDaemon(pid: number): boolean {
+  let cmd: string;
+  try {
+    cmd = process.platform === 'linux'
+      ? fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ')
+      : execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 2000 });
+  } catch {
+    return false;
+  }
+  return /(^|[\s\\/])(daemon\.js|cli\.js\s+daemon)(\s|$)/.test(cmd);
+}
+
+// One engine daemon per user. Our socket is keyed on ENGINE_ID, so when this
+// client can't reach a daemon on it but PID_FILE names a live engine daemon,
+// that daemon is an older (or newer) build — or a hung one. Two daemons would
+// share sessions.json and the other state files, so retire it first: SIGTERM
+// runs its shutdown (adapters stop, every running session is persisted as
+// 'suspended'), then the new daemon loads sessions.json and offers them for
+// resume — the same as a manual `kill $(cat daemon.pid)`. SIGKILL only if it
+// hasn't gone after a grace period; sessions.json is written on every change,
+// and the loader marks still-'running' sessions as suspended anyway.
+async function retirePreviousDaemon(): Promise<void> {
+  if (process.platform === 'win32') return; // no `ps`; Windows hosts aren't supported targets
+  let pid: number;
+  try {
+    pid = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
+  } catch {
+    return; // no pid file: nothing running (or it shut down cleanly)
+  }
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return;
+  if (!isAlive(pid) || !isEngineDaemon(pid)) return;
+
+  try { process.kill(pid, 'SIGTERM'); } catch { return; }
+  for (let i = 0; i < 50; i++) { // up to 5s
+    await new Promise((r) => setTimeout(r, 100));
+    if (!isAlive(pid)) return;
+  }
+  try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+  for (let i = 0; i < 20 && isAlive(pid); i++) await new Promise((r) => setTimeout(r, 100));
+}
+
 export interface EnsureDaemonOptions {
   /** Node binary to launch the daemon with. Defaults to process.execPath. */
   nodePath?: string;
@@ -49,6 +97,8 @@ export interface EnsureDaemonOptions {
 
 export async function ensureDaemon(opts: EnsureDaemonOptions = {}): Promise<void> {
   if (await canConnect()) return;
+
+  await retirePreviousDaemon();
 
   // daemon.js sits beside this module in dist/. ELECTRON_RUN_AS_NODE lets an
   // Electron host launch it as plain Node (harmlessly ignored by a real node).

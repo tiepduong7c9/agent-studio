@@ -6,7 +6,7 @@
 export { connect, NodeSocket } from './net.js';
 export { connectOverStream } from './connect-socket.js';
 export { ensureDaemon } from './ensure-daemon.js';
-export { SOCKET_PATH, VERSION } from './constants.js';
+export { SOCKET_PATH, VERSION, BUILD_ID, ENGINE_ID } from './constants.js';
 export {
   SESSION_MANAGER_CHANNEL,
   createSessionManagerClient,

@@ -485,7 +485,8 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
       res = await e.sm.createAgent({ name: arg.name, role: arg.role, allowedFolders: arg.allowedFolders, allowGh: arg.allowGh, accountId: arg.accountId })
     } catch (err: any) {
       if (/unknown command/i.test(err?.message || '')) {
-        throw new Error('This host runs an older Agent Studio engine without agents. Reconnect it to update the engine.')
+        throw new Error('This host is running an older Agent Studio engine without agents. Reconnect the host to update it; ' +
+          'if that does not help, stop the old engine on the host with: kill "$(cat ~/.agent-studio/daemon.pid)"')
       }
       throw err
     }
