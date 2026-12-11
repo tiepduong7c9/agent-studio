@@ -1,64 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Dices, Lock, Plus, Trash2, Users } from 'lucide-react'
+import { Copy, Dices, Lock, Plus, Trash2, Users } from 'lucide-react'
 import {
   CHARACTER_ACCENTS,
-  CHARACTER_MODELS,
   GENERIC_CHARACTER,
   characterLabel,
-  modelLabel,
   randomLook,
   useCharactersStore,
   type Character,
-  type CharacterLook,
-  type CharacterModel
+  type CharacterLook
 } from '../characters-store'
-import type { Preview } from '../characters/three-characters'
+import { ANIMALS, animalLabel } from '../characters/animals'
 import { CharacterAvatar } from './CharacterAvatar'
 
 // Manage characters (Customizations → Characters, or a session's Character
 // menu). Left: the generic character and the user's own. Right: the selected
-// one's live 3D preview and its fields. Edits apply immediately, like tags.
+// one's face and its fields. Edits apply immediately, like tags.
 
-function CharacterPreview({ look }: { look: CharacterLook }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const previewRef = useRef<Preview | null>(null)
-  const lookRef = useRef(look)
-  lookRef.current = look
-
-  useEffect(() => {
-    let disposed = false
-    void import('../characters/three-characters').then((m) => {
-      if (disposed || !canvasRef.current) return
-      previewRef.current = m.mountPreview(canvasRef.current, lookRef.current)
-    })
-    return () => {
-      disposed = true
-      previewRef.current?.dispose()
-      previewRef.current = null
-    }
-  }, [])
-  useEffect(() => {
-    previewRef.current?.setLook(look)
-  }, [look.body, look.head]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  return <canvas ref={canvasRef} className="char-preview" title="Drag to turn" />
-}
-
-/** "‹ Female A ›" — steps through the models, wrapping around. */
-function ModelStepper({ label, value, onChange }: { label: string; value: CharacterModel; onChange: (m: CharacterModel) => void }) {
-  const i = CHARACTER_MODELS.indexOf(value)
-  const step = (d: number): void => onChange(CHARACTER_MODELS[(i + d + CHARACTER_MODELS.length) % CHARACTER_MODELS.length])
+/** Every animal face on the character's accent; click one to pick it. */
+function AnimalPicker({ c, onPick }: { c: Character; onPick: (a: CharacterLook) => void }) {
   return (
     <div className="char-field">
-      <span className="char-field-label">{label}</span>
-      <div className="char-stepper">
-        <button className="icon-button" title={`Previous ${label.toLowerCase()}`} onClick={() => step(-1)}>
-          <ChevronLeft size={15} />
-        </button>
-        <span className="char-stepper-value">{modelLabel(value)}</span>
-        <button className="icon-button" title={`Next ${label.toLowerCase()}`} onClick={() => step(1)}>
-          <ChevronRight size={15} />
-        </button>
+      <span className="char-field-label">Face</span>
+      <div className="char-animals" role="listbox" aria-label="Face">
+        {ANIMALS.map((a) => (
+          <button
+            key={a}
+            className={`char-animal ${a === c.look ? 'selected' : ''}`}
+            role="option"
+            aria-selected={a === c.look}
+            title={animalLabel(a)}
+            onClick={() => onPick(a)}
+          >
+            <CharacterAvatar character={{ ...c, look: a }} size={30} title="" />
+          </button>
+        ))}
       </div>
     </div>
   )
@@ -86,7 +61,7 @@ function Editor({
     if (!generic && !c.name) nameRef.current?.focus()
   }, [c.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setLook = (patch: Partial<CharacterLook>): void => update(c.id, { look: { ...c.look, ...patch } })
+  const setLook = (look: CharacterLook): void => update(c.id, { look })
 
   return (
     <>
@@ -132,8 +107,7 @@ function Editor({
               ))}
             </span>
           </div>
-          <ModelStepper label="Head" value={c.look.head} onChange={(m) => setLook({ head: m })} />
-          <ModelStepper label="Body" value={c.look.body} onChange={(m) => setLook({ body: m })} />
+          <AnimalPicker c={c} onPick={setLook} />
           <div className="char-editor-actions">
             <button className="btn" onClick={() => setLook(randomLook())}>
               <Dices size={14} /> Randomize
@@ -222,10 +196,11 @@ export function CharactersDialog({ initialId, onClose }: { initialId?: string; o
               <Plus size={14} /> New character
             </button>
           </div>
-          {/* The preview stays mounted across selections (one WebGL context);
-              the fields remount per character. */}
+          {/* The fields remount per character. */}
           <div className="char-editor">
-            <CharacterPreview look={selected.look} />
+            <div className="char-face">
+              <CharacterAvatar character={selected} size={160} title="" motion="idle" />
+            </div>
             <Editor
               key={selected.id}
               c={selected}

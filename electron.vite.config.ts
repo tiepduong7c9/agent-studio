@@ -25,8 +25,6 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()]
   },
   renderer: {
-    plugins: [react()],
-    // 3D character models, imported with ?inline.
-    assetsInclude: ['**/*.glb']
+    plugins: [react()]
   }
 })

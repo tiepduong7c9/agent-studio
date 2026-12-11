@@ -1,35 +1,21 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { ANIMALS, toAnimal, type Animal } from './characters/animals'
 
-// Characters: a named persona (name, role, accent colour, 3D look) the user
-// creates once and assigns to sessions. Sessions without one show the generic
-// character. Stored on this machine, like tags and pins.
+// Characters: a named persona (name, role, accent colour, animal face) the
+// user creates once and assigns to sessions. Sessions without one show the
+// generic character. Stored on this machine (localStorage), like tags and pins.
 //
-// A look is a body model plus a head model from the Kenney Mini Characters set
-// (src/renderer/src/assets/characters). Every model shares one skeleton,
-// so any head goes on any body.
+// A look is a kawaii animal face (characters/animals.ts) shown on a disc of
+// the accent colour. Characters saved before that have a 3D look `{body, head}`;
+// they're mapped to an animal when the store loads (see migrate below).
 
-export const CHARACTER_MODELS = [
-  'female-a', 'female-b', 'female-c', 'female-d', 'female-e', 'female-f',
-  'male-a', 'male-b', 'male-c', 'male-d', 'male-e', 'male-f', 'male-g',
-  'worker', 'soldier', 'knight', 'raider', 'robot', 'alien', 'zombie'
-] as const
-export type CharacterModel = (typeof CHARACTER_MODELS)[number]
+export type CharacterLook = Animal
 
-export const modelLabel = (m: CharacterModel): string =>
-  m.replace(/^(female|male)-(\w)$/, (_, g: string, v: string) => `${g === 'female' ? 'Female' : 'Male'} ${v.toUpperCase()}`)
-    .replace(/^\w/, (c) => c.toUpperCase())
-
-/** Accent colours: the name badge and avatar disc. Real colours rather than
- *  theme variables, since they're baked into the rendered avatars. */
+/** Accent colours: the name badge and avatar disc. */
 export const CHARACTER_ACCENTS = [
   '#4c9aff', '#39c5cf', '#3fb950', '#e3b341', '#f0883e', '#ff7b72', '#db61a2', '#a371f7', '#8b949e'
 ] as const
-
-export interface CharacterLook {
-  body: CharacterModel
-  head: CharacterModel
-}
 
 export interface Character {
   id: string
@@ -47,19 +33,17 @@ export const GENERIC_CHARACTER: Character = {
   id: 'generic',
   name: '',
   role: '',
-  // Dark navy: the robot is pale lavender, so a grey disc washed it out.
   accent: '#2b3b5a',
-  look: { body: 'robot', head: 'robot' }
+  look: 'owl'
 }
 
 export const characterLabel = (c: Character): string => c.name.trim() || (c.id === GENERIC_CHARACTER.id ? 'Generic' : 'Unnamed')
 
-const HUMANS = CHARACTER_MODELS.filter((m) => m.startsWith('female') || m.startsWith('male'))
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]
 
-/** A random human look: the fantasy models are there to pick, not to land on. */
+/** A random animal, other than the generic character's. */
 export function randomLook(): CharacterLook {
-  return { body: pick(HUMANS), head: pick(HUMANS) }
+  return pick(ANIMALS.filter((a) => a !== GENERIC_CHARACTER.look))
 }
 
 interface CharactersState {
@@ -138,7 +122,18 @@ export const useCharactersStore = create<CharactersState>()(
           return assignments ? { assignments } : s
         })
     }),
-    { name: 'agent-studio.characters', version: 1 }
+    {
+      name: 'agent-studio.characters',
+      // v1: 3D looks `{body, head}`. v2: an animal id.
+      version: 2,
+      migrate: (persisted) => {
+        const s = (persisted ?? {}) as Partial<Pick<CharactersState, 'characters' | 'assignments'>>
+        return {
+          ...s,
+          characters: (s.characters ?? []).map((c) => ({ ...c, look: toAnimal(c.look) }))
+        } as CharactersState
+      }
+    }
   )
 )
 

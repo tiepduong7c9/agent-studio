@@ -98,6 +98,10 @@ export function AboutDialog({ version, onClose }: { version: string | null; onCl
         <h2 className="modal-title">Agent Studio</h2>
         <div className="about-version">Version {version ?? '—'}</div>
         <div className="modal-detail">Desktop workspace for Claude Code agents.</div>
+        <div className="about-credits">
+          Animal faces: &lsquo;Charming kawaii animal face graphic&rsquo; by Vecteezy — https://www.vecteezy.com/ (asset
+          87102205), Free License, attribution required.
+        </div>
         <div className="modal-actions">
           <button className="btn btn-primary" onClick={onClose} autoFocus>
             OK
