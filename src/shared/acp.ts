@@ -30,6 +30,9 @@ export interface SessionMeta {
   agentId?: string
   /** Set on an agent's task sessions: the task id. */
   agentTask?: string
+  /** An agent's session whose permission mode the user picked (it then
+   *  doesn't start in auto). */
+  modeChosen?: boolean
   /** An agent's sessions: the Claude account they run on (ClaudeAccount.id);
    *  null/absent = the host user's own login. */
   accountId?: string | null

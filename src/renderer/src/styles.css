@@ -4181,20 +4181,3 @@ button.mcp-sec {
   text-align: left;
 }
 .mcp-chevron { font-size: 12px; margin-right: 2px; vertical-align: -2px; }
-
-/* Sandbox prerequisites: inline note in the agent dialogs + "How to fix". */
-.sandbox-note { margin-top: 12px; display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 4px; font-size: 12px; line-height: 1.4;
-  --sandbox-orange: var(--vscode-charts-orange, #d18616);
-  background: color-mix(in srgb, var(--sandbox-orange) 14%, transparent); border: 1px solid color-mix(in srgb, var(--sandbox-orange) 45%, transparent); }
-.sandbox-note-icon { flex-shrink: 0; margin-top: 1px; color: var(--sandbox-orange); }
-.sandbox-note-link { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--vscode-textLink-foreground); cursor: pointer; }
-.sandbox-note-link:hover { text-decoration: underline; }
-.sandbox-fix-dialog { width: 600px; max-height: 80vh; overflow-y: auto; }
-.sandbox-fix-dialog code { font-family: var(--vscode-editor-font-family, monospace); }
-.sandbox-fix-status { margin-top: 8px; font-size: 12px; color: var(--vscode-descriptionForeground); word-break: break-word; }
-.sandbox-fix-step { margin-top: 14px; font-size: 12px; font-weight: 600; }
-.sandbox-fix-code { position: relative; margin-top: 6px; }
-.sandbox-fix-code pre { margin: 0; padding: 8px 32px 8px 10px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, var(--vscode-input-background)); font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: pre-wrap; word-break: break-all; user-select: text; }
-.sandbox-fix-copy { position: absolute; top: 4px; right: 4px; padding: 3px; border: none; border-radius: 3px; background: none; color: var(--vscode-descriptionForeground); cursor: pointer; }
-.sandbox-fix-copy:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
-.sandbox-fix-copy.codicon-check { color: var(--vscode-testing-iconPassed, #388a34); }

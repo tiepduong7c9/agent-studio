@@ -25,8 +25,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { nanoid } from 'nanoid';
 import { STATE_DIR } from '../constants.js';
-import { ACCOUNTS_DIR } from './accounts.js';
-import { homeSettingsFiles, mergeSandbox, readsAroundWrites, readUserSandbox } from './agent-sandbox.js';
+import { ensureHomeSettings, homeInstructions, taskPermissions } from './agent-home.js';
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
@@ -81,12 +80,9 @@ interface AgentFile {
   accountId?: string | null;
 }
 
-// macOS services sandboxed commands need to check TLS certificates (Go tools
-// such as gh fail without them) and to reach the gh token's keychain entry.
-const TRUST_SERVICES = ['com.apple.trustd.agent', 'com.apple.SecurityServer', 'com.apple.securityd.xpc'];
-
-/** The host user's gh token, read outside the sandbox (the sandbox can't reach
- *  the keychain gh keeps it in), cached for a few minutes. Null without gh. */
+/** The host user's gh token, passed to agents allowed to use gh as GH_TOKEN
+ *  (their sessions may run under another account's config, and gh may keep the
+ *  token in a keychain), cached for a few minutes. Null without gh. */
 let ghTokenCache: { token: string | null; at: number } | null = null;
 function ghToken(): string | null {
   if (ghTokenCache && Date.now() - ghTokenCache.at < 5 * 60_000) return ghTokenCache.token;
@@ -98,14 +94,6 @@ function ghToken(): string | null {
   ghTokenCache = { token, at: Date.now() };
   return token;
 }
-
-// Folders Bash commands of an agent's sessions may not read, unless they are
-// (inside) an allowed folder: the personal and removable-media folders macOS
-// guards with a privacy prompt, so an agent never sets one off. Its file tools
-// are limited further, to its working directories only.
-const PRIVATE_FOLDERS = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Public',
-  'Library/Mobile Documents', 'Library/CloudStorage', 'Library/Mail', 'Library/Messages', 'Library/Calendars',
-  'Library/Application Support/AddressBook', 'Library/Photos'];
 
 /** Absolute, normalized, without a trailing slash; ~ expanded. */
 export function normalizeFolder(p: string): string {
@@ -230,16 +218,15 @@ export class AgentStore {
       fs.mkdirSync(path.dirname(fp), { recursive: true });
       fs.writeFileSync(fp, text);
     };
-    // Clones and task worktrees are not part of the agent's own history.
+    // Clones and task worktrees are not part of the agent's own history;
+    // CLAUDE.md and .claude/settings.json are, so edits to them are tracked.
     write('.gitignore', 'repos/\nwork/\n');
-    // The front chat may use its task tools and keep its memory and state
-    // without asking; changing ROLE.md always needs the user's approval.
-    write('.claude/settings.json', JSON.stringify({
-      permissions: {
-        allow: ['mcp__agent__*', 'Edit(/MEMORY.md)', 'Edit(/state/**)'],
-        ask: ['Edit(/ROLE.md)'],
-      },
-    }, null, 2) + '\n');
+    // Where the agent may work, as instructions (see agent-home.ts).
+    write('CLAUDE.md', homeInstructions());
+    // Its permissions: created, or missing keys added to the user's file.
+    try { ensureHomeSettings(home); } catch (e) {
+      console.warn(`[agents] can't update the settings of ${id}: ${(e as Error).message}`);
+    }
   }
 
   tasks(id: string): AgentTask[] {
@@ -314,52 +301,35 @@ export class AgentStore {
   }
 
   /** Claude Code options for the agent's sessions (sent as the adapter's
-   *  _meta.claudeCode.options): the allowed folders as working directories, and
-   *  settings that keep the session inside them — its file tools can't read or
-   *  write anywhere else, and its shell commands run in Claude Code's sandbox,
-   *  which can write only to the working directories and can't read the user's
-   *  private folders (Desktop, Documents, …) unless allowed.
+   *  _meta.claudeCode.options), read when a session starts or resumes:
+   *  the allowed folders as working directories, the gh token when gh is
+   *  allowed, and a few flag settings. What restricts the session lives in the
+   *  home (see agent-home.ts): .claude/settings.json and CLAUDE.md, brought up
+   *  to date here first. The session runs in auto mode (acp-session.cjs).
+   *
+   *  The front chat's cwd is the home, so Claude Code loads the home's settings
+   *  itself. A task's cwd is its worktree, so it gets the home's permissions as
+   *  flag settings instead (taskPermissions: path rules made absolute, the
+   *  self-edit deny rules always in).
    *
    *  The agent's home is readable (never writable, beyond the working folders
-   *  inside it) by every session of the agent, without prompts. A task's cwd is
-   *  its worktree, so without this its file tools refuse the home (the read
-   *  block) and shell reads of it are asked about or refused by the sandbox —
-   *  yet tasks are told to read the role, memory and the agent's skills:
+   *  inside it) by every session of the agent, without prompts. A task's file
+   *  tools would otherwise refuse it (the read block), yet tasks are told to
+   *  read the role, memory and the agent's skills:
    *  - permissions.blockReadsExemptPaths lets the file tools through the read
    *    block for the home without making it a working directory, so the write
    *    block still refuses writes there (a host-only key: Claude Code reads it
    *    only from --settings, i.e. this `settings` option);
-   *  - a Read allow rule so those reads, and shell commands that read there,
-   *    don't prompt;
-   *  - sandbox allowRead so sandboxed commands can read it. For a task whose
-   *    worktree or clone is inside the home, that is the home's contents
-   *    around them rather than the home itself (see readsAroundWrites: on
-   *    Linux the home would otherwise be bound read-only over the worktree,
-   *    and no command could start).
+   *  - a Read allow rule so those reads don't prompt.
    *  The agent's own skills (<home>/.claude/skills) load in tasks through a
    *  small local plugin (see skillsPlugin); the front chat, whose cwd is the
    *  home, and plain task folders in the home load them as project skills
-   *  already, so they get no plugin.
-   *
-   *  Sandboxed Bash commands run without a prompt (autoAllowBashIfSandboxed):
-   *  the sandbox is the boundary. Commands that would run outside it, and deny
-   *  and content-scoped ask rules, still follow the normal permission flow.
-   *
-   *  The user's own `sandbox` block in the home's .claude/settings.json and
-   *  settings.local.json (allowUnsandboxedCommands, autoAllowBashIfSandboxed,
-   *  excludedCommands, extra filesystem/network entries) is merged in, for the
-   *  front chat and its tasks alike (see agent-sandbox.ts). It is read here,
-   *  when a session starts or resumes, so a change to those files applies from
-   *  the next session start; a running session keeps the sandbox it started
-   *  with. The agent can't change those files itself: they are denied to its
-   *  file tools and to its sandboxed commands below. */
+   *  already, so they get no plugin. */
   sessionOptions(id: string, taskId?: string): Record<string, unknown> | null {
     const agent = this.get(id);
     if (!agent) return null;
+    this.ensureHome(id);
     const folders = this.workingFolders(id, taskId);
-    const home = os.homedir();
-    // Also the Claude accounts' folders: on Linux their logins are plain files.
-    const denyRead = [...PRIVATE_FOLDERS.map((f) => path.join(home, f)), ACCOUNTS_DIR, ...(process.platform === 'darwin' ? ['/Volumes'] : [])];
     const task = taskId ? this.tasks(id).find((t) => t.id === taskId) : undefined;
     const plugin = task && !reachesHomeSkills(task.cwd, agent.home) ? this.skillsPlugin(id) : null;
     // Read-only paths: the home, and the skills plugin of a task. The exempt
@@ -368,41 +338,16 @@ export class AgentStore {
     const readSpellings = [...new Set(readOnly.flatMap((p) => {
       try { return [p, fs.realpathSync(p)]; } catch { return [p]; }
     }))];
-    // gh: its config (Claude Code's sandbox keeps credential folders out of
-    // reach by default) and its token, which the sandbox can't read from the keychain.
-    const allowRead = [...folders, ...readOnly, ...(agent.allowGh ? [path.join(home, '.config', 'gh')] : [])];
+    const readAllow = readSpellings.map((p) => `Read(/${p}/**)`);
     const token = agent.allowGh ? ghToken() : null;
-    const settingsFiles = homeSettingsFiles(agent.home);
-    // The session's cwd is writable anyway (Claude Code adds it); listed so
-    // the read list below is worked out around it too.
-    const cwd = task ? task.cwd : agent.home;
-    const allowWrite = [...new Set([cwd, ...folders])];
-    const sandbox = mergeSandbox({
-      enabled: true,
-      allowUnsandboxedCommands: false,
-      autoAllowBashIfSandboxed: true,
-      filesystem: { denyRead, allowRead, allowWrite, denyWrite: settingsFiles },
-      network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
-    }, readUserSandbox(settingsFiles));
-    // No readable folder may contain a writable one: on Linux it would be
-    // bound read-only over it (see readsAroundWrites). A task's home is split
-    // around its worktree and clone.
-    const fsBlock = sandbox.filesystem as { allowRead?: string[]; allowWrite?: string[] };
-    fsBlock.allowRead = readsAroundWrites(fsBlock.allowRead ?? [], fsBlock.allowWrite ?? []);
+    const base: Record<string, unknown> = task ? taskPermissions(agent.home) : {};
+    const allow = [...new Set([...(Array.isArray(base.allow) ? base.allow as string[] : []), ...readAllow])];
     return {
       additionalDirectories: folders,
       ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),
       ...(token ? { env: { GH_TOKEN: token } } : {}),
       settings: {
-        permissions: {
-          blockReadsOutsideWorkingDirectories: true,
-          blockWritesOutsideWorkingDirectories: true,
-          blockReadsExemptPaths: readSpellings,
-          allow: readSpellings.map((p) => `Read(/${p}/**)`),
-          // Its sandbox overrides come from these files: only the user edits them.
-          deny: settingsFiles.map((f) => `Edit(/${f})`),
-        },
-        sandbox,
+        permissions: { ...base, blockReadsExemptPaths: readSpellings, allow },
       },
     };
   }
@@ -502,6 +447,7 @@ Your home folder is ${agent.home}, which is also your working directory. It hold
 - ROLE.md: your job and standing rules, agreed with the user. Do not change it on your own initiative. When the user gives you a new standing rule or changes your job, show the exact edit you would make to ROLE.md and apply it only once they agree.
 - MEMORY.md: your own durable notes, included below. Conversations with you are restarted from time to time, and only ROLE.md and MEMORY.md carry over, so anything you need to remember must be in MEMORY.md. When you learn something worth keeping (a preference, a decision, where something lives, a fact about the user's projects or people), update MEMORY.md straight away. Keep it short and current: rewrite or delete entries that are stale instead of only appending, and keep it well under 200 lines. Don't store secrets in it.
 - state/: put working files and state for recurring jobs here (for example what you last checked or reported), not in the conversation.
+- CLAUDE.md and .claude/settings.json: where you may work and your permissions, set by the user. Follow them; don't change them.
 Your home is a git repository that Agent Studio commits after each turn, so don't commit there yourself.
 
 ${folderRules(agent)}
@@ -527,24 +473,24 @@ function folderRules(agent: AgentInfo): string {
   return `## Folders you may use
 Besides your home, the user has allowed these folders on this machine:
 ${list}
-You and your tasks can't read or write anything else: file tools refuse other paths, and shell commands run in a sandbox that blocks the user's personal folders. Don't search the disk for projects. Repositories given as git URLs are fine: start_task clones them into your home. If you need another folder, ask the user to add it in your agent settings (right-click you in Agent Studio's Team list, then "Agent settings…").
+You and your tasks work only there: file tools refuse other paths, and you must not use shell commands to read or change anything else either — not keys and credentials (~/.ssh, ~/.aws, …), not the user's other projects or personal folders, not other agents' homes. Don't search the disk for projects. Repositories given as git URLs are fine: start_task clones them into your home. If you need another folder, ask the user to add it in your agent settings (right-click you in Agent Studio's Team list, then "Agent settings…").
 ${agent.allowGh
     ? 'The GitHub CLI (gh) is available to you and your tasks, logged in as the user; still follow your role on what needs their approval (pushing, opening or merging pull requests, commenting).'
     : "The GitHub CLI (gh) is not enabled for you. If you need it, ask the user to turn on \"Allow GitHub CLI\" in your agent settings."}`;
 }
 
-/** How to shape shell commands so Claude Code (2.1.322) approves them without
- *  asking. Its sandbox auto-approval is skipped for a call with an argument
- *  holding `=` (other than `-flag=value`); the regular checks then ask for a
- *  file read by relative path after a `cd`, except in the one-line
- *  `cd <dir> && …` form, because of its built-in read denies for keys and
- *  sign-in files. Neither ask can be lifted by an allow rule. */
+/** How to shape shell commands so Claude Code (2.1.322) doesn't stop on them.
+ *  A call with an argument holding `=` (other than `-flag=value`), or a file
+ *  read by relative path after a `cd` other than the one-line `cd <dir> && …`
+ *  form, gets an "ask" from its built-in checks (read denies for keys and
+ *  sign-in files) that no allow rule lifts; auto mode then has to review it
+ *  or hand it to the user. */
 function shellRules(): string {
   return `## Shell commands
-Shell commands run in a sandbox and are approved automatically, but some shapes make Claude Code ask the user first, and you wait until they answer:
+Your session runs in auto mode: Claude Code approves most commands by itself. Some command shapes still make it ask the user first, and you wait until they answer:
 - Read, search and list files with the Read, Grep and Glob tools, not cat, grep, sed or find in the shell.
 - In the shell, use absolute paths or paths relative to your working directory, without \`cd\`. If you need \`cd\`, use it once, at the start of a single line, followed only by \`&&\` or \`|\`: \`cd <dir> && cmd | head\`. A \`cd\` on its own line or followed by \`;\` can make every later relative path need approval.
-- An argument containing \`=\` that isn't a \`--flag=value\` (for example a grep pattern like \`name\\s*=\`) turns the automatic approval off for the whole command. Search for such patterns with the Grep tool.
+- An argument containing \`=\` that isn't a \`--flag=value\` (for example a grep pattern like \`name\\s*=\`) can stop the whole command for approval. Search for such patterns with the Grep tool.
 - Prefer one command per call over multi-line scripts.`;
 }
 
@@ -566,6 +512,7 @@ Task: ${title}
 ${where}
 
 Work only on this task. ${agent.name}'s role and memory follow: the rules in the role come from the user and apply to you too. The memory is for reference — don't edit it or anything else in ${agent.home}. You can read that folder without asking, but outside your own folder you can't write to it.${skillsNote(agent, task)}
+Work only in your folder, ${agent.name}'s home and its allowed folders${agent.allowedFolders.length ? ` (${agent.allowedFolders.join(', ')})` : ''}. Never read or change files anywhere else — not keys and credentials (~/.ssh, ~/.aws, …), not the user's other projects or personal folders, not other agents' homes. If the task needs something outside, say so in your report instead of finding another way to it.
 Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
 End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.
 

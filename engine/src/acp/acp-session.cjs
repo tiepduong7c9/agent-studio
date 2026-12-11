@@ -199,7 +199,7 @@ function adapterEntry() {
 }
 
 class AcpSession {
-  constructor({ cwd, env, seqStart = 0, mcpServers = [], systemPrompt = null, sessionOptions = null }) {
+  constructor({ cwd, env, seqStart = 0, mcpServers = [], systemPrompt = null, sessionOptions = null, initialMode = null }) {
     this.cwd = cwd;
     this._env = env || process.env;
     this._mcpServers = mcpServers;   // ACP McpServer[] every session/new + session/load passes
@@ -211,7 +211,12 @@ class AcpSession {
     // _meta.claudeCode.options (an agent's working folders and the settings
     // that confine it to them), read fresh at every session/new + session/load.
     this._sessionOptions = sessionOptions;
-    this.listeners = new Set();      // shared with the SessionManager session record
+    // () => string | null: the permission mode to put the session in after
+    // every session/new + session/load (an agent's sessions: 'auto'), read
+    // fresh each time. null = the adapter's choice (settings or transcript).
+    this._initialMode = initialMode;
+    this._modeUpdates = 0;           // current_mode_update notifications seen (see _applyInitialMode)
+    this.listeners = new Set();     // shared with the SessionManager session record
     this.history = [];               // ordered thread events for replay on attach
     this._historySizes = [];         // approx JSON size of each history entry (parallel array)
     this._historyBytes = 0;          // sum of _historySizes
@@ -413,6 +418,7 @@ class AcpSession {
       if (res.modes) this.modeState = res.modes;
       this._applyConfigOptions(res.configOptions);
     }
+    await this._applyInitialMode();
     this._emitMode();
     this._emitModel();
     this._emitEffort();
@@ -567,6 +573,7 @@ class AcpSession {
     // are surfaced as a transient acp_mode event rather than a thread entry.
     if (update && update.sessionUpdate === 'current_mode_update') {
       if (this.modeState) this.modeState.currentModeId = update.currentModeId;
+      this._modeUpdates++;
       this._emitMode();
       return;
     }
@@ -880,6 +887,47 @@ class AcpSession {
     }, BG_TASK_WATCHDOG_MS);
   }
 
+  // Puts a fresh or reloaded session in the mode its owner asked for (an
+  // agent's sessions: 'auto'). The adapter can't be told the mode up front: it
+  // takes it from the transcript on a load, and Claude Code ignores `auto` as
+  // permissions.defaultMode in project settings. So switch after every
+  // session/new + session/load. When the mode can't be had, the session stays
+  // in Manual ('default') and the reason is logged:
+  // - not in the session's mode list (turned off with disableAutoMode, e.g. by
+  //   the organization's managed settings): left as the adapter started it,
+  //   which is 'default' unless the user's settings say otherwise;
+  // - the model doesn't support auto: the adapter falls back to acceptEdits
+  //   (reported as a current_mode_update); switched on to 'default'.
+  async _applyInitialMode() {
+    const want = typeof this._initialMode === 'function' ? this._initialMode() : null;
+    if (!want || !this._conn || !this.acpSessionId || !this.modeState) return;
+    const tag = `[acp ${this.acpSessionId}]`;
+    if (this.modeState.currentModeId === want) return;
+    const available = (this.modeState.availableModes || []).some((m) => m.id === want);
+    if (!available) {
+      console.warn(`${tag} ${want} mode is not available (turned off by settings); staying in ${this.modeState.currentModeId}`);
+      return;
+    }
+    const seen = this._modeUpdates;
+    try {
+      await this._conn.setSessionMode({ sessionId: this.acpSessionId, modeId: want });
+    } catch (err) {
+      console.warn(`${tag} could not switch to ${want} mode: ${err && err.message ? err.message : err}; staying in ${this.modeState.currentModeId}`);
+      return;
+    }
+    // A fallback arrives as a current_mode_update before the response.
+    if (this._modeUpdates === seen) this.modeState.currentModeId = want;
+    const got = this.modeState.currentModeId;
+    if (got === want || got === 'default') return;
+    console.warn(`${tag} ${want} mode is not available for this model (adapter chose ${got}); using default`);
+    try {
+      await this._conn.setSessionMode({ sessionId: this.acpSessionId, modeId: 'default' });
+      this.modeState.currentModeId = 'default';
+    } catch (err) {
+      console.warn(`${tag} could not switch to default mode: ${err && err.message ? err.message : err}`);
+    }
+  }
+
   async setMode(modeId) {
     await this.ready();
     if (!this._conn || !this.acpSessionId) return;
@@ -1108,6 +1156,7 @@ class AcpSession {
     if (res.modes) this.modeState = res.modes;
     this._resetThread();
     this._applyConfigOptions(res.configOptions); // after reset — reset nulls this.model
+    await this._applyInitialMode();
     this._emitMode();
     this._emitModel();
   }
@@ -1121,8 +1170,11 @@ class AcpSession {
     this._resetThread();
     try {
       const res = await this._conn.loadSession({ ...this._sessionParams(), sessionId });
-      if (res && res.modes) { this.modeState = res.modes; this._emitMode(); }
-      if (res) { this._applyConfigOptions(res.configOptions); this._emitModel(); }
+      if (res && res.modes) this.modeState = res.modes;
+      if (res) this._applyConfigOptions(res.configOptions);
+      await this._applyInitialMode();
+      if (res && res.modes) this._emitMode();
+      if (res) this._emitModel();
       this._refreshModel();
       this._refreshTitle();
     } catch (err) {
