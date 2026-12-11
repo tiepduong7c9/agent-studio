@@ -2689,8 +2689,9 @@ body {
 .tags-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ── Characters (avatars + Customizations → Characters) ─────────────── */
-/* The accent disc (lit from above) with a darker ring; the animal face sits
-   on it, animated per motion. */
+/* The animal face on a white disc (like the original sheet) inside a thin
+   ring of the character's accent; the face is animated per motion. White in
+   every theme, so the faces' own colours always read the same. */
 .char-avatar {
   position: relative;
   flex: 0 0 auto;
@@ -2698,8 +2699,8 @@ body {
   vertical-align: middle;
   box-sizing: border-box;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--char-accent) 55%, #fff), var(--char-accent) 75%);
-  box-shadow: inset 0 0 0 var(--char-ring, 1px) color-mix(in srgb, var(--char-accent) 70%, #000);
+  background: #fff;
+  box-shadow: inset 0 0 0 var(--char-ring, 1.5px) var(--char-accent);
 }
 .char-avatar img {
   position: absolute;
