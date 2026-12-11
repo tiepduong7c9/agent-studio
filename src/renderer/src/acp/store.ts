@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AcpSnapshot } from '../../../shared/acp'
+import type { AcpMcpServer, AcpSnapshot } from '../../../shared/acp'
 import type { AcpCommand, AcpElicitationResponse, AcpEvent, AcpEffortState, AcpModeState, AcpModelState, AcpUsage } from './protocol'
 
 // Per-session thread state. Keyed by session id (sid). Ported from ccremote's
@@ -17,6 +17,8 @@ export interface AcpThreadState {
   effortState?: AcpEffortState | null
   pendingEffortId?: string | null
   usage?: AcpUsage | null
+  /** The session's MCP servers; null until its first turn reports them. */
+  mcpServers?: AcpMcpServer[] | null
   lastSeq: number
   historyLoaded?: boolean
   historyLoading?: boolean
@@ -58,6 +60,7 @@ function reduceEvent(prev: AcpThreadState, event: AcpEvent): AcpThreadState {
     case 'acp_effort':
       return { ...prev, effortState: event.effortState, pendingEffortId: null }
     case 'acp_usage': return { ...prev, usage: event.usage }
+    case 'acp_mcp': return { ...prev, mcpServers: event.mcpServers }
     // Armed wake-ups (a /loop, a cron) are session-list state, read off
     // SessionMeta.schedule by the sessions panel — not part of the thread.
     case 'acp_schedule': return prev
@@ -105,6 +108,7 @@ export const useAcpStore = create<AcpStore>((set) => ({
       modelState: snap.modelState ?? null,
       effortState: snap.effortState ?? null,
       usage: snap.usage ?? null,
+      mcpServers: snap.mcpServers ?? null,
       lastSeq,
       historyLoaded: true,
       historyLoading: !!snap.loading,
