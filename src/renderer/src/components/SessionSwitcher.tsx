@@ -148,7 +148,7 @@ export function SessionSwitcher({
               >
                 <SessionAvatar sid={result.entry.s.id} size={18} />
                 <span className="quick-open-name">
-                  <SessionCharacterName sid={result.entry.s.id} />
+                  <SessionCharacterName sid={result.entry.s.id} title={result.entry.s.name} />
                   {highlightMatch(result.entry.s.name, result.positions)}
                 </span>
                 {result.hits.length > 0 && (

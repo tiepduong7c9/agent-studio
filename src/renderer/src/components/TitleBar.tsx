@@ -10,7 +10,8 @@ import { BoardFilters, BoardSearch, laneOf } from './SessionsBoard'
 import { CaptureBadges, ControllerBadge, renderTitle } from './SessionsPanel'
 import { SessionLinksButton } from './SessionLinksButton'
 import { TagButton, useSessionMenu } from './session-actions'
-import { SessionAvatar, SessionCharacterName } from './CharacterAvatar'
+import { SessionAvatar, characterTitle, titleRepeatsName } from './CharacterAvatar'
+import { useSessionCharacter } from '../characters-store'
 import { ThemePicker } from './ThemePicker'
 
 // The title bar carries what the view on screen needs, so the content below
@@ -64,12 +65,17 @@ function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; 
   const unread = useViewPrefsStore((st) => !!st.unreadSessions[s.id])
   const lane = laneOf(s, done)
   const status = menu.busy ? { cls: 'idle', text: `${menu.busy}…` } : sessionStatus(s, done)
+  const character = useSessionCharacter(s.id)
+  // The character's name, muted, ahead of the title — unless the title is
+  // the name (an agent's front chat). The role is left to the tooltip.
+  const charName = titleRepeatsName(character, s.name) ? '' : character.name.trim()
+  const tip = `${character.name.trim() ? `${characterTitle(character)}\n` : ''}${s.name}\n${s.cwd} — switch session (Ctrl+E)`
   return (
     <div
       className="titlebar-pill"
       role="button"
       tabIndex={0}
-      title={`${s.name}\n${s.cwd} — switch session (Ctrl+E)`}
+      title={tip}
       onClick={menu.editing ? undefined : onOpen}
       onContextMenu={menu.open}
       onKeyDown={(e) => {
@@ -98,8 +104,13 @@ function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; 
         />
       ) : (
         <span className="titlebar-pill-title">
-          <SessionCharacterName sid={s.id} />
-          {renderTitle(s.name)}
+          {charName && (
+            <>
+              <span className="titlebar-pill-char">{charName}</span>
+              <span className="titlebar-pill-char-sep">·</span>
+            </>
+          )}
+          <span className="titlebar-pill-name">{renderTitle(s.name)}</span>
         </span>
       )}
       <ControllerBadge s={s} />

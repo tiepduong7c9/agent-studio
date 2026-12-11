@@ -35,18 +35,34 @@ export function SessionAvatar({ sid, size }: { sid: string; size?: number }) {
   return <CharacterAvatar character={useSessionCharacter(sid)} size={size} />
 }
 
+/** Whether a session's title just repeats its character's name (an agent's
+ *  front chat is named after the agent), so the name needn't show twice. */
+export const titleRepeatsName = (c: Character, title: string): boolean =>
+  !!c.name.trim() && title.trim().toLowerCase() === c.name.trim().toLowerCase()
+
 /** "Mia · Release" — the character's name and role — or nothing for the
- *  generic character, whose sessions are named by their title alone. */
-export function SessionCharacterName({ sid, className }: { sid: string; className?: string }) {
+ *  generic character, whose sessions are named by their title alone. Given
+ *  the session `title`, it also shows nothing when the title is the name. */
+export function SessionCharacterName({
+  sid,
+  title,
+  showRole = true,
+  className
+}: {
+  sid: string
+  title?: string
+  showRole?: boolean
+  className?: string
+}) {
   const c = useSessionCharacter(sid)
-  if (!c.name.trim()) return null
+  if (!c.name.trim() || (title !== undefined && titleRepeatsName(c, title))) return null
   return (
     <span className={`char-name ${className ?? ''}`}>
       {c.name.trim()}
-      {c.role.trim() && <span className="char-role"> · {c.role.trim()}</span>}
+      {showRole && c.role.trim() && <span className="char-role"> · {c.role.trim()}</span>}
     </span>
   )
 }
 
-const characterTitle = (c: Character): string =>
+export const characterTitle = (c: Character): string =>
   c.id === 'generic' ? 'No character assigned' : `${characterLabel(c)}${c.role.trim() ? ` · ${c.role.trim()}` : ''}`

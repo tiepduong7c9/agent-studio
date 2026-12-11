@@ -11,7 +11,8 @@ import { useViewPrefsStore } from '../view-prefs-store'
 import { useGitInfoStore } from '../git-info-store'
 import { CaptureBadges, ControllerBadge, renderTitle, SessionTagIcon, WorktreeChip } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
-import { SessionAvatar, SessionCharacterName } from './CharacterAvatar'
+import { SessionAvatar, SessionCharacterName, titleRepeatsName } from './CharacterAvatar'
+import { useSessionCharacter } from '../characters-store'
 import './SessionsBoard.css'
 
 // A full-window board of every session, one column per connectable host. The
@@ -243,6 +244,8 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
   const st = pinStatus(c)
   const menu = useSessionMenu(s, onDelete)
   const asking = s.claudeStatus === 'waiting' && !c.snoozed
+  // An agent's front chat is titled with the agent's name: show it once.
+  const repeats = titleRepeatsName(useSessionCharacter(s.id), s.name)
   return (
     <div
       className={`board-pin lane-${c.lane} ${asking ? 'asking' : ''} ${active ? 'active' : ''}`}
@@ -259,7 +262,7 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
         <SessionAvatar sid={s.id} size={26} />
         <span className="board-pin-names">
           <SessionCharacterName sid={s.id} />
-          <span className="board-pin-name">{renderTitle(s.name)}</span>
+          {!repeats && <span className="board-pin-name">{renderTitle(s.name)}</span>}
         </span>
         <span className={`board-pin-dot ${st.cls}`} />
         <ControllerBadge s={s} />
@@ -463,7 +466,7 @@ function BoardCard({
           />
         ) : (
           <span className="board-card-title">
-            <SessionCharacterName sid={s.id} />
+            <SessionCharacterName sid={s.id} title={s.name} />
             {renderTitle(s.name)}
           </span>
         )}

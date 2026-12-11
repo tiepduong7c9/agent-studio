@@ -162,6 +162,27 @@ body {
 .titlebar-pill-title {
   flex: 0 1 auto;
   min-width: 40px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The character's name, muted, then "·", then the session title in bold. The
+   name keeps up to 14em (then ellipsis) so a long title truncates first. */
+.titlebar-pill-char {
+  flex: 0 1 auto;
+  min-width: min(3em, 100%);
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-descriptionForeground);
+  font-weight: 400;
+}
+.titlebar-pill-char-sep { flex: 0 0 auto; color: var(--vscode-descriptionForeground); }
+.titlebar-pill-name {
+  flex: 0 1000 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
