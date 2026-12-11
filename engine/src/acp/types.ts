@@ -22,6 +22,11 @@ export interface SessionMeta {
   /** The controller session: the one session (on the desktop app's machine)
    *  that gets the agent-studio MCP tools to see and drive the others. */
   controller?: boolean;
+  /** Set on an agent's sessions: the agent (see agents.ts) whose home this
+   *  session runs in and whose role and memory its system prompt carries. */
+  agentId?: string;
+  /** Set on an agent's task sessions: the task id (in the agent's tasks.json). */
+  agentTask?: string;
 }
 
 export interface SessionCron {
@@ -140,6 +145,10 @@ export interface StudioResult {
 export interface CreateSessionOptions {
   name?: string;
   cwd: string;
+  /** Run as this agent's session (internal: set by createAgent/openAgent). */
+  agentId?: string;
+  /** With agentId: run as that agent's task (internal: set by start_task). */
+  agentTask?: string;
 }
 
 /** Where a skill lives. `library` is the app-owned store (main process only);

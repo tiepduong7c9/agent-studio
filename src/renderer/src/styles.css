@@ -3933,6 +3933,35 @@ body {
 .titlebar-search-slot { flex: 0 1 auto; min-width: 140px; }
 .titlebar-search-slot .titlebar-search { max-width: 100%; }
 
+/* New agent dialog: face + shuffle on the left, fields on the right. */
+.new-agent-dialog { width: 520px; }
+.new-agent-body { display: flex; gap: 18px; margin-top: 14px; }
+.new-agent-face { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.new-agent-shuffle { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.new-agent-fields { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.new-agent-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.new-agent-error { margin-top: 10px; font-size: 12px; color: var(--vscode-errorForeground); }
+.agent-settings-section { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.agent-settings-label { font-size: 12px; font-weight: 600; }
+.agent-settings-help { font-size: 12px; color: var(--vscode-descriptionForeground); line-height: 1.4; }
+.agent-folders { display: flex; flex-direction: column; gap: 4px; }
+.agent-folders-empty { font-size: 12px; color: var(--vscode-descriptionForeground); font-style: italic; }
+.agent-folder { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-radius: 4px; background: var(--vscode-input-background); font-size: 12px; }
+.agent-folder-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
+.agent-folder-remove { display: inline-flex; padding: 2px; border: none; background: none; color: var(--vscode-descriptionForeground); cursor: pointer; border-radius: 3px; }
+.agent-folder-remove:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground); }
+.agent-folder-add { display: flex; gap: 6px; }
+.agent-folder-add .dialog-input { flex: 1; }
+.agent-settings-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; cursor: pointer; margin-top: 2px; }
+.agent-settings-check input { margin-top: 2px; }
+.account-picker { display: flex; flex-direction: column; gap: 6px; }
+.account-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.account-warn { font-size: 12px; color: var(--vscode-editorWarning-foreground, #cca700); }
+.account-login-overlay { z-index: 1100; }
+.account-login-dialog { width: 720px; max-width: 92vw; }
+.account-login-terminal { height: 360px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: #1e1e1e; }
+.agent-folder-pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+
 /* MCP tab: the active session's MCP servers, one status dot per row. */
 .mcp-summary {
   padding: 0 12px 6px;

@@ -1,0 +1,467 @@
+// Agents: persistent, named Claude workers that outlive any one conversation.
+//
+// An agent is a home folder on this host, ~/.agent-studio/agents/<id>/:
+//   agent.json  — id, name, one-line role, the current front-chat session
+//   ROLE.md     — its job and standing rules, written with the user in a setup
+//                 interview; absent until that interview finishes
+//   MEMORY.md   — durable notes the agent keeps itself
+//   state/      — working files, e.g. for recurring jobs
+// The home is a small git repo, committed after each turn, so changes to the
+// role and memory can be reviewed and rolled back.
+//
+// The agent talks to the user through a "front chat": an ordinary session whose
+// cwd is the home and whose system prompt carries the agent rules plus ROLE.md
+// and MEMORY.md (re-read at every session start). Without a ROLE.md the prompt
+// is the setup interview instead.
+//
+// Real work happens in tasks (agent-tasks.ts): the front chat starts one with
+// its `agent` MCP tools, and each task is its own session — in a fresh git
+// worktree under work/ when it is about a repository (cloned into repos/ when
+// given a URL). Tasks are listed in tasks.json.
+
+import { execFile, execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { nanoid } from 'nanoid';
+import { STATE_DIR } from '../constants.js';
+import { ACCOUNTS_DIR } from './accounts.js';
+
+export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
+const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
+
+/** MEMORY.md beyond this is cut off in the prompt (the agent is told to prune). */
+const MEMORY_PROMPT_CAP = 16_000;
+const ROLE_PROMPT_CAP = 24_000;
+
+export interface AgentInfo {
+  id: string;
+  name: string;
+  /** One-line description the user gave at creation ('' when none). */
+  role: string;
+  /** Absolute home folder on this host. */
+  home: string;
+  createdAt: string;
+  /** The session the user talks to the agent in, when one exists. */
+  frontSid?: string | null;
+  /** False until the setup interview has written ROLE.md. */
+  setupDone: boolean;
+  /** Folders on this host the agent's sessions may use besides its home. */
+  allowedFolders: string[];
+  /** Its sessions may use the GitHub CLI with the host user's gh login. */
+  allowGh: boolean;
+  /** The Claude account (accounts.ts) its sessions run on; null = the host user's own. */
+  accountId: string | null;
+}
+
+/** Settings the user can change after creation. */
+export interface AgentSettings {
+  allowedFolders?: string[];
+  allowGh?: boolean;
+  /** null = the host user's own Claude login. */
+  accountId?: string | null;
+}
+
+interface AgentFile {
+  id: string;
+  name: string;
+  role: string;
+  createdAt: string;
+  frontSid?: string | null;
+  allowedFolders?: string[];
+  allowGh?: boolean;
+  accountId?: string | null;
+}
+
+// macOS services sandboxed commands need to check TLS certificates (Go tools
+// such as gh fail without them) and to reach the gh token's keychain entry.
+const TRUST_SERVICES = ['com.apple.trustd.agent', 'com.apple.SecurityServer', 'com.apple.securityd.xpc'];
+
+/** The host user's gh token, read outside the sandbox (the sandbox can't reach
+ *  the keychain gh keeps it in), cached for a few minutes. Null without gh. */
+let ghTokenCache: { token: string | null; at: number } | null = null;
+function ghToken(): string | null {
+  if (ghTokenCache && Date.now() - ghTokenCache.at < 5 * 60_000) return ghTokenCache.token;
+  let token: string | null = null;
+  const PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', path.join(os.homedir(), '.local', 'bin'), process.env.PATH || ''].join(path.delimiter);
+  try {
+    token = execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, PATH }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch { /* gh missing or logged out */ }
+  ghTokenCache = { token, at: Date.now() };
+  return token;
+}
+
+// Folders Bash commands of an agent's sessions may not read, unless they are
+// (inside) an allowed folder: the personal and removable-media folders macOS
+// guards with a privacy prompt, so an agent never sets one off. Its file tools
+// are limited further, to its working directories only.
+const PRIVATE_FOLDERS = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Public',
+  'Library/Mobile Documents', 'Library/CloudStorage', 'Library/Mail', 'Library/Messages', 'Library/Calendars',
+  'Library/Application Support/AddressBook', 'Library/Photos'];
+
+/** Absolute, normalized, without a trailing slash; ~ expanded. */
+export function normalizeFolder(p: string): string {
+  const expanded = p.trim().replace(/^~(?=$|[\\/])/, os.homedir());
+  return path.resolve(expanded).replace(/[\\/]+$/, '') || '/';
+}
+
+/** True if `p` is `dir` or inside it. */
+export function isWithin(p: string, dir: string): boolean {
+  const rel = path.relative(dir, p);
+  return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** A piece of work the agent handed to its own session (see agent-tasks.ts). */
+export interface AgentTask {
+  id: string;
+  title: string;
+  /** The task's session; null once finished or closed. */
+  sid: string | null;
+  cwd: string;
+  /** For a worktree task: the repository it was made from, its branch and base. */
+  repo?: string;
+  branch?: string;
+  base?: string;
+  worktree?: boolean;
+  createdAt: string;
+  finishedAt?: string;
+}
+
+export interface CreateAgentOptions extends AgentSettings {
+  name: string;
+  role?: string;
+}
+
+function readText(file: string): string {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+}
+
+function cap(text: string, max: number, what: string): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}\n\n[… ${what} is cut off here: it is over ${max} characters. Shorten it.]`;
+}
+
+function git(cwd: string, args: string[]): Promise<void> {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd, timeout: 15_000 }, () => resolve());
+  });
+}
+
+export class AgentStore {
+  constructor() {
+    fs.mkdirSync(AGENTS_DIR, { recursive: true });
+  }
+
+  homeOf(id: string): string {
+    return path.join(AGENTS_DIR, id);
+  }
+
+  list(): AgentInfo[] {
+    let ids: string[] = [];
+    try { ids = fs.readdirSync(AGENTS_DIR).filter((d) => !d.startsWith('.')); } catch { /* none */ }
+    return ids.map((id) => this.get(id)).filter((a): a is AgentInfo => !!a)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  get(id: string): AgentInfo | null {
+    if (!/^[\w-]+$/.test(id)) return null;
+    const home = this.homeOf(id);
+    let file: AgentFile;
+    try { file = JSON.parse(fs.readFileSync(path.join(home, 'agent.json'), 'utf8')); } catch { return null; }
+    return {
+      id,
+      name: file.name,
+      role: file.role || '',
+      home,
+      createdAt: file.createdAt,
+      frontSid: file.frontSid ?? null,
+      setupDone: readText(path.join(home, 'ROLE.md')).trim().length > 0,
+      allowedFolders: Array.isArray(file.allowedFolders) ? file.allowedFolders : [],
+      allowGh: !!file.allowGh,
+      accountId: file.accountId ?? null,
+    };
+  }
+
+  create(opts: CreateAgentOptions): AgentInfo {
+    const name = opts.name.trim();
+    if (!name) throw new Error('An agent needs a name.');
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'agent';
+    const id = `${slug}-${nanoid(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+    const home = this.homeOf(id);
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+    const allowedFolders = this._checkFolders(opts.allowedFolders ?? []);
+    const file: AgentFile = { id, name, role: (opts.role || '').trim(), createdAt: new Date().toISOString(), frontSid: null, allowedFolders, allowGh: !!opts.allowGh, accountId: opts.accountId ?? null };
+    fs.writeFileSync(path.join(home, 'agent.json'), JSON.stringify(file, null, 2) + '\n');
+    fs.writeFileSync(path.join(home, 'MEMORY.md'), `# ${name}'s memory\n`);
+    fs.writeFileSync(path.join(home, 'state', '.gitkeep'), '');
+    this.ensureHome(id);
+    void git(home, ['init', '-q']).then(() => this.commit(id, 'Create agent'));
+    return this.get(id)!;
+  }
+
+  /** Files every home needs; also brings agents made by older engines up to date.
+   *  Never overwrites: the user may have edited them. */
+  ensureHome(id: string): void {
+    const home = this.homeOf(id);
+    const write = (rel: string, text: string) => {
+      const fp = path.join(home, rel);
+      if (fs.existsSync(fp)) return;
+      fs.mkdirSync(path.dirname(fp), { recursive: true });
+      fs.writeFileSync(fp, text);
+    };
+    // Clones and task worktrees are not part of the agent's own history.
+    write('.gitignore', 'repos/\nwork/\n');
+    // The front chat may use its task tools and keep its memory and state
+    // without asking; changing ROLE.md always needs the user's approval.
+    write('.claude/settings.json', JSON.stringify({
+      permissions: {
+        allow: ['mcp__agent__*', 'Edit(/MEMORY.md)', 'Edit(/state/**)'],
+        ask: ['Edit(/ROLE.md)'],
+      },
+    }, null, 2) + '\n');
+  }
+
+  tasks(id: string): AgentTask[] {
+    try {
+      const list = JSON.parse(fs.readFileSync(path.join(this.homeOf(id), 'tasks.json'), 'utf8'));
+      return Array.isArray(list) ? list : [];
+    } catch { return []; }
+  }
+
+  saveTasks(id: string, tasks: AgentTask[]): void {
+    try {
+      fs.writeFileSync(path.join(this.homeOf(id), 'tasks.json'), JSON.stringify(tasks, null, 2) + '\n');
+    } catch { /* agent gone */ }
+  }
+
+  updateTask(id: string, taskId: string, patch: Partial<AgentTask>): AgentTask | null {
+    const tasks = this.tasks(id);
+    const t = tasks.find((x) => x.id === taskId);
+    if (!t) return null;
+    Object.assign(t, patch);
+    this.saveTasks(id, tasks);
+    return t;
+  }
+
+  setFrontSid(id: string, sid: string | null): void {
+    this._patchFile(id, { frontSid: sid });
+  }
+
+  /** Updates the agent's settings. Throws for a folder that is missing. */
+  updateSettings(id: string, settings: AgentSettings): AgentInfo {
+    if (!this.get(id)) throw new Error(`Unknown agent ${id}`);
+    const patch: Partial<AgentFile> = {};
+    if (settings.allowedFolders) patch.allowedFolders = this._checkFolders(settings.allowedFolders);
+    if (settings.allowGh !== undefined) patch.allowGh = !!settings.allowGh;
+    if (settings.accountId !== undefined) patch.accountId = settings.accountId || null;
+    this._patchFile(id, patch);
+    return this.get(id)!;
+  }
+
+  private _checkFolders(folders: string[]): string[] {
+    const out: string[] = [];
+    for (const f of folders) {
+      if (typeof f !== 'string' || !f.trim()) continue;
+      const dir = normalizeFolder(f);
+      if (dir === '/' || dir === os.homedir()) throw new Error(`${dir} is too broad: pick a project folder.`);
+      let st: fs.Stats | null = null;
+      try { st = fs.statSync(dir); } catch { /* missing */ }
+      if (!st?.isDirectory()) throw new Error(`${dir} is not a folder on this host.`);
+      if (!out.includes(dir)) out.push(dir);
+    }
+    return out;
+  }
+
+  private _patchFile(id: string, patch: Partial<AgentFile>): void {
+    const fp = path.join(this.homeOf(id), 'agent.json');
+    try {
+      const file: AgentFile = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      Object.assign(file, patch);
+      fs.writeFileSync(fp, JSON.stringify(file, null, 2) + '\n');
+    } catch { /* agent gone */ }
+  }
+
+  /** The folders a session of the agent may use: its own working folder, the
+   *  allowed folders, and for a task made from a clone in the home, that clone. */
+  workingFolders(id: string, taskId?: string): string[] {
+    const agent = this.get(id);
+    if (!agent) return [];
+    const extra = [...agent.allowedFolders];
+    const task = taskId ? this.tasks(id).find((t) => t.id === taskId) : undefined;
+    if (task?.repo && isWithin(task.repo, agent.home) && !extra.includes(task.repo)) extra.push(task.repo);
+    return extra;
+  }
+
+  /** Claude Code options for the agent's sessions (sent as the adapter's
+   *  _meta.claudeCode.options): the allowed folders as working directories, and
+   *  settings that keep the session inside them — its file tools can't read or
+   *  write anywhere else, and its shell commands run in Claude Code's sandbox,
+   *  which can write only to the working directories and can't read the user's
+   *  private folders (Desktop, Documents, …) unless allowed. */
+  sessionOptions(id: string, taskId?: string): Record<string, unknown> | null {
+    const agent = this.get(id);
+    if (!agent) return null;
+    const folders = this.workingFolders(id, taskId);
+    const home = os.homedir();
+    // Also the Claude accounts' folders: on Linux their logins are plain files.
+    const denyRead = [...PRIVATE_FOLDERS.map((f) => path.join(home, f)), ACCOUNTS_DIR, ...(process.platform === 'darwin' ? ['/Volumes'] : [])];
+    // gh: its config (Claude Code's sandbox keeps credential folders out of
+    // reach by default) and its token, which the sandbox can't read from the keychain.
+    const allowRead = agent.allowGh ? [...folders, path.join(home, '.config', 'gh')] : folders;
+    const token = agent.allowGh ? ghToken() : null;
+    return {
+      additionalDirectories: folders,
+      ...(token ? { env: { GH_TOKEN: token } } : {}),
+      settings: {
+        permissions: {
+          blockReadsOutsideWorkingDirectories: true,
+          blockWritesOutsideWorkingDirectories: true,
+        },
+        sandbox: {
+          enabled: true,
+          allowUnsandboxedCommands: false,
+          filesystem: { denyRead, allowRead, allowWrite: folders },
+          network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
+        },
+      },
+    };
+  }
+
+  /** Moves the home to agents/.trash rather than deleting it outright. */
+  remove(id: string): boolean {
+    const home = this.homeOf(id);
+    if (!this.get(id)) return false;
+    fs.mkdirSync(TRASH_DIR, { recursive: true });
+    fs.renameSync(home, path.join(TRASH_DIR, `${id}-${Date.now()}`));
+    return true;
+  }
+
+  /** Commits whatever changed in the home (best effort; needs git on PATH). */
+  async commit(id: string, message: string): Promise<void> {
+    const home = this.homeOf(id);
+    if (!fs.existsSync(path.join(home, '.git'))) return;
+    await git(home, ['add', '-A']);
+    await git(home, ['-c', 'user.name=Agent Studio', '-c', 'user.email=agent-studio@localhost', 'commit', '-q', '-m', message]);
+  }
+
+  /** What the agent's sessions append to Claude Code's system prompt: the
+   *  front chat's, or with `taskId` the prompt of one of its task sessions. */
+  systemPrompt(id: string, taskId?: string): string | null {
+    const agent = this.get(id);
+    if (!agent) return null;
+    const role = readText(path.join(agent.home, 'ROLE.md')).trim();
+    const memory = readText(path.join(agent.home, 'MEMORY.md')).trim();
+    const roleBlock = `<role file="${path.join(agent.home, 'ROLE.md')}">\n${cap(role, ROLE_PROMPT_CAP, 'ROLE.md')}\n</role>`;
+    const memoryBlock = `<memory file="${path.join(agent.home, 'MEMORY.md')}">\n${cap(memory, MEMORY_PROMPT_CAP, 'MEMORY.md')}\n</memory>`;
+
+    if (taskId) {
+      const task = this.tasks(id).find((t) => t.id === taskId);
+      return [taskRules(agent, task), role ? roleBlock : '', memoryBlock].filter(Boolean).join('\n\n');
+    }
+
+    const parts = [agentRules(agent)];
+    parts.push(role ? roleBlock : setupInterview(agent));
+    parts.push(memoryBlock);
+    const open = this.tasks(id).filter((t) => !t.finishedAt);
+    if (open.length) {
+      parts.push(`<open_tasks note="as of when this conversation started; list_tasks has their live status">\n${open.map(describeTask).join('\n')}\n</open_tasks>`);
+    }
+    return parts.join('\n\n');
+  }
+}
+
+/** The first message of a new agent's front chat, sent as the user. */
+export function kickoffMessage(agent: AgentInfo): string {
+  return agent.role
+    ? `Hi ${agent.name}. I'd like you to be: ${agent.role}. Let's set you up.`
+    : `Hi ${agent.name}. Let's set you up.`;
+}
+
+function agentRules(agent: AgentInfo): string {
+  return `# You are ${agent.name}, an agent in Agent Studio
+
+You are a persistent agent, not a one-off session. The user created you for an ongoing job and talks to you here, in your front chat.
+${agent.role ? `The user described you as: ${agent.role}\n` : ''}
+Your home folder is ${agent.home}, which is also your working directory. It holds:
+- ROLE.md: your job and standing rules, agreed with the user. Do not change it on your own initiative. When the user gives you a new standing rule or changes your job, show the exact edit you would make to ROLE.md and apply it only once they agree.
+- MEMORY.md: your own durable notes, included below. Conversations with you are restarted from time to time, and only ROLE.md and MEMORY.md carry over, so anything you need to remember must be in MEMORY.md. When you learn something worth keeping (a preference, a decision, where something lives, a fact about the user's projects or people), update MEMORY.md straight away. Keep it short and current: rewrite or delete entries that are stale instead of only appending, and keep it well under 200 lines. Don't store secrets in it.
+- state/: put working files and state for recurring jobs here (for example what you last checked or reported), not in the conversation.
+Your home is a git repository that Agent Studio commits after each turn, so don't commit there yourself.
+
+${folderRules(agent)}
+
+## Doing work: tasks
+This chat is for talking with the user and keeping track of things. Do real work — changing code, investigating a bug, anything that takes more than a few quick steps — in a task, using your \`agent\` tools (start_task and the rest), not in this chat:
+- A task is a separate session that works on one thing. For a git repository (a folder path or a URL), it gets its own worktree on a new branch, so tasks never touch the user's checkout or each other. A URL is cloned into your home's repos/ folder the first time and fetched after that.
+- Write the task's instructions as a full brief: it starts with your role and memory but none of this conversation.
+- You can run several tasks at once. You get a message here when a task finishes its turn or needs the user; then read it with read_task, reply with message_task, or report to the user.
+- Once a task's work is pushed, merged or abandoned, close it with finish_task. Its branch is kept.
+- The user can open any task session and talk to it directly.
+Simple questions and quick lookups you can answer here directly.
+
+Messages starting with "[Agent Studio]" come from the app, not the user.`;
+}
+
+function folderRules(agent: AgentInfo): string {
+  const list = agent.allowedFolders.length
+    ? agent.allowedFolders.map((f) => `- ${f}`).join('\n')
+    : '(none yet)';
+  return `## Folders you may use
+Besides your home, the user has allowed these folders on this machine:
+${list}
+You and your tasks can't read or write anything else: file tools refuse other paths, and shell commands run in a sandbox that blocks the user's personal folders. Don't search the disk for projects. Repositories given as git URLs are fine: start_task clones them into your home. If you need another folder, ask the user to add it in your agent settings (right-click you in Agent Studio's Team list, then "Agent settings…").
+${agent.allowGh
+    ? 'The GitHub CLI (gh) is available to you and your tasks, logged in as the user; still follow your role on what needs their approval (pushing, opening or merging pull requests, commenting).'
+    : "The GitHub CLI (gh) is not enabled for you. If you need it, ask the user to turn on \"Allow GitHub CLI\" in your agent settings."}`;
+}
+
+function describeTask(t: AgentTask): string {
+  const where = t.branch ? `${t.cwd} (branch ${t.branch})` : t.cwd;
+  return `- ${t.id}: ${t.title} — ${where}`;
+}
+
+function taskRules(agent: AgentInfo, task: AgentTask | undefined): string {
+  const title = task?.title ?? 'a task';
+  const where = task?.worktree
+    ? `Your folder is ${task.cwd}: a git worktree of ${task.repo}, on the new branch ${task.branch} (from ${task.base}), made just for this task. Commit your work on this branch as you go.`
+    : task ? `Your folder is ${task.cwd}.` : '';
+  return `# A task for ${agent.name}
+
+You are working on one task for ${agent.name}, a persistent agent in Agent Studio. ${agent.name} started this session, sends you messages and reads your replies; the user can also open this session and talk to you directly.
+
+Task: ${title}
+${where}
+
+Work only on this task. ${agent.name}'s role and memory follow: the rules in the role come from the user and apply to you too. The memory is for reference — don't edit it or anything else in ${agent.home}.
+Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
+End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.`;
+}
+
+function setupInterview(agent: AgentInfo): string {
+  return `# Setup interview (you have no ROLE.md yet)
+
+This is your first conversation. Before anything else, interview the user to set yourself up, then write your ROLE.md.
+
+Cover these, a few questions at a time (use the AskUserQuestion tool when there are clear choices):
+1. The job: what you are for, and what a good outcome looks like.
+2. Scope: which projects and repositories you will work with. Local folders must be in your allowed folders (listed above); if one isn't, tell the user to add it in your agent settings. Git URLs are fine as they are.
+3. Schedule: whether you run on a schedule (what, and how often) or only when asked.
+4. Limits: what you must never do, and what needs their approval first (pushing, merging, deleting, messaging people, spending money).
+5. Reporting: how and when to report back, and how much detail they want.
+6. Anything about them you should know: their role, preferences, tone.
+
+Keep it brief: two to four rounds is usually enough. Fill gaps with sensible defaults and say what you assumed rather than asking about everything. If they already gave details, don't ask again.
+
+Then show the full draft of ROLE.md in a markdown code block, using this structure:
+
+# ${agent.name}
+## Job
+## Scope
+## Schedule
+## How I work
+## Rules
+(Never / Ask first)
+## Reporting
+
+Apply any changes they ask for. Once they approve, write it to ROLE.md in your home folder, and put what you learned about the user that is not a rule into MEMORY.md. Then tell them setup is done, and that from now on they can just chat with you and can edit ROLE.md at any time.`;
+}

@@ -88,6 +88,9 @@
 .roster-row:hover { background: var(--vscode-list-hoverBackground); }
 .roster-row.current { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground)); }
 .roster-row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+/* An agent's task, tucked under the agent's own row. */
+.roster-row.task { padding-left: 28px; padding-top: 3px; padding-bottom: 3px; }
+.roster-row.task .roster-name { font-size: 12px; }
 /* Status dot on the avatar's corner. */
 .roster-avatar { position: relative; flex: 0 0 auto; display: inline-flex; }
 .roster-dot {
@@ -131,3 +134,18 @@
   font-size: 12.5px;
 }
 .roster-empty { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.roster-group-add {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+.roster-group-add:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }

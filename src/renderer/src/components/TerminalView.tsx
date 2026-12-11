@@ -48,12 +48,15 @@ export function TerminalView({
   wsId: _wsId,
   cwd,
   host,
-  active
+  active,
+  initialInput
 }: {
   wsId: string
   cwd: string
   host: string | null
   active: boolean
+  /** Typed into the shell once it starts (e.g. a command and a newline). */
+  initialInput?: string
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
@@ -180,6 +183,7 @@ export function TerminalView({
           return
         }
         idRef.current = res.data.id
+        if (initialInput) window.studio.terminal.input(res.data.id, initialInput)
       })
 
     // Keep the PTY's window size in sync with the rendered grid. Fires when the

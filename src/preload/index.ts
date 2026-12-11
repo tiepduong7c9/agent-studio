@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
+  AgentInfo,
+  AgentSettings,
+  ClaudeAccount,
   AcpConversation,
   AcpEventPayload,
   AcpSnapshot,
@@ -254,6 +257,39 @@ const api = {
   // ACP agent sessions, driven by the engine daemon. Unlike the file/git calls
   // above these reject on error (no Result envelope) to keep the ported ACP
   // store close to its original.
+  /** Persistent agents, one home folder each, on any connected host. */
+  agents: {
+    /** Every connected host's agents, host-decorated. */
+    list: (): Promise<AgentInfo[]> => ipcRenderer.invoke('agents:list'),
+    /** Creates an agent and its front chat, which opens with the setup interview. */
+    create: (opts: {
+      host?: string | null
+      name: string
+      role?: string
+      allowedFolders?: string[]
+      allowGh?: boolean
+      accountId?: string | null
+    }): Promise<{ agent: AgentInfo; session: SessionMeta }> => ipcRenderer.invoke('agents:create', opts),
+    /** Updates its settings; its idle sessions restart to pick them up. */
+    update: (host: string | null, id: string, settings: AgentSettings): Promise<AgentInfo> =>
+      ipcRenderer.invoke('agents:update', { host, id, settings }),
+    /** Claude accounts on a host (null = this machine) that agents can run on. */
+    accounts: {
+      list: (host: string | null): Promise<ClaudeAccount[]> => ipcRenderer.invoke('accounts:list', host),
+      create: (host: string | null, name: string): Promise<ClaudeAccount> =>
+        ipcRenderer.invoke('accounts:create', { host, name }),
+      remove: (host: string | null, id: string): Promise<boolean> => ipcRenderer.invoke('accounts:remove', { host, id }),
+      /** The shell command that signs it in, to run in a terminal on its host. */
+      loginCommand: (host: string | null, id: string): Promise<string> =>
+        ipcRenderer.invoke('accounts:loginCommand', { host, id })
+    },
+    /** Pick a folder on this machine (null = cancelled). */
+    pickFolder: (): Promise<string | null> => ipcRenderer.invoke('agents:pickFolder'),
+    /** The agent's front chat, starting a new one if it has none. */
+    open: (host: string | null, id: string): Promise<SessionMeta> => ipcRenderer.invoke('agents:open', { host, id }),
+    /** Ends its sessions and moves its home to the host's agents/.trash. */
+    remove: (host: string | null, id: string): Promise<boolean> => ipcRenderer.invoke('agents:delete', { host, id })
+  },
   acp: {
     listSessions: (): Promise<SessionMeta[]> => ipcRenderer.invoke('acp:list'),
     /** All projects + their conversations across every connected host. */

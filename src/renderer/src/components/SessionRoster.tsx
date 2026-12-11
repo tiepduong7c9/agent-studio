@@ -1,12 +1,13 @@
-import { ChevronRight, SquareKanban } from 'lucide-react'
+import { ChevronRight, Plus, SquareKanban } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
 import { useSessionsStore } from '../acp/sessions-store'
-import { useCharactersStore, useSessionCharacter } from '../characters-store'
+import { useCharactersStore, useSessionCharacter, type Character } from '../characters-store'
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../session-format'
 import { laneOf, useSnoozeStore } from './SessionsBoard'
 import { CharacterAvatar, type AvatarMotion } from './CharacterAvatar'
 import { renderTitle } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
+import { useAgentSettingsStore } from './AgentSettingsDialog'
 import './SessionRoster.css'
 
 // A roster down the right of the session view: every session that needs you
@@ -56,6 +57,7 @@ function Row({
   s,
   current,
   active,
+  nested,
   onOpen,
   onDelete
 }: {
@@ -63,6 +65,8 @@ function Row({
   current: boolean
   /** Needs you, running or scheduled (animated); otherwise a recent session. */
   active: boolean
+  /** An agent's task, listed under the agent. */
+  nested?: boolean
   onOpen: () => void
   onDelete: () => void
 }) {
@@ -73,7 +77,7 @@ function Row({
   const named = character.name.trim()
   return (
     <div
-      className={`roster-row ${current ? 'current' : ''}`}
+      className={`roster-row ${current ? 'current' : ''} ${nested ? 'task' : ''}`}
       role="button"
       tabIndex={0}
       title={`${named ? `${named} — ` : ''}${s.name}\n${hostLabel(s.host)} › ${projectLabel(s.cwd)}${
@@ -86,7 +90,7 @@ function Row({
       }}
     >
       <span className="roster-avatar">
-        <CharacterAvatar character={character} size={36} title="" motion={status.motion} />
+        <CharacterAvatar character={character} size={nested ? 24 : 36} title="" motion={status.motion} />
         <span className={`roster-dot ${status.cls}`} />
       </span>
       <span className="roster-text">
@@ -105,12 +109,48 @@ function Row({
             onBlur={(e) => menu.commitRename(e.currentTarget.value)}
           />
         ) : (
-          <span className="roster-name">{named || renderTitle(s.name)}</span>
+          <span className="roster-name">{nested ? taskTitle(s, named) : named || renderTitle(s.name)}</span>
         )}
-        {named && <span className="roster-sub">{renderTitle(s.name)}</span>}
+        {named && !nested && <span className="roster-sub">{s.agentTask ? `Task · ${taskTitle(s, named)}` : renderTitle(s.name)}</span>}
         <span className={`roster-status ${status.cls}`}>{menu.busy ? `${menu.busy}…` : status.text}</span>
       </span>
       {menu.node}
+    </div>
+  )
+}
+
+/** A task session's own title, without the "Agent · " prefix it is named with. */
+function taskTitle(s: SessionMeta, agentName: string): string {
+  const prefix = `${agentName} · `
+  return agentName && s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name
+}
+
+// An agent whose front chat is gone (closed, or never opened on this machine):
+// still on the team, and clicking it starts a fresh front chat.
+function AgentRow({ character, onOpen }: { character: Character; onOpen: () => void }) {
+  return (
+    <div
+      className="roster-row"
+      role="button"
+      tabIndex={0}
+      title={`${character.name}\n${hostLabel(character.agent?.host ?? null)} · agent`}
+      onClick={onOpen}
+      onContextMenu={(e) => {
+        // No session here to carry a menu: go straight to its settings.
+        e.preventDefault()
+        if (character.agent) useAgentSettingsStore.getState().open(character.agent.id, character.agent.host ?? null)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen()
+      }}
+    >
+      <span className="roster-avatar">
+        <CharacterAvatar character={character} size={36} title="" />
+      </span>
+      <span className="roster-text">
+        <span className="roster-name">{character.name}</span>
+        <span className="roster-status">Not running · click to start</span>
+      </span>
     </div>
   )
 }
@@ -121,7 +161,9 @@ export function SessionRoster({
   currentSid,
   onSelectSession,
   onDeleteSession,
-  onOpenBoard
+  onOpenBoard,
+  onNewAgent,
+  onOpenAgent
 }: {
   width: number
   sessions: SessionMeta[]
@@ -130,6 +172,10 @@ export function SessionRoster({
   onDeleteSession: (sid: string) => void
   /** Open the sessions board. */
   onOpenBoard: () => void
+  /** Start creating a new agent. */
+  onNewAgent: () => void
+  /** Open (or restart) an agent's front chat, for one with no live session. */
+  onOpenAgent: (character: Character) => void
 }) {
   const { needs, running, scheduled } = useActiveSessions(sessions, null)
   const characters = useCharactersStore((st) => st.characters)
@@ -138,20 +184,26 @@ export function SessionRoster({
   // Sessions with a character always stay listed, in character-list order.
   const order = new Map(characters.map((c, i) => [c.id, i]))
   const rank = (s: SessionMeta): number | undefined => order.get(assignments[s.id] ?? '')
+  // An agent's front chat comes before its task sessions.
   const team = sessions
     .filter((s) => !shown.has(s.id) && rank(s) !== undefined)
-    .sort((a, b) => rank(a)! - rank(b)! || sessionActivity(b) - sessionActivity(a))
+    .sort((a, b) => rank(a)! - rank(b)! || Number(!!a.agentTask) - Number(!!b.agentTask) || sessionActivity(b) - sessionActivity(a))
   for (const s of team) shown.add(s.id)
+  // Agents with no front chat right now (task sessions don't count).
+  const assigned = new Set(sessions.filter((s) => !s.agentTask).map((s) => assignments[s.id]).filter(Boolean))
+  const idleAgents = characters.filter((c) => c.agent && !assigned.has(c.id))
+  const teamCount = team.length + idleAgents.length
   const recent = sessions
     .filter((s) => !shown.has(s.id))
     .sort((a, b) => sessionActivity(b) - sessionActivity(a))
     .slice(0, RECENT_LIMIT)
-  const row = (s: SessionMeta, active: boolean) => (
+  const row = (s: SessionMeta, active: boolean, nested = false) => (
     <Row
       key={s.id}
       s={s}
       current={s.id === currentSid}
       active={active}
+      nested={nested}
       onOpen={() => onSelectSession(s.id)}
       onDelete={() => onDeleteSession(s.id)}
     />
@@ -197,14 +249,16 @@ export function SessionRoster({
           </>
         )}
         {!needs.length && !running.length && !scheduled.length && <div className="roster-empty">Nothing running or waiting on you.</div>}
-        {team.length > 0 && (
-          <>
-            <div className="roster-group recent">
-              Team <span className="roster-count">{team.length}</span>
-            </div>
-            {team.map((s) => row(s, false))}
-          </>
-        )}
+        <div className="roster-group recent roster-group-team">
+          Team {teamCount > 0 && <span className="roster-count">{teamCount}</span>}
+          <button className="roster-group-add" title="New agent" onClick={onNewAgent}>
+            <Plus size={14} />
+          </button>
+        </div>
+        {team.map((s) => row(s, false, !!s.agentTask))}
+        {idleAgents.map((c) => (
+          <AgentRow key={c.id} character={c} onOpen={() => onOpenAgent(c)} />
+        ))}
         {recent.length > 0 && (
           <>
             <div className="roster-group recent">Recent</div>

@@ -37,6 +37,7 @@ interface Props {
   onOpenSsh: () => void
   onDisconnectRemote: (host: string) => void
   onReconnectRemote: (host: string) => void
+  onNewAgent: () => void
 }
 
 export function ActivityBar({
@@ -50,7 +51,8 @@ export function ActivityBar({
   engineStatus,
   onOpenSsh,
   onDisconnectRemote,
-  onReconnectRemote
+  onReconnectRemote,
+  onNewAgent
 }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -74,6 +76,8 @@ export function ActivityBar({
     setMenu({ x: r.right + 4, y: r.bottom })
   }
   const items: MenuItem[] = [
+    { label: 'New Agent…', run: onNewAgent },
+    { separator: true },
     { label: 'Skills', run: () => setDialog('skills') },
     { label: 'Tags', run: () => setDialog('tags') },
     { label: 'Characters', run: () => setDialog('characters') },

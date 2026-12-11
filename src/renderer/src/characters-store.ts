@@ -37,6 +37,9 @@ export interface Character {
   role: string
   accent: string
   look: CharacterLook
+  /** The persistent agent this character is the face of (see AgentInfo), if
+   *  any. Its front chat is the session assigned to this character. */
+  agent?: { id: string; host: string | null }
 }
 
 /** Shown for every session that has no character assigned. */
@@ -72,6 +75,9 @@ interface CharactersState {
   assign: (sid: string, characterId: string | null) => void
   /** Drops assignments for sessions that no longer exist. */
   pruneAssignments: (liveIds: Set<string>) => void
+  /** Gives an agent's sessions that have no character (its task sessions, or a
+   *  front chat it started itself) the agent's character. */
+  adoptAgentSessions: (sessions: { id: string; agentId?: string; host?: string | null }[]) => void
 }
 
 const newId = (): string => `char-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -118,6 +124,18 @@ export const useCharactersStore = create<CharactersState>()(
         set((s) => {
           const kept = Object.entries(s.assignments).filter(([sid]) => liveIds.has(sid))
           return kept.length === Object.keys(s.assignments).length ? s : { assignments: Object.fromEntries(kept) }
+        }),
+      adoptAgentSessions: (sessions) =>
+        set((s) => {
+          let assignments: Record<string, string> | null = null
+          for (const m of sessions) {
+            if (!m.agentId || s.assignments[m.id]) continue
+            const c = s.characters.find((x) => x.agent?.id === m.agentId && (x.agent?.host ?? null) === (m.host ?? null))
+            if (!c) continue
+            assignments ??= { ...s.assignments }
+            assignments[m.id] = c.id
+          }
+          return assignments ? { assignments } : s
         })
     }),
     { name: 'agent-studio.characters', version: 1 }
