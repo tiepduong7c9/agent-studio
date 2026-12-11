@@ -1094,6 +1094,12 @@ body {
   font-size: 12px;
   color: var(--vscode-descriptionForeground);
 }
+.about-dialog .about-credits {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  user-select: text;
+}
 
 /* ── Chat pane (new session card) ────────────────────── */
 
@@ -2683,20 +2689,46 @@ body {
 .tags-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
 
 /* ── Characters (avatars + Customizations → Characters) ─────────────── */
-/* A plain image: the disc, gradient and ring are baked into the portrait, so
-   a long list of avatars (the session switcher) costs no clipping or
-   gradient work. */
-.char-avatar { flex: 0 0 auto; display: inline-block; vertical-align: middle; }
-.char-avatar img,
-.char-avatar svg { display: block; width: 100%; height: 100%; }
-/* Animated avatar: a sprite strip of frames, stepped through on a loop. */
-.char-avatar-anim {
-  background-repeat: no-repeat;
-  background-size: var(--sheet-w) 100%;
-  animation: char-sheet var(--sheet-dur) steps(var(--sheet-frames)) infinite;
+/* The accent disc (lit from above) with a darker ring; the animal face sits
+   on it, animated per motion. */
+.char-avatar {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--char-accent) 55%, #fff), var(--char-accent) 75%);
+  box-shadow: inset 0 0 0 var(--char-ring, 1px) color-mix(in srgb, var(--char-accent) 70%, #000);
 }
-@keyframes char-sheet { to { background-position-x: calc(-1 * var(--sheet-w)); } }
-@media (prefers-reduced-motion: reduce) { .char-avatar-anim { animation: none; } }
+.char-avatar img {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  display: block;
+  transform-origin: 50% 90%;
+  user-select: none;
+}
+.char-motion-idle img { animation: char-breathe 3.2s ease-in-out infinite; }
+.char-motion-busy img { animation: char-bob 0.9s ease-in-out infinite; }
+.char-motion-alert img { animation: char-wiggle 1.6s ease-in-out infinite; }
+.char-motion-done img { animation: char-hop 0.7s ease-out 1; }
+@keyframes char-breathe { 50% { transform: scale(1.035); } }
+@keyframes char-bob { 50% { transform: translateY(-7%); } }
+@keyframes char-wiggle {
+  0%, 50%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-9deg); }
+  20%, 40% { transform: rotate(9deg); }
+}
+@keyframes char-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  15% { transform: translateY(0) scale(1.06, 0.92); }
+  45% { transform: translateY(-16%) scale(0.97, 1.04); }
+  75% { transform: translateY(0) scale(1.04, 0.96); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@media (prefers-reduced-motion: reduce) { .char-avatar img { animation: none !important; } }
 /* "Mia · Release" ahead of the session title. */
 .char-name { font-weight: 700; margin-right: 6px; white-space: nowrap; }
 .char-name::after {
@@ -2759,23 +2791,33 @@ body {
 }
 .char-add { margin-top: 8px; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 .char-editor { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; min-height: 300px; }
-/* The turntable stage: a soft spotlight so the character reads in any theme. */
-.char-preview {
-  width: 220px;
-  height: 300px;
-  border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 38%, #4a5a78 0%, #232c3d 70%);
-  cursor: grab;
-  touch-action: none;
+.char-face { display: flex; justify-content: center; padding-top: 8px; }
+/* Animal picker: a grid of faces on the character's accent. */
+.char-animals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 4px;
+  max-height: 176px;
+  overflow-y: auto;
+  padding: 2px;
 }
-.char-preview:active { cursor: grabbing; }
+.char-animal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.char-animal:hover { border-color: var(--vscode-widget-border, var(--vscode-panel-border)); }
+.char-animal.selected { border-color: var(--vscode-focusBorder); }
+.char-animal:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 .char-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .char-field { display: flex; align-items: center; gap: 10px; }
 .char-field-label { flex: 0 0 48px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .char-field .dialog-input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; }
-.char-stepper { display: flex; align-items: center; gap: 4px; }
-.char-stepper .icon-button { display: inline-flex; align-items: center; justify-content: center; }
-.char-stepper-value { min-width: 96px; text-align: center; font-size: 13px; font-weight: 600; }
 .char-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .char-editor-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
 .char-assigned { font-size: 12px; color: var(--vscode-descriptionForeground); }

@@ -1,15 +1,13 @@
 import type { CSSProperties } from 'react'
 import { characterLabel, useSessionCharacter, type Character } from '../characters-store'
-import { avatarPx, useAvatarSheet, usePortrait } from '../characters/portraits'
+import { animalUrl } from '../characters/animals'
 
-/** What an animated avatar is doing. */
+/** What an animated avatar is doing: busy bobs, alert wiggles, done hops once,
+ *  idle breathes (CSS animations; off under prefers-reduced-motion). */
 export type AvatarMotion = 'idle' | 'busy' | 'alert' | 'done'
-const MOTION_CLIP: Record<AvatarMotion, string> = { idle: 'idle', busy: 'walk', alert: 'interact-right', done: 'emote-yes' }
 
-/** A character's round portrait on its accent colour: a plain image with the
- *  disc and ring baked in (see renderPortrait). With `motion` it plays that
- *  animation from a pre-rendered sprite strip instead. Until it has rendered
- *  (the first one loads three.js) an accent disc stands in. */
+/** A character's animal face on a round disc of its accent colour, with a
+ *  darker ring. With `motion` the face is animated on the disc. */
 export function CharacterAvatar({
   character,
   size = 20,
@@ -21,29 +19,16 @@ export function CharacterAvatar({
   title?: string
   motion?: AvatarMotion
 }) {
-  const px = avatarPx(size)
-  const url = usePortrait(character.look, character.accent, px)
-  const sheet = useAvatarSheet(character.look, character.accent, motion ? MOTION_CLIP[motion] : null, px)
-  if (sheet) {
-    const style = {
-      width: size,
-      height: size,
-      backgroundImage: `url(${sheet.url})`,
-      '--sheet-w': `${size * sheet.frames}px`,
-      '--sheet-frames': sheet.frames,
-      '--sheet-dur': `${sheet.duration}s`
-    } as CSSProperties
-    return <span className="char-avatar char-avatar-anim" style={style} title={title ?? characterTitle(character)} />
-  }
+  const url = animalUrl(character.look)
+  const style = {
+    width: size,
+    height: size,
+    '--char-accent': character.accent,
+    '--char-ring': `${Math.max(1, size * 0.04)}px`
+  } as CSSProperties
   return (
-    <span className="char-avatar" style={{ width: size, height: size }} title={title ?? characterTitle(character)}>
-      {url ? (
-        <img src={url} alt="" draggable={false} />
-      ) : (
-        <svg viewBox="0 0 2 2" aria-hidden>
-          <circle cx="1" cy="1" r="1" fill={character.accent} />
-        </svg>
-      )}
+    <span className={`char-avatar${motion ? ` char-motion-${motion}` : ''}`} style={style} title={title ?? characterTitle(character)}>
+      {url && <img src={url} alt="" draggable={false} />}
     </span>
   )
 }
