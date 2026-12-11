@@ -2,26 +2,20 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { ANIMALS, toAnimal, type Animal } from './characters/animals'
 
-// Characters: a named persona (name, role, accent colour, animal face) the
+// Characters: a named persona (name, role, animal face) the
 // user creates once and assigns to sessions. Sessions without one show the
 // generic character. Stored on this machine (localStorage), like tags and pins.
 //
-// A look is a kawaii animal face (characters/animals.ts) shown on a disc of
-// the accent colour. Characters saved before that have a 3D look `{body, head}`;
-// they're mapped to an animal when the store loads (see migrate below).
+// A look is a kawaii animal face (characters/animals.ts) shown on a white
+// disc. Characters saved before that have a 3D look `{body, head}`; they're
+// mapped to an animal when the store loads (see migrate below).
 
 export type CharacterLook = Animal
-
-/** Accent colours: the name badge and avatar disc. */
-export const CHARACTER_ACCENTS = [
-  '#4c9aff', '#39c5cf', '#3fb950', '#e3b341', '#f0883e', '#ff7b72', '#db61a2', '#a371f7', '#8b949e'
-] as const
 
 export interface Character {
   id: string
   name: string
   role: string
-  accent: string
   look: CharacterLook
   /** The persistent agent this character is the face of (see AgentInfo), if
    *  any. Its front chat is the session assigned to this character. */
@@ -33,7 +27,6 @@ export const GENERIC_CHARACTER: Character = {
   id: 'generic',
   name: '',
   role: '',
-  accent: '#2b3b5a',
   look: 'owl'
 }
 
@@ -81,8 +74,6 @@ export const useCharactersStore = create<CharactersState>()(
               id,
               name: '',
               role: '',
-              // Prefer an accent no other character uses.
-              accent: CHARACTER_ACCENTS.find((a) => !s.characters.some((c) => c.accent === a)) ?? pick(CHARACTER_ACCENTS),
               look: randomLook(),
               ...init
             }
@@ -124,13 +115,17 @@ export const useCharactersStore = create<CharactersState>()(
     }),
     {
       name: 'agent-studio.characters',
-      // v1: 3D looks `{body, head}`. v2: an animal id.
-      version: 2,
+      // v1: 3D looks `{body, head}`. v2: an animal id. v3: no accent colour.
+      version: 3,
       migrate: (persisted) => {
         const s = (persisted ?? {}) as Partial<Pick<CharactersState, 'characters' | 'assignments'>>
         return {
           ...s,
-          characters: (s.characters ?? []).map((c) => ({ ...c, look: toAnimal(c.look) }))
+          // Drop the old `accent` colour; map any 3D look to an animal.
+          characters: (s.characters ?? []).map(({ accent: _accent, ...c }: Character & { accent?: unknown }) => ({
+            ...c,
+            look: toAnimal(c.look)
+          }))
         } as CharactersState
       }
     }

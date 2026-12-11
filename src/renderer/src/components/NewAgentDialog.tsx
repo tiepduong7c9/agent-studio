@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Dices } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
-import { CHARACTER_ACCENTS, randomLook, useCharactersStore, type Character } from '../characters-store'
+import { randomLook, useCharactersStore, type Character } from '../characters-store'
 import { CharacterAvatar } from './CharacterAvatar'
 import { AccountPicker } from './AccountPicker'
 import { AllowedFoldersEditor, FOLDERS_HELP, GhToggle, ipcError } from './AgentSettingsDialog'
@@ -20,23 +20,19 @@ export function NewAgentDialog({
   onCreated: (session: SessionMeta) => void
   onCancel: () => void
 }) {
-  const characters = useCharactersStore((s) => s.characters)
   const addCharacter = useCharactersStore((s) => s.addCharacter)
   const assign = useCharactersStore((s) => s.assign)
   const [name, setName] = useState('')
   const [role, setRole] = useState('')
   const [host, setHost] = useState<string>('')
   const [look, setLook] = useState(randomLook)
-  const [accent] = useState(
-    () => CHARACTER_ACCENTS.find((a) => !characters.some((c) => c.accent === a)) ?? CHARACTER_ACCENTS[0]
-  )
   const [folders, setFolders] = useState<string[]>([])
   const [allowGh, setAllowGh] = useState(false)
   const [accountId, setAccountId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const preview: Character = { id: 'new-agent', name, role, accent, look }
+  const preview: Character = { id: 'new-agent', name, role, look }
 
   const create = async () => {
     if (!name.trim() || busy) return
@@ -54,7 +50,6 @@ export function NewAgentDialog({
       const cid = addCharacter({
         name: name.trim(),
         role: role.trim(),
-        accent,
         look,
         agent: { id: agent.id, host: agent.host ?? null }
       })

@@ -162,6 +162,27 @@ body {
 .titlebar-pill-title {
   flex: 0 1 auto;
   min-width: 40px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The character's name, muted, then "·", then the session title in bold. The
+   name keeps up to 14em (then ellipsis) so a long title truncates first. */
+.titlebar-pill-char {
+  flex: 0 1 auto;
+  min-width: min(3em, 100%);
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-descriptionForeground);
+  font-weight: 400;
+}
+.titlebar-pill-title .char-title-sep { flex: 0 0 auto; margin: 0; }
+.titlebar-pill-name {
+  flex: 0 1000 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
@@ -816,7 +837,38 @@ body {
 .acp-session-badge:hover { text-decoration: underline; }
 .acp-session-badge-pr { color: var(--vscode-charts-green, #89d185); }
 .acp-session-badge-ticket { color: var(--vscode-charts-blue, #3794ff); }
-/* Overflow count for captures beyond MAX_BADGES — muted, not a link. */
+/* max="fit": the strip takes the room it's given; a hidden, unclipped copy of
+   every badge measures how many fit. */
+.acp-session-badges.fit { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.acp-session-badges-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+.acp-session-badges-measure > * { flex-shrink: 0; }
+/* A character's name as a chip (board cards, the switcher): neutral, like a
+   badge with no colour of its own. */
+.char-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.quick-open-name .char-chip { display: inline-block; max-width: 14em; margin-right: 6px; vertical-align: 1px; }
+/* Overflow count for captures beyond the limit — muted, not a link. */
 .acp-session-badge-more { color: var(--vscode-descriptionForeground); cursor: default; }
 .acp-session-badge-more:hover { text-decoration: none; }
 .acp-session-row.active .acp-session-badge { color: var(--vscode-list-activeSelectionForeground); }
@@ -2732,20 +2784,10 @@ body {
 @media (prefers-reduced-motion: reduce) { .char-avatar img { animation: none !important; } }
 /* "Mia · Release" ahead of the session title. */
 .char-name { font-weight: 700; margin-right: 6px; white-space: nowrap; }
-.char-name::after {
-  content: '';
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  margin-left: 6px;
-  vertical-align: middle;
-  border-radius: 50%;
-  background: var(--char-accent);
-}
+.char-title-sep { margin-right: 6px; color: var(--vscode-descriptionForeground); font-weight: 400; }
 .char-role { font-weight: 500; color: var(--vscode-descriptionForeground); }
 .board-pin-names { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
 .board-pin-names .char-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-.board-pin-names .char-name::after { display: none; }
 .board-pin-names .board-pin-name { color: var(--vscode-descriptionForeground); font-size: 12px; }
 .board-card-title-line .char-avatar { margin-top: -1px; }
 .quick-open-row .char-avatar { margin-right: 2px; }
@@ -2793,7 +2835,7 @@ body {
 .char-add { margin-top: 8px; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 .char-editor { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; min-height: 300px; }
 .char-face { display: flex; justify-content: center; padding-top: 8px; }
-/* Animal picker: a grid of faces on the character's accent. */
+/* Animal picker: a grid of faces. */
 .char-animals {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));

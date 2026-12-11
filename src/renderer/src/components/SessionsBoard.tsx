@@ -11,7 +11,8 @@ import { useViewPrefsStore } from '../view-prefs-store'
 import { useGitInfoStore } from '../git-info-store'
 import { CaptureBadges, ControllerBadge, renderTitle, SessionTagIcon, WorktreeChip } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
-import { SessionAvatar, SessionCharacterName } from './CharacterAvatar'
+import { SessionAvatar, SessionCharacterName, displayTitle } from './CharacterAvatar'
+import { useSessionCharacter } from '../characters-store'
 import './SessionsBoard.css'
 
 // A full-window board of every session, one column per connectable host. The
@@ -243,6 +244,8 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
   const st = pinStatus(c)
   const menu = useSessionMenu(s, onDelete)
   const asking = s.claudeStatus === 'waiting' && !c.snoozed
+  // Agent sessions are titled with the agent's name: don't show it twice.
+  const shown = displayTitle(useSessionCharacter(s.id), s.name)
   return (
     <div
       className={`board-pin lane-${c.lane} ${asking ? 'asking' : ''} ${active ? 'active' : ''}`}
@@ -259,7 +262,7 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
         <SessionAvatar sid={s.id} size={26} />
         <span className="board-pin-names">
           <SessionCharacterName sid={s.id} />
-          <span className="board-pin-name">{renderTitle(s.name)}</span>
+          {shown.name && <span className="board-pin-name">{renderTitle(shown.title)}</span>}
         </span>
         <span className={`board-pin-dot ${st.cls}`} />
         <ControllerBadge s={s} />
@@ -409,6 +412,9 @@ function BoardCard({
 }) {
   const { s } = c
   const menu = useSessionMenu(s, onDelete)
+  // An agent's sessions are titled "Agent · task": the title line shows the
+  // task, the name goes in a chip on the badge row (none on its front chat).
+  const shown = displayTitle(useSessionCharacter(s.id), s.name)
   const status = menu.busy ? { cls: 'busy', text: `${menu.busy}…` } : cardStatus(c)
   const unread = useViewPrefsStore((st) => !!st.unreadSessions[s.id])
   const time = relTime(c.done && c.doneAt ? c.doneAt : sessionActivity(s))
@@ -462,9 +468,8 @@ function BoardCard({
             onBlur={(e) => menu.commitRename(e.currentTarget.value)}
           />
         ) : (
-          <span className="board-card-title">
-            <SessionCharacterName sid={s.id} />
-            {renderTitle(s.name)}
+          <span className="board-card-title" title={s.name}>
+            {renderTitle(shown.title)}
           </span>
         )}
         <ControllerBadge s={s} />
@@ -473,8 +478,15 @@ function BoardCard({
             <AlarmClock size={13} strokeWidth={2.25} />
           </span>
         )}
-        <CaptureBadges captures={captures} />
       </div>
+      {/* The character chip and PR / ticket badges, on their own row so the
+          title keeps the card's full width; as many badges as fit, then +N. */}
+      {(shown.name || captures.length > 0) && (
+        <div className="board-card-badges">
+          {shown.name && <span className="char-chip">{shown.name}</span>}
+          <CaptureBadges captures={captures} max="fit" />
+        </div>
+      )}
       {status ? (
         <>
           <div className="board-card-meta">{project}</div>

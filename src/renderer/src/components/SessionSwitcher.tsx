@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SessionAvatar, SessionCharacterName } from './CharacterAvatar'
+import { SessionAvatar, CharacterTitle } from './CharacterAvatar'
 import type { SessionMeta } from '../../../shared/acp'
 import type { Capture } from '../capture-store'
 import { useCaptureStore } from '../capture-store'
@@ -148,8 +148,17 @@ export function SessionSwitcher({
               >
                 <SessionAvatar sid={result.entry.s.id} size={18} />
                 <span className="quick-open-name">
-                  <SessionCharacterName sid={result.entry.s.id} />
-                  {highlightMatch(result.entry.s.name, result.positions)}
+                  <CharacterTitle
+                    sid={result.entry.s.id}
+                    title={result.entry.s.name}
+                    chip
+                    render={(t, offset) =>
+                      highlightMatch(
+                        t,
+                        result.positions.map((p) => p - offset).filter((p) => p >= 0)
+                      )
+                    }
+                  />
                 </span>
                 {result.hits.length > 0 && (
                   <span className="quick-open-badges">
