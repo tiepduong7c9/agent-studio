@@ -20,6 +20,9 @@ import { listSkills, readSkill } from './skills.js';
 import { getUsageDetail } from './usage.cjs';
 // CommonJS out-of-band title generator (subscription-OAuth call to /v1/messages).
 import { generateTitle } from './title.cjs';
+import { AgentStore, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions } from './agents.js';
+import { AgentRuntime } from './agent-tasks.js';
+import { AccountStore, configDirOf, copyTranscripts, type ClaudeAccount } from './accounts.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, ClaudeStatus, CreateSessionOptions, ProjectConversations, SessionMeta, SessionSchedule, SkillFiles, SkillRef, StudioRequest, StudioResult } from './types.js';
 
 const ADJECTIVES = ['amber', 'arctic', 'bold', 'brave', 'bright', 'calm', 'cool', 'crisp', 'dawn', 'deep', 'fast', 'fierce', 'gentle', 'golden', 'grand', 'hidden', 'jade', 'keen', 'lively', 'lucid', 'mellow', 'misty', 'noble', 'quiet', 'rapid', 'royal', 'shady', 'sharp', 'silent', 'silver', 'sleek', 'solar', 'still', 'sturdy', 'swift', 'teal', 'vivid', 'warm', 'wild', 'wise'];
@@ -74,8 +77,23 @@ export class SessionManager {
   readonly onStudioRequest: Event<StudioRequest> = this._onStudioRequest.event;
   private readonly _studioPending = new Map<string, { claimed: boolean; resolve: (r: StudioResult) => void; timer: NodeJS.Timeout }>();
 
+  readonly agents: AgentStore;
+  readonly accounts = new AccountStore();
+  private readonly _agentRuntime: AgentRuntime;
+
   constructor() {
     fs.mkdirSync(STATE_DIR, { recursive: true });
+    this.agents = new AgentStore();
+    this._agentRuntime = new AgentRuntime({
+      agents: this.agents,
+      create: (opts) => this.create(opts),
+      meta: (sid) => { const r = this._sessions.get(sid); return r ? { ...r.meta } : null; },
+      live: (sid) => { const r = this._sessions.get(sid); return r && r.meta.status === 'running' ? r.acp : null; },
+      events: (sid) => this._ensureRunning(sid)?.acp.history ?? [],
+      prompt: (sid, blocks) => this.prompt(sid, blocks),
+      kill: (sid) => { this.kill(sid); },
+      newConversation: (sid) => this.newConversation(sid),
+    });
     this._loadPersisted();
     if (IDLE_SUSPEND_MS > 0) setInterval(() => this._suspendIdle(), IDLE_SWEEP_MS).unref();
   }
@@ -99,8 +117,10 @@ export class SessionManager {
       titleLocked: !!opts.name,
       cwd, acpSessionId: null, claudeStatus: undefined,
       createdAt: new Date().toISOString(), lastAttachedAt: null,
+      ...(opts.agentId ? { agentId: opts.agentId } : {}),
+      ...(opts.agentId && opts.agentTask ? { agentTask: opts.agentTask } : {}),
     };
-    const acp = new AcpSession({ cwd, env: this._childEnv(id), mcpServers: this._mcpServers(meta) });
+    const acp = this._newAcp(meta);
     const rec: SessionRecord = { meta, acp };
     this._registerStatusMirror(rec);
     this._sessions.set(id, rec);
@@ -121,7 +141,7 @@ export class SessionManager {
   private _resume(rec: SessionRecord, seqStart = 0): boolean {
     if (rec.meta.status !== 'suspended') return rec.meta.status === 'running';
     const { meta } = rec;
-    const acp = new AcpSession({ cwd: meta.cwd, env: this._childEnv(meta.id), seqStart, mcpServers: this._mcpServers(meta) });
+    const acp = this._newAcp(meta, seqStart);
     rec.acp = acp;
     meta.status = 'running';
     meta.resumedAt = new Date().toISOString();
@@ -251,7 +271,7 @@ export class SessionManager {
   async regenerateTitle(id: string): Promise<SessionMeta | null> {
     const rec = this._sessions.get(id);
     if (!rec) return null;
-    const title = await generateTitle({ cwd: rec.meta.cwd, acpSessionId: rec.meta.acpSessionId });
+    const title = await generateTitle({ cwd: rec.meta.cwd, acpSessionId: rec.meta.acpSessionId, configDir: rec.acp._env?.CLAUDE_CONFIG_DIR });
     if (!title) return null;
     // Re-check: the session may have been killed while the request was in flight.
     if (!this._sessions.has(id)) return null;
@@ -266,6 +286,10 @@ export class SessionManager {
     if (!rec) return false;
     try { rec.acp.kill(); } catch { /* ignore */ }
     this._sessions.delete(id);
+    // An agent outlives its sessions: forget the session, keep the agent.
+    const agentId = rec.meta.agentId;
+    if (agentId && this.agents.get(agentId)?.frontSid === id) this.agents.setFrontSid(agentId, null);
+    if (agentId) this._agentRuntime.onSessionGone(rec.meta);
     this._changed();
     return true;
   }
@@ -351,7 +375,7 @@ export class SessionManager {
       if (rec.statusListener) { try { rec.acp.listeners.delete(rec.statusListener); } catch { /* ignore */ } }
       rec.resumeSeq = rec.acp._seq ?? 0;
       try { rec.acp.kill(); } catch { /* ignore */ }
-      rec.acp = new AcpSession({ cwd: meta.cwd, env: this._childEnv(meta.id), mcpServers: this._mcpServers(meta) });
+      rec.acp = this._newAcp(meta);
       this._registerStatusMirror(rec);
       meta.status = 'suspended';
       delete meta.claudeStatus;
@@ -371,6 +395,7 @@ export class SessionManager {
     rec.lastActiveAt = Date.now();
     const listener = (event: AcpEvent) => {
       rec.lastActiveAt = Date.now();
+      if (meta.agentId) this._agentRuntime.onEvent(meta, event);
       if (event.type === 'acp_status') {
         const next = event.claudeStatus as ClaudeStatus | undefined;
         if (meta.claudeStatus !== next) {
@@ -393,6 +418,10 @@ export class SessionManager {
           meta.name = title;
           this._changed();
         }
+      } else if (event.type === 'acp_stop' && meta.agentId && !meta.agentTask) {
+        // Snapshot the agent's home (ROLE.md, MEMORY.md, state/) after each
+        // turn, so what it changed can be reviewed and rolled back.
+        void this.agents.commit(meta.agentId, `After a turn in ${meta.name}`);
       } else if (event.type === 'acp_reset') {
         meta.acpSessionId = event.acpSessionId;
         delete meta.claudeStatus;
@@ -409,14 +438,123 @@ export class SessionManager {
     rec.statusListener = listener;
   }
 
-  private _childEnv(sid: string): NodeJS.ProcessEnv {
+  // A dormant AcpSession for a session's meta. An agent's sessions append the
+  // agent's rules, role and memory to the system prompt, read fresh at every
+  // session/new and session/load.
+  private _newAcp(meta: SessionMeta, seqStart = 0): any {
+    const { agentId, agentTask } = meta;
+    return new AcpSession({
+      cwd: meta.cwd,
+      env: this._childEnv(meta.id, agentId),
+      seqStart,
+      mcpServers: this._mcpServers(meta),
+      systemPrompt: agentId ? () => this.agents.systemPrompt(agentId, agentTask) : null,
+      sessionOptions: agentId ? () => this.agents.sessionOptions(agentId, agentTask) : null,
+    });
+  }
+
+  // ── agents ──────────────────────────────────────────────────────────────────
+
+  /** This host's agents. frontSid is cleared when that session is gone. */
+  listAgents(): AgentInfo[] {
+    return this.agents.list().map((a) => (a.frontSid && !this._sessions.has(a.frontSid) ? { ...a, frontSid: null } : a));
+  }
+
+  /** Creates an agent and its front chat, and starts the setup interview. */
+  createAgent(opts: CreateAgentOptions): { agent: AgentInfo; session: SessionMeta } {
+    const agent = this.agents.create(opts);
+    const session = this._startFrontChat(agent);
+    return { agent: { ...agent, frontSid: session.id }, session };
+  }
+
+  /** The agent's front chat, starting a new one if it has none. */
+  openAgent(id: string): SessionMeta {
+    const agent = this.agents.get(id);
+    if (!agent) throw new Error(`Unknown agent ${id}`);
+    this.agents.ensureHome(id);
+    const rec = agent.frontSid ? this._sessions.get(agent.frontSid) : undefined;
+    return rec ? { ...rec.meta } : this._startFrontChat(agent);
+  }
+
+  /** Updates the agent's settings (allowed folders, gh). A session only picks
+   *  them up when its adapter starts, so returns the agent's live sessions that are free to
+   *  restart now; the caller restarts them (it re-wires their events), like
+   *  setController. A session mid-turn keeps the old folders until it restarts. */
+  updateAgent(id: string, settings: AgentSettings): { agent: AgentInfo; restart: string[] } {
+    if (settings.accountId && !this.accounts.get(settings.accountId)) throw new Error('That Claude account no longer exists.');
+    const before = this.agents.get(id);
+    const agent = this.agents.updateSettings(id, settings);
+    // Another account means another config folder: take the agent's
+    // transcripts along so its sessions resume where they were.
+    if (before && before.accountId !== agent.accountId) {
+      const dirOf = (acct: string | null) => configDirOf(acct ? { CLAUDE_CONFIG_DIR: this.accounts.get(acct)?.configDir } : {});
+      const from = dirOf(before.accountId);
+      const to = dirOf(agent.accountId);
+      const cwds = new Set([...this._sessions.values()].filter((r) => r.meta.agentId === id).map((r) => r.meta.cwd));
+      cwds.add(agent.home);
+      for (const cwd of cwds) copyTranscripts(cwd, from, to);
+    }
+    const restart: string[] = [];
+    for (const rec of this._sessions.values()) {
+      if (rec.meta.agentId !== id || rec.meta.status !== 'running') continue;
+      if (rec.acp._promptInFlight || rec.meta.claudeStatus === 'working' || rec.meta.claudeStatus === 'waiting') continue;
+      restart.push(rec.meta.id);
+    }
+    return { agent, restart };
+  }
+
+  // ── Claude accounts ─────────────────────────────────────────────────────────
+
+  listAccounts(): ClaudeAccount[] { return this.accounts.list(); }
+  createAccount(name: string): ClaudeAccount { return this.accounts.create(name); }
+  accountLoginCommand(id: string): string { return this.accounts.loginCommand(id); }
+  /** Refuses while an agent uses it. */
+  removeAccount(id: string): boolean {
+    const users = this.agents.list().filter((a) => a.accountId === id).map((a) => a.name);
+    if (users.length) throw new Error(`Still used by ${users.join(', ')}. Move ${users.length === 1 ? 'it' : 'them'} to another account first.`);
+    return this.accounts.remove(id);
+  }
+
+  /** An agent's task tool call (see agent-tasks.ts). */
+  agentRequest(callerSid: string, tool: string, args: Record<string, unknown>): Promise<StudioResult> {
+    return this._agentRuntime.handle(callerSid, tool, args || {});
+  }
+
+  /** Restart the agent's front chat now, after a memory flush. */
+  rotateAgent(id: string): boolean {
+    return this._agentRuntime.rotateNow(id);
+  }
+
+  /** Ends the agent's sessions and moves its home to agents/.trash. */
+  deleteAgent(id: string): boolean {
+    for (const rec of [...this._sessions.values()]) {
+      if (rec.meta.agentId === id) this.kill(rec.meta.id);
+    }
+    return this.agents.remove(id);
+  }
+
+  private _startFrontChat(agent: AgentInfo): SessionMeta {
+    const session = this.create({ cwd: agent.home, name: agent.name, agentId: agent.id });
+    this.agents.setFrontSid(agent.id, session.id);
+    // A new agent opens with its setup interview; the kickoff gets it talking.
+    if (!agent.setupDone) this.prompt(session.id, [{ type: 'text', text: kickoffMessage(agent) }]);
+    else this._agentRuntime.frontOpened(agent.id);
+    return session;
+  }
+
+  private _childEnv(sid: string, agentId?: string): NodeJS.ProcessEnv {
     const extraBins = [
       path.dirname(process.execPath),
       path.join(os.homedir(), '.local', 'bin'),
       path.join(os.homedir(), '.npm-global', 'bin'),
     ];
     const parts = [...extraBins, process.env.PATH || ''].filter(Boolean);
-    return { ...process.env, PATH: parts.join(path.delimiter), AGENT_STUDIO_SID: sid };
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: parts.join(path.delimiter), AGENT_STUDIO_SID: sid };
+    // An agent set to another Claude account runs on that account's config folder.
+    const accountId = agentId ? this.agents.get(agentId)?.accountId : null;
+    const account = accountId ? this.accounts.get(accountId) : null;
+    if (account) env.CLAUDE_CONFIG_DIR = account.configDir;
+    return env;
   }
 
   // The MCP servers a session gets. Only the controller session gets
@@ -426,15 +564,25 @@ export class SessionManager {
   // daemon's own node and talks back over the daemon socket, so it needs no
   // ports. Only the engine the desktop app runs on its own machine offers it
   // (ensureDaemon's studioMcp sets AGENT_STUDIO_MCP=1).
+  //
+  // An agent's front chat gets `agent`, the same script in agent mode: its task
+  // tools, answered by this engine (agentRequest), so on any host.
   private _mcpServers(meta: SessionMeta): any[] {
-    if (!meta.controller || process.env.AGENT_STUDIO_MCP !== '1' || !fs.existsSync(STUDIO_MCP_SCRIPT)) return [];
-    const env = [
-      { name: 'AGENT_STUDIO_SID', value: meta.id },
-      { name: 'AGENT_STUDIO_SOCKET', value: SOCKET_PATH },
-    ];
-    // The daemon may be Electron running as node; the server must be too.
-    if (process.env.ELECTRON_RUN_AS_NODE) env.push({ name: 'ELECTRON_RUN_AS_NODE', value: '1' });
-    return [{ name: 'agent-studio', command: process.execPath, args: [STUDIO_MCP_SCRIPT], env }];
+    if (!fs.existsSync(STUDIO_MCP_SCRIPT)) return [];
+    const server = (name: string, extra: { name: string; value: string }[] = []) => {
+      const env = [
+        { name: 'AGENT_STUDIO_SID', value: meta.id },
+        { name: 'AGENT_STUDIO_SOCKET', value: SOCKET_PATH },
+        ...extra,
+      ];
+      // The daemon may be Electron running as node; the server must be too.
+      if (process.env.ELECTRON_RUN_AS_NODE) env.push({ name: 'ELECTRON_RUN_AS_NODE', value: '1' });
+      return { name, command: process.execPath, args: [STUDIO_MCP_SCRIPT], env };
+    };
+    const servers: any[] = [];
+    if (meta.controller && process.env.AGENT_STUDIO_MCP === '1') servers.push(server('agent-studio'));
+    if (meta.agentId && !meta.agentTask) servers.push(server('agent', [{ name: 'AGENT_STUDIO_AGENT_ID', value: meta.agentId }]));
+    return servers;
   }
 
   /** Make `id` the controller session (null = none), clearing any other. The
@@ -521,7 +669,7 @@ export class SessionManager {
         delete meta.claudeStatus;
         delete meta.schedule;
         // Recreate a dormant AcpSession; it spawns lazily on first attach (_resume).
-        const acp = new AcpSession({ cwd: meta.cwd, env: this._childEnv(meta.id), mcpServers: this._mcpServers(meta) });
+        const acp = this._newAcp(meta);
         const rec: SessionRecord = { meta, acp };
         this._registerStatusMirror(rec);
         this._sessions.set(meta.id, rec);

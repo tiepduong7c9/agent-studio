@@ -8,6 +8,11 @@
 // desktop app (SessionManager.studioRequest), which is connected to every host
 // and does the actual work. MCP's stdio transport is newline-delimited JSON-RPC,
 // small enough to speak directly rather than pull in the SDK.
+//
+// With AGENT_STUDIO_AGENT_ID set it is instead an agent's `agent` server, given
+// to that agent's front chat: task tools, answered by the engine on this host
+// itself (SessionManager.agentRequest → agent-tasks.ts), so they work on SSH
+// hosts and while the app is closed.
 
 import * as net from 'net';
 import * as readline from 'readline';
@@ -17,6 +22,7 @@ import { SOCKET_PATH, VERSION } from './constants.js';
 
 const CALLER_SID = process.env.AGENT_STUDIO_SID || '';
 const SOCKET = process.env.AGENT_STUDIO_SOCKET || SOCKET_PATH;
+const AGENT_ID = process.env.AGENT_STUDIO_AGENT_ID || '';
 
 const sessionId = { type: 'string', description: 'The session id, from list_sessions.' };
 const timeout = {
@@ -111,6 +117,94 @@ const TOOLS = [
   },
 ];
 
+const taskId = { type: 'string', description: 'The task id, from start_task or list_tasks.' };
+
+const AGENT_TOOLS = [
+  {
+    name: 'start_task',
+    description:
+      'Start a task: a separate Claude session that works on one piece of work while you carry on here. With repo, it runs in a ' +
+      'new git worktree on its own branch (a URL is cloned into your home first, or fetched if already cloned), so it never touches ' +
+      "the user's checkout or other tasks. With folder, it runs directly in that folder. With neither, it gets an empty scratch folder. " +
+      'You get a message in this chat when it finishes its turn or needs the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short name for the task, e.g. "Fix login redirect".' },
+        instructions: {
+          type: 'string',
+          description: 'A full brief: the task starts with your role and memory, but none of this conversation. Say what to do, what done looks like, and what to report.',
+        },
+        repo: { type: 'string', description: 'A git URL, or an absolute path to a repository on this host.' },
+        base: { type: 'string', description: "Branch or commit to start from (default: origin's default branch, else the repository's current branch)." },
+        branch: { type: 'string', description: 'Branch name for the worktree (default: generated). An existing branch is checked out to continue work on it.' },
+        folder: { type: 'string', description: 'Absolute folder to work in directly, instead of a repo worktree.' },
+        wait: { type: 'boolean', description: 'Wait for its first turn to finish and return the reply (default false).' },
+        timeout_seconds: timeout,
+      },
+      required: ['title', 'instructions'],
+    },
+  },
+  {
+    name: 'list_tasks',
+    description: 'Your tasks with their status (working, waiting for the user, idle, session closed), folder and branch.',
+    inputSchema: {
+      type: 'object',
+      properties: { include_finished: { type: 'boolean', description: 'Also list finished tasks.' } },
+    },
+  },
+  {
+    name: 'read_task',
+    description: "Read a task's recent conversation: the messages it got, its replies, the tools it ran, and anything it is waiting on.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: taskId,
+        turns: { type: 'integer', minimum: 1, maximum: 20, description: 'How many recent turns to include (default 3).' },
+      },
+      required: ['task_id'],
+    },
+  },
+  {
+    name: 'message_task',
+    description: 'Send a follow-up message to a task that is idle. Set wait=true to wait for its reply.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: taskId,
+        message: { type: 'string' },
+        wait: { type: 'boolean', description: 'Wait for the turn to finish and return the reply (default false).' },
+        timeout_seconds: timeout,
+      },
+      required: ['task_id', 'message'],
+    },
+  },
+  {
+    name: 'wait_for_task',
+    description: 'Wait until a task stops working, then return its latest reply. Usually unnecessary: you are messaged when it stops.',
+    inputSchema: { type: 'object', properties: { task_id: taskId, timeout_seconds: timeout }, required: ['task_id'] },
+  },
+  {
+    name: 'finish_task',
+    description:
+      "Close a task once its work is pushed, merged or abandoned: ends its session and removes its worktree. The branch is kept. " +
+      'Refuses if the worktree has uncommitted changes, unless discard_changes is true.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: taskId,
+        keep_worktree: { type: 'boolean', description: 'Keep the worktree folder (default false).' },
+        discard_changes: { type: 'boolean', description: 'Remove the worktree even with uncommitted changes.' },
+      },
+      required: ['task_id'],
+    },
+  },
+];
+
+const AGENT_INSTRUCTIONS =
+  'Your task tools. Do real work in tasks, each a separate session (in its own git worktree for a repository), and keep this ' +
+  'chat for talking with the user. Permission prompts in tasks go to the user.';
+
 const INSTRUCTIONS =
   'Agent Studio runs many Claude sessions side by side, on this machine and on SSH hosts. You are the controller session: ' +
   'these tools let you see and drive the others — list them, read what they have been doing, send them messages, wait ' +
@@ -149,19 +243,21 @@ async function handle(msg: any): Promise<void> {
       return reply(id, {
         protocolVersion: params?.protocolVersion || '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'agent-studio', version: VERSION },
-        instructions: INSTRUCTIONS,
+        serverInfo: { name: AGENT_ID ? 'agent' : 'agent-studio', version: VERSION },
+        instructions: AGENT_ID ? AGENT_INSTRUCTIONS : INSTRUCTIONS,
       });
     case 'ping':
       return reply(id, {});
     case 'tools/list':
-      return reply(id, { tools: TOOLS });
+      return reply(id, { tools: AGENT_ID ? AGENT_TOOLS : TOOLS });
     case 'tools/call': {
       const name = params?.name;
-      if (!TOOLS.some((t) => t.name === name)) return fail(id, -32602, `Unknown tool: ${name}`);
+      if (!(AGENT_ID ? AGENT_TOOLS : TOOLS).some((t) => t.name === name)) return fail(id, -32602, `Unknown tool: ${name}`);
       try {
         const sm = await sessionManager();
-        const res = await sm.studioRequest(CALLER_SID, name, params?.arguments || {});
+        const res = AGENT_ID
+          ? await sm.agentRequest(CALLER_SID, name, params?.arguments || {})
+          : await sm.studioRequest(CALLER_SID, name, params?.arguments || {});
         return reply(id, { content: [{ type: 'text', text: res.text }], isError: !!res.isError });
       } catch (err: any) {
         return reply(id, {

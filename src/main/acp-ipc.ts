@@ -1,7 +1,10 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { promises as fsp } from 'fs'
 import * as path from 'path'
 import type {
+  AgentInfo,
+  AgentSettings,
+  ClaudeAccount,
   Disposable,
   ProjectConversations,
   SessionMeta,
@@ -454,6 +457,55 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
 
   // Attach: start forwarding this session's events, then return the snapshot.
   // Subscribe-before-snapshot so no event is lost in the gap (renderer dedupes by seq).
+  // ── agents ────────────────────────────────────────────────────────────────
+  // Each host's engine owns its agents. Engines that predate agents reject the
+  // calls, so a list from one just comes back empty.
+
+  const agentHost = (host?: string | null): string => (host ? `ssh:${host}` : LOCAL_HOST_KEY)
+
+  ipcMain.handle('agents:list', async (): Promise<AgentInfo[]> => {
+    await ensureAll()
+    const perHost = await Promise.all(
+      [...hosts.values()].map(async (hc) => {
+        if (!hc.engine) return [] as AgentInfo[]
+        const host = hostFromKey(hc.key)
+        const list = await hc.engine.sm.listAgents().catch(() => [] as AgentInfo[])
+        return list.map((a) => ({ ...a, host }))
+      })
+    )
+    return perHost.flat()
+  })
+
+  ipcMain.handle('agents:create', async (_e, arg: { host?: string | null; name: string; role?: string; allowedFolders?: string[]; allowGh?: boolean; accountId?: string | null }) => {
+    const key = agentHost(arg.host)
+    const e = await connectHost(ensureHostConn(key))
+    let res: { agent: AgentInfo; session: SessionMeta }
+    try {
+      res = await e.sm.createAgent({ name: arg.name, role: arg.role, allowedFolders: arg.allowedFolders, allowGh: arg.allowGh, accountId: arg.accountId })
+    } catch (err: any) {
+      if (/unknown command/i.test(err?.message || '')) {
+        throw new Error('This host runs an older Agent Studio engine without agents. Reconnect it to update the engine.')
+      }
+      throw err
+    }
+    sidToHost.set(res.session.id, key)
+    const host = arg.host ?? null
+    return { agent: { ...res.agent, host }, session: { ...res.session, host } }
+  })
+
+  ipcMain.handle('agents:open', async (_e, arg: { host?: string | null; id: string }) => {
+    const key = agentHost(arg.host)
+    const e = await connectHost(ensureHostConn(key))
+    const meta = await e.sm.openAgent(arg.id)
+    sidToHost.set(meta.id, key)
+    return { ...meta, host: arg.host ?? null }
+  })
+
+  ipcMain.handle('agents:delete', async (_e, arg: { host?: string | null; id: string }) => {
+    const e = await connectHost(ensureHostConn(agentHost(arg.host)))
+    return e.sm.deleteAgent(arg.id)
+  })
+
   ipcMain.handle('acp:attach', async (_e, sid: string) => {
     const hc = await hcForSid(sid)
     if (!hc.subs.has(sid)) hc.subs.set(sid, forward(hc.engine!.sm, sid))
@@ -512,6 +564,47 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
     return ok
   }
   ipcMain.handle('acp:restart', async (_e, sid: string) => restartSid(sid))
+
+  // An agent's settings (allowed folders, gh). Its sessions only take them up
+  // when their adapter starts, so the live idle ones are restarted (conversation reloads).
+  ipcMain.handle('agents:update', async (_e, arg: { host?: string | null; id: string; settings: AgentSettings }) => {
+    const e = await connectHost(ensureHostConn(agentHost(arg.host)))
+    let res: { agent: AgentInfo; restart: string[] }
+    try {
+      res = await e.sm.updateAgent(arg.id, arg.settings)
+    } catch (err: any) {
+      if (/unknown command/i.test(err?.message || '')) {
+        throw new Error("This host's Agent Studio engine is too old for agent settings. Reconnect it to update the engine.")
+      }
+      throw err
+    }
+    await Promise.all(res.restart.map((sid) => restartSid(sid).catch(() => false)))
+    return { ...res.agent, host: arg.host ?? null }
+  })
+
+  // Claude accounts on a host (for agents to run on). Engines that predate them
+  // reject the calls: the list comes back empty, the rest say to update.
+  const accountsEngine = async (host?: string | null) => (await connectHost(ensureHostConn(agentHost(host)))).sm
+  const tooOld = (err: any): never => {
+    if (/unknown command/i.test(err?.message || '')) throw new Error("This host's Agent Studio engine is too old for Claude accounts. Reconnect it to update the engine.")
+    throw err
+  }
+  ipcMain.handle('accounts:list', async (_e, host?: string | null): Promise<ClaudeAccount[]> =>
+    (await accountsEngine(host)).listAccounts().catch(() => []))
+  ipcMain.handle('accounts:create', async (_e, arg: { host?: string | null; name: string }) =>
+    (await accountsEngine(arg.host)).createAccount(arg.name).catch(tooOld))
+  ipcMain.handle('accounts:remove', async (_e, arg: { host?: string | null; id: string }) =>
+    (await accountsEngine(arg.host)).removeAccount(arg.id).catch(tooOld))
+  ipcMain.handle('accounts:loginCommand', async (_e, arg: { host?: string | null; id: string }) =>
+    (await accountsEngine(arg.host)).accountLoginCommand(arg.id).catch(tooOld))
+
+  // A folder on this machine, for an agent's allowed folders.
+  ipcMain.handle('agents:pickFolder', async () => {
+    const win = getWindow()
+    const opts = { title: 'Allow a folder', buttonLabel: 'Allow', properties: ['openDirectory' as const, 'createDirectory' as const] }
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0]
+  })
 
   // Make a local session the controller (the one with the agent-studio MCP
   // tools), or clear the role. The engine only hands MCP servers to an adapter

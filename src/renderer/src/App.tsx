@@ -13,6 +13,8 @@ import { QuickOpen } from './components/QuickOpen'
 import { RemoteFolderPicker } from './components/RemoteFolderPicker'
 import { RightPanel, type PanelTab } from './components/RightPanel'
 import { SessionRoster } from './components/SessionRoster'
+import { NewAgentDialog } from './components/NewAgentDialog'
+import { AgentSettingsDialog } from './components/AgentSettingsDialog'
 import { ActivityBar } from './components/ActivityBar'
 import { Sash } from './components/Sash'
 import { SessionsPanel } from './components/SessionsPanel'
@@ -33,7 +35,7 @@ import { useTransferStore } from './transfer-store'
 import { useViewPrefsStore } from './view-prefs-store'
 import { useCaptureStore } from './capture-store'
 import { useBookmarksStore } from './acp/bookmarks-store'
-import { useCharactersStore } from './characters-store'
+import { useCharactersStore, type Character } from './characters-store'
 import { extractCaptures } from './session-links'
 import { workspaceForSession } from './workspace'
 import type { AcpEvent } from './acp/protocol'
@@ -438,6 +440,11 @@ export function App() {
     useBookmarksStore.getState().prune(live)
   }, [sessions, pruneChats, remoteHosts, engineStatus, savedHostsResolved])
 
+  // An agent's task sessions appear on their own (it starts them): give them the agent's face.
+  useEffect(() => {
+    useCharactersStore.getState().adoptAgentSessions(sessions)
+  }, [sessions])
+
   // Keep a cached snapshot of each pinned session's metadata (name/cwd/host)
   // fresh from the live list. When the session's host later goes offline (a lost
   // connection, or a saved host that didn't reconnect after restart) it stops
@@ -478,6 +485,25 @@ export function App() {
       openTab({ id: chatTabId(sid), kind: 'chat', title: 'Claude Code', sid, wsId: ws?.id ?? '' })
     },
     [sessions, workspaces, openTab]
+  )
+
+  const [newAgentOpen, setNewAgentOpen] = useState(false)
+
+  // Open an agent's front chat, starting a new one when it has none (it was
+  // closed, or the agent was set up from another machine), and keep the
+  // character on it.
+  const openAgentChat = useCallback(
+    async (c: Character) => {
+      if (!c.agent) return
+      try {
+        const meta = await window.studio.agents.open(c.agent.host, c.agent.id)
+        useCharactersStore.getState().assign(meta.id, c.id)
+        openTab({ id: chatTabId(meta.id), kind: 'chat', title: 'Claude Code', sid: meta.id, wsId: '' })
+      } catch (err: any) {
+        setError(err?.message || String(err))
+      }
+    },
+    [openTab]
   )
 
   // Clicking an OS notification focuses the window (done in main) and asks us to
@@ -820,6 +846,18 @@ export function App() {
         maximized={maximized}
         onToggleMaximize={toggleMaximize}
       />
+      {newAgentOpen && (
+        <NewAgentDialog
+          remoteHosts={remoteHosts}
+          onCancel={() => setNewAgentOpen(false)}
+          onCreated={(meta) => {
+            setNewAgentOpen(false)
+            setBoardOpen(false)
+            openTab({ id: chatTabId(meta.id), kind: 'chat', title: 'Claude Code', sid: meta.id, wsId: '' })
+          }}
+        />
+      )}
+      <AgentSettingsDialog />
       {error && (
         <div className="error-banner">
           {error}
@@ -852,6 +890,7 @@ export function App() {
             onOpenSsh={() => setSshDialogOpen(true)}
             onDisconnectRemote={disconnectRemote}
             onReconnectRemote={reconnectRemote}
+            onNewAgent={() => setNewAgentOpen(true)}
           />
         )}
         {!SESSIONS_SIDEBAR && rightVisible && !maximized && (
@@ -915,6 +954,8 @@ export function App() {
               onSelectSession={openChat}
               onDeleteSession={deleteSession}
               onOpenBoard={() => setBoardOpen(true)}
+              onNewAgent={() => setNewAgentOpen(true)}
+              onOpenAgent={(c) => void openAgentChat(c)}
             />
           </>
         )}

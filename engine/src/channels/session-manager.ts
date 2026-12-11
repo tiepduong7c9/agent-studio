@@ -6,6 +6,8 @@
 import type { IChannel, IServerChannel } from '../net.js';
 import type { Event } from '../net.js';
 import type { SessionManager } from '../acp/session-manager.js';
+import type { AgentInfo, AgentSettings, AgentTask, CreateAgentOptions } from '../acp/agents.js';
+import type { ClaudeAccount } from '../acp/accounts.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, CreateSessionOptions, ProjectConversations, SessionMeta, SkillFiles, SkillRef, StudioRequest, StudioResult } from '../acp/types.js';
 
 export const SESSION_MANAGER_CHANNEL = 'sessionManager';
@@ -37,6 +39,18 @@ export class SessionManagerChannel implements IServerChannel {
       case 'kill': return this.manager.kill(arg as string);
       case 'restart': return this.manager.restart(arg as string);
       case 'setController': return this.manager.setController(arg as string | null);
+      case 'listAgents': return this.manager.listAgents();
+      case 'createAgent': return this.manager.createAgent(arg as CreateAgentOptions);
+      case 'openAgent': return this.manager.openAgent(arg as string);
+      case 'deleteAgent': return this.manager.deleteAgent(arg as string);
+      case 'agentRequest': return this.manager.agentRequest(arg.callerSid, arg.tool, arg.args);
+      case 'listAccounts': return this.manager.listAccounts();
+      case 'createAccount': return this.manager.createAccount(arg as string);
+      case 'removeAccount': return this.manager.removeAccount(arg as string);
+      case 'accountLoginCommand': return this.manager.accountLoginCommand(arg as string);
+      case 'updateAgent': return this.manager.updateAgent(arg.id, arg.settings);
+      case 'rotateAgent': return this.manager.rotateAgent(arg as string);
+      case 'listAgentTasks': return this.manager.agents.tasks(arg as string);
       case 'studioRequest': return this.manager.studioRequest(arg.callerSid, arg.tool, arg.args);
       case 'studioClaim': return this.manager.studioClaim(arg as string);
       case 'studioRespond': this.manager.studioRespond(arg.id, arg.result); return;
@@ -82,6 +96,26 @@ export interface ISessionManagerClient {
   restart(sid: string): Promise<boolean>;
   /** Make a session the controller (null = none); returns the ids whose role changed. */
   setController(sid: string | null): Promise<string[]>;
+  /** This host's agents. Engines that predate agents reject these calls. */
+  listAgents(): Promise<AgentInfo[]>;
+  /** Creates an agent and its front chat, which opens with the setup interview. */
+  createAgent(opts: CreateAgentOptions): Promise<{ agent: AgentInfo; session: SessionMeta }>;
+  /** The agent's front chat, starting a new one if it has none. */
+  openAgent(id: string): Promise<SessionMeta>;
+  deleteAgent(id: string): Promise<boolean>;
+  /** An agent's task tool call, handled on this host (used by studio-mcp.js). */
+  agentRequest(callerSid: string, tool: string, args: Record<string, unknown>): Promise<StudioResult>;
+  /** Claude accounts on this host an agent can run on (besides the user's own login). */
+  listAccounts(): Promise<ClaudeAccount[]>;
+  createAccount(name: string): Promise<ClaudeAccount>;
+  removeAccount(id: string): Promise<boolean>;
+  /** The shell command that signs an account in (run in a terminal on this host). */
+  accountLoginCommand(id: string): Promise<string>;
+  /** Updates an agent's settings; returns its live idle sessions to restart. */
+  updateAgent(id: string, settings: AgentSettings): Promise<{ agent: AgentInfo; restart: string[] }>;
+  /** Restart an agent's front chat now, after a memory flush. False if it is busy or closed. */
+  rotateAgent(id: string): Promise<boolean>;
+  listAgentTasks(id: string): Promise<AgentTask[]>;
   /** Relay an agent-studio MCP tool call to the app (used by studio-mcp.js). */
   studioRequest(callerSid: string, tool: string, args: Record<string, unknown>): Promise<StudioResult>;
   /** Claim a relayed request before acting on it; false = another app has it. */
@@ -116,6 +150,18 @@ export function createSessionManagerClient(channel: IChannel): ISessionManagerCl
     kill: (sid) => channel.call('kill', sid),
     restart: (sid) => channel.call('restart', sid),
     setController: (sid) => channel.call('setController', sid),
+    listAgents: () => channel.call('listAgents'),
+    createAgent: (opts) => channel.call('createAgent', opts),
+    openAgent: (id) => channel.call('openAgent', id),
+    deleteAgent: (id) => channel.call('deleteAgent', id),
+    agentRequest: (callerSid, tool, args) => channel.call('agentRequest', { callerSid, tool, args }),
+    listAccounts: () => channel.call('listAccounts'),
+    createAccount: (name) => channel.call('createAccount', name),
+    removeAccount: (id) => channel.call('removeAccount', id),
+    accountLoginCommand: (id) => channel.call('accountLoginCommand', id),
+    updateAgent: (id, settings) => channel.call('updateAgent', { id, settings }),
+    rotateAgent: (id) => channel.call('rotateAgent', id),
+    listAgentTasks: (id) => channel.call('listAgentTasks', id),
     studioRequest: (callerSid, tool, args) => channel.call('studioRequest', { callerSid, tool, args }),
     studioClaim: (id) => channel.call('studioClaim', id),
     studioRespond: (id, result) => channel.call('studioRespond', { id, result }),

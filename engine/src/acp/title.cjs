@@ -25,9 +25,9 @@ const TITLE_MODEL = 'claude-haiku-4-5';
 const HEAD_CHARS = 4000;
 const TAIL_CHARS = 2000;
 
-function _projectDir(cwd) {
+function _projectDir(cwd, configDir) {
   const enc = cwd.replace(/[^a-zA-Z0-9]/g, '-');
-  return path.join(os.homedir(), '.claude', 'projects', enc);
+  return path.join(configDir || path.join(os.homedir(), '.claude'), 'projects', enc);
 }
 
 // Pull human/assistant prose out of a transcript message's content, skipping the
@@ -49,8 +49,8 @@ function _messageText(content) {
 // Read the current conversation's log and condense it to a bounded transcript of
 // "User:" / "Assistant:" lines for the title prompt. Streamed line by line and
 // only the head and a rolling tail are kept — a log can be hundreds of MB.
-async function _readTranscript(cwd, acpSessionId) {
-  const file = path.join(_projectDir(cwd), `${acpSessionId}.jsonl`);
+async function _readTranscript(cwd, acpSessionId, configDir) {
+  const file = path.join(_projectDir(cwd, configDir), `${acpSessionId}.jsonl`);
   const SEP = '\n\n';
   const clean = (x) => x.replace(/\s+\n/g, '\n');
   // Equivalent to joining every line and cleaning the whole, without holding it:
@@ -101,12 +101,13 @@ function _cleanTitle(raw) {
 
 // Returns a generated title string, or null if the transcript is empty, the
 // credentials are missing/expired, or the API call fails.
-async function generateTitle({ cwd, acpSessionId }) {
+// configDir: the session's Claude config folder when it runs on another account.
+async function generateTitle({ cwd, acpSessionId, configDir }) {
   if (!acpSessionId) return null;
-  const transcript = await _readTranscript(cwd, acpSessionId);
+  const transcript = await _readTranscript(cwd, acpSessionId, configDir);
   if (!transcript) return null;
 
-  const token = readOAuthToken(process.env);
+  const token = readOAuthToken(configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env);
   if (!token) return null;
 
   const body = {

@@ -196,10 +196,18 @@ function adapterEntry() {
 }
 
 class AcpSession {
-  constructor({ cwd, env, seqStart = 0, mcpServers = [] }) {
+  constructor({ cwd, env, seqStart = 0, mcpServers = [], systemPrompt = null, sessionOptions = null }) {
     this.cwd = cwd;
     this._env = env || process.env;
     this._mcpServers = mcpServers;   // ACP McpServer[] every session/new + session/load passes
+    // () => string | null: text appended to Claude Code's system prompt, read
+    // fresh at every session/new + session/load (an agent's role and memory
+    // change between conversations). null = Claude Code's prompt unchanged.
+    this._systemPrompt = systemPrompt;
+    // () => object | null: Claude Code options for the adapter's
+    // _meta.claudeCode.options (an agent's working folders and the settings
+    // that confine it to them), read fresh at every session/new + session/load.
+    this._sessionOptions = sessionOptions;
     this.listeners = new Set();      // shared with the SessionManager session record
     this.history = [];               // ordered thread events for replay on attach
     this._historySizes = [];         // approx JSON size of each history entry (parallel array)
@@ -246,6 +254,16 @@ class AcpSession {
 
   // Spawn the adapter and establish the session. Returns the ACP sessionId.
   // Idempotent-ish: callers should await ready() rather than calling twice.
+  // The fields every session/new + session/load sends.
+  _sessionParams() {
+    const params = { cwd: this.cwd, mcpServers: this._mcpServers, _meta: SDK_STATE_META };
+    const text = typeof this._systemPrompt === 'function' ? this._systemPrompt() : null;
+    if (text) params.systemPrompt = { mode: 'append', content: [{ type: 'text', text }] };
+    const options = typeof this._sessionOptions === 'function' ? this._sessionOptions() : null;
+    if (options) params._meta = { ...SDK_STATE_META, claudeCode: { ...SDK_STATE_META.claudeCode, options } };
+    return params;
+  }
+
   start({ resumeSessionId } = {}) {
     if (this._ready) return this._ready;
     // A resume replays the prior conversation as streamed updates after attach,
@@ -375,7 +393,7 @@ class AcpSession {
     let loaded = false;
     if (resumeSessionId && this._loadSupported) {
       try {
-        const res = await this._conn.loadSession({ sessionId: resumeSessionId, cwd: this.cwd, mcpServers: this._mcpServers, _meta: SDK_STATE_META });
+        const res = await this._conn.loadSession({ ...this._sessionParams(), sessionId: resumeSessionId });
         this.acpSessionId = resumeSessionId;
         if (res && res.modes) this.modeState = res.modes;
         if (res) this._applyConfigOptions(res.configOptions);
@@ -386,7 +404,7 @@ class AcpSession {
       }
     }
     if (!loaded) {
-      const res = await this._conn.newSession({ cwd: this.cwd, mcpServers: this._mcpServers, _meta: SDK_STATE_META });
+      const res = await this._conn.newSession(this._sessionParams());
       this.acpSessionId = res.sessionId;
       if (res.modes) this.modeState = res.modes;
       this._applyConfigOptions(res.configOptions);
@@ -1060,7 +1078,7 @@ class AcpSession {
   async newConversation() {
     await this.ready();
     if (!this._conn) return;
-    const res = await this._conn.newSession({ cwd: this.cwd, mcpServers: this._mcpServers, _meta: SDK_STATE_META });
+    const res = await this._conn.newSession(this._sessionParams());
     this.acpSessionId = res.sessionId;
     if (res.modes) this.modeState = res.modes;
     this._resetThread();
@@ -1077,7 +1095,7 @@ class AcpSession {
     this.acpSessionId = sessionId;
     this._resetThread();
     try {
-      const res = await this._conn.loadSession({ sessionId, cwd: this.cwd, mcpServers: this._mcpServers, _meta: SDK_STATE_META });
+      const res = await this._conn.loadSession({ ...this._sessionParams(), sessionId });
       if (res && res.modes) { this.modeState = res.modes; this._emitMode(); }
       if (res) { this._applyConfigOptions(res.configOptions); this._emitModel(); }
       this._refreshModel();
@@ -1175,10 +1193,11 @@ class AcpSession {
     }
   }
 
-  // Claude stores per-project conversation logs under ~/.claude/projects/<enc cwd>.
+  // Claude stores per-project conversation logs under <config dir>/projects/<enc cwd>,
+  // the config dir being ~/.claude unless the session runs on another account.
   _projectDir() {
     const enc = this.cwd.replace(/[^a-zA-Z0-9]/g, '-');
-    return path.join(os.homedir(), '.claude', 'projects', enc);
+    return path.join(this._env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', enc);
   }
 
   async listConversations() {

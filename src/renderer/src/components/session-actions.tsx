@@ -9,6 +9,7 @@ import { TagsDialog } from './TagsDialog'
 import { GENERIC_CHARACTER, characterLabel, useCharactersStore, type Character } from '../characters-store'
 import { CharacterAvatar } from './CharacterAvatar'
 import { CharactersDialog } from './CharactersDialog'
+import { useAgentSettingsStore } from './AgentSettingsDialog'
 
 // Session actions shared by the board's cards and the title bar — the same
 // menu the old sessions sidebar row had.
@@ -129,6 +130,9 @@ export function useSessionMenu(s: SessionMeta, onDelete: () => void) {
         () => setCharactersOpen({ id: characterId })
       )
     },
+    ...(s.agentId
+      ? [{ label: 'Agent settings…', run: () => useAgentSettingsStore.getState().open(s.agentId!, s.host ?? null) }]
+      : []),
     { separator: true },
     { label: 'Rename', run: () => setEditing(true) },
     {

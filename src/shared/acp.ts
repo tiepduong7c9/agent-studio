@@ -26,6 +26,52 @@ export interface SessionMeta {
   /** The controller session: the one local session that gets the agent-studio
    *  MCP tools to see and drive the others. */
   controller?: boolean
+  /** Set on an agent's sessions: the agent whose home it runs in. */
+  agentId?: string
+  /** Set on an agent's task sessions: the task id. */
+  agentTask?: string
+}
+
+/** A persistent agent on one host (see engine/src/acp/agents.ts): a home
+ *  folder with its role and memory, talked to through a front-chat session. */
+export interface AgentInfo {
+  id: string
+  name: string
+  /** One-line description given at creation ('' when none). */
+  role: string
+  /** Absolute home folder on its host. */
+  home: string
+  createdAt: string
+  /** The session the user talks to it in, when one exists. */
+  frontSid?: string | null
+  /** False until the setup interview has written ROLE.md. */
+  setupDone: boolean
+  /** Host it lives on: "user@host", or null for local. Decorated in main. */
+  host?: string | null
+  /** Folders on its host its sessions may use besides its home (older engines omit it). */
+  allowedFolders?: string[]
+  /** Its sessions may use the GitHub CLI with the host user's gh login. */
+  allowGh?: boolean
+  /** The Claude account its sessions run on; null/absent = the host user's own login. */
+  accountId?: string | null
+}
+
+/** Agent settings the user can change after creation. */
+export interface AgentSettings {
+  allowedFolders?: string[]
+  allowGh?: boolean
+  accountId?: string | null
+}
+
+/** A Claude login on one host an agent can run on (engine/src/acp/accounts.ts). */
+export interface ClaudeAccount {
+  id: string
+  name: string
+  /** Its Claude config folder on the host. */
+  configDir: string
+  createdAt: string
+  loggedIn: boolean
+  email?: string | null
 }
 
 export interface SessionCron {
@@ -245,6 +291,16 @@ export interface ISessionManagerClient {
   restart(sid: string): Promise<boolean>
   /** Make a session the controller (null = none); returns the ids whose role changed. */
   setController(sid: string | null): Promise<string[]>
+  listAgents(): Promise<AgentInfo[]>
+  createAgent(opts: { name: string; role?: string } & AgentSettings): Promise<{ agent: AgentInfo; session: SessionMeta }>
+  openAgent(id: string): Promise<SessionMeta>
+  deleteAgent(id: string): Promise<boolean>
+  listAccounts(): Promise<ClaudeAccount[]>
+  createAccount(name: string): Promise<ClaudeAccount>
+  removeAccount(id: string): Promise<boolean>
+  accountLoginCommand(id: string): Promise<string>
+  /** Updates an agent's settings; returns its live idle sessions to restart. */
+  updateAgent(id: string, settings: AgentSettings): Promise<{ agent: AgentInfo; restart: string[] }>
   /** Claim a relayed agent-studio MCP call before acting; false = another app has it. */
   studioClaim(id: string): Promise<boolean>
   studioRespond(id: string, result: StudioResult): Promise<void>
