@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AcpUsageWindow } from '../../../shared/acp'
 import type { ProjectInfo } from '../../../shared/types'
-import { hostKey, peakUtil, useUsageStore } from '../acp/usage-store'
+import { peakUtil, shortEmail, usageKey, useUsageStore } from '../acp/usage-store'
 import { gitGraphTabId, terminalTabId, useTabsStore } from '../tabs-store'
 import { useTransferStore, type Transfer } from '../transfer-store'
 import { BranchSwitcher } from './BranchSwitcher'
 
 interface Props {
-  /** Host whose account usage to show: null = local engine, else "user@host". */
-  activeHost: string | null
+  /** Claude login whose usage to show — the active session's: its host (null =
+   *  local engine, else "user@host") and its Claude account (null = the host
+   *  user's own login). */
+  usageTarget: { host: string | null; accountId: string | null }
   /** Workspace of the active tab — drives the branch indicator + graph button. */
   activeWorkspace: ProjectInfo | null
   // Panel geometry, so the branch/graph items line up under the editor column.
@@ -93,11 +95,19 @@ function UsageBar({ label, win }: { label: string; win?: AcpUsageWindow | null }
 /** Bottom status bar: current branch + git-graph launcher (aligned under the
  *  editor column) on the left, subscription usage on the right. */
 export function StatusBar({
-  activeHost, activeWorkspace,
+  usageTarget, activeWorkspace,
   leftWidth, rightWidth, leftVisible, rightVisible, maximized
 }: Props) {
-  const detail = useUsageStore((s) => s.byHost.get(hostKey(activeHost)))
+  const { host: usageHost, accountId } = usageTarget
+  const key = usageKey(usageHost, accountId)
+  // undefined = never fetched, null = first fetch in flight.
+  const detail = useUsageStore((s) => s.byKey.get(key))
   const refresh = useUsageStore((s) => s.refresh)
+  // Switching to a session on a login not polled yet (e.g. an agent that just
+  // moved to another account): fetch it now rather than at the next poll.
+  useEffect(() => {
+    if (!useUsageStore.getState().byKey.has(key)) refresh(usageHost, accountId)
+  }, [key, usageHost, accountId, refresh])
   const transfers = useTransferStore((s) => s.transfers)
   const [open, setOpen] = useState(false)
   const [branchOpen, setBranchOpen] = useState(false)
@@ -207,6 +217,7 @@ export function StatusBar({
   const usage = detail?.usage ?? null
   const account = detail?.account ?? null
   const plan = planLabel(account?.subscriptionType)
+  const email = account?.email || null
 
   const five = usage?.five_hour ? Math.round(usage.five_hour.utilization) : null
   const seven = usage?.seven_day ? Math.round(usage.seven_day.utilization) : null
@@ -221,7 +232,7 @@ export function StatusBar({
           right: window.innerWidth - r.right,
           bottom: window.innerHeight - r.top + 6
         })
-      refresh(activeHost) // pull fresh numbers when opening
+      refresh(usageHost, accountId) // pull fresh numbers when opening
     }
     setOpen(next)
   }
@@ -285,7 +296,11 @@ export function StatusBar({
               >
                 <div className="usage-popover-head">
                   <span>Subscription usage</span>
-                  {account?.email && <span className="usage-popover-email">{account.email}</span>}
+                  {email && (
+                    <span className="usage-popover-email" title={email}>
+                      {email}
+                    </span>
+                  )}
                 </div>
                 {usage ? (
                   <>
@@ -313,8 +328,14 @@ export function StatusBar({
             ref={btnRef}
             className={`status-item status-usage-btn${open ? ' active' : ''}`}
             onClick={toggle}
-            title="Subscription usage"
+            title={email ? `Subscription usage — ${email}` : 'Subscription usage'}
           >
+            {email && (
+              <>
+                <span className="usage-email">{shortEmail(email)}</span>
+                <span className="usage-sep"> · </span>
+              </>
+            )}
             {usage ? (
               <>
                 <span className={`usage-dot${level(peak)}`} />

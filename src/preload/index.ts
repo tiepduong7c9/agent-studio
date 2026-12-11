@@ -294,9 +294,10 @@ const api = {
     listSessions: (): Promise<SessionMeta[]> => ipcRenderer.invoke('acp:list'),
     /** All projects + their conversations across every connected host. */
     listProjects: (): Promise<ProjectConversations[]> => ipcRenderer.invoke('acp:listProjects'),
-    /** Account + subscription usage for a host (null/undefined = local engine). */
-    getUsage: (host?: string | null): Promise<AcpUsageDetail> =>
-      ipcRenderer.invoke('acp:getUsage', host ?? null),
+    /** Account + subscription usage for a host (null/undefined = local engine)
+     *  and one of its Claude accounts (null/undefined = the host user's own). */
+    getUsage: (host?: string | null, accountId?: string | null): Promise<AcpUsageDetail> =>
+      ipcRenderer.invoke('acp:getUsage', host ?? null, accountId ?? null),
     createSession: (cwd: string, host?: string | null, name?: string): Promise<SessionMeta> =>
       ipcRenderer.invoke('acp:create', { cwd, host, name }),
     /** Start receiving this session's events and get its replay snapshot. */

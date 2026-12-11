@@ -1,12 +1,39 @@
 import { create } from 'zustand'
 import type { AcpUsageData, AcpUsageWindow, AcpUsageDetail } from '../../../shared/acp'
 
-// Per-host subscription usage (account + rate-limit windows). Keyed by host
-// string; local is keyed by '' (null host). Fetched out-of-band from the owning
-// engine and refreshed on an interval — see App's polling effect.
+// Subscription usage (account + rate-limit windows) per Claude login: each
+// host's own login, plus any of its Claude accounts (ClaudeAccount) that agents
+// run on. Fetched out-of-band from the owning engine and refreshed on an
+// interval — see App's polling effect.
 
 /** Map key for a host: '' for the local engine, else "user@host". */
 export const hostKey = (host?: string | null): string => host ?? ''
+
+/** Map key for one Claude login: the host's key for its user's own login,
+ *  plus "#<accountId>" for one of its Claude accounts. */
+export const usageKey = (host?: string | null, accountId?: string | null): string =>
+  accountId ? `${hostKey(host)}#${accountId}` : hostKey(host)
+
+/** The login (host + account) a session's usage comes from. No session, or a
+ *  session with no account of its own, falls back to the host's own login. */
+export function usageTargetOf(
+  session: { host?: string | null; accountId?: string | null } | null | undefined,
+  fallbackHost: string | null = null
+): { host: string | null; accountId: string | null } {
+  if (!session) return { host: fallbackHost, accountId: null }
+  return { host: session.host ?? null, accountId: session.accountId ?? null }
+}
+
+/** Shortens a long email for the status bar, keeping the domain where it fits:
+ *  "averylongname@example.com" -> "averylo…@example.com". */
+export function shortEmail(email: string, max = 24): string {
+  if (email.length <= max) return email
+  const at = email.lastIndexOf('@')
+  const domain = at > 0 ? email.slice(at) : ''
+  // Keep at least a few characters of the local part; else cut from the end.
+  if (domain && domain.length <= max - 4) return `${email.slice(0, max - domain.length - 1)}…${domain}`
+  return `${email.slice(0, max - 1)}…`
+}
 
 /** The rate-limit windows we surface, in display order, with human labels. */
 export const USAGE_WINDOWS: { key: keyof AcpUsageData; label: string }[] = [
@@ -39,25 +66,26 @@ export function peakWindowLabel(u?: AcpUsageData | null): string | null {
 }
 
 interface UsageStore {
-  /** hostKey -> latest detail (null while a first fetch is in flight). */
-  byHost: Map<string, AcpUsageDetail | null>
-  /** Fetch (or re-fetch) one host's usage and store the result. */
-  refresh: (host?: string | null) => Promise<void>
+  /** usageKey -> latest detail (null while a first fetch is in flight). */
+  byKey: Map<string, AcpUsageDetail | null>
+  /** Fetch (or re-fetch) one login's usage — a host's own (no accountId), or
+   *  one of its Claude accounts — and store the result. */
+  refresh: (host?: string | null, accountId?: string | null) => Promise<void>
 }
 
 export const useUsageStore = create<UsageStore>((set, get) => ({
-  byHost: new Map(),
+  byKey: new Map(),
 
-  refresh: async (host) => {
-    const key = hostKey(host)
+  refresh: async (host, accountId) => {
+    const key = usageKey(host, accountId)
     // Mark as loading only on the very first fetch, so a periodic refresh
     // doesn't flash the bar back to a placeholder.
-    if (!get().byHost.has(key)) {
-      set((s) => ({ byHost: new Map(s.byHost).set(key, null) }))
+    if (!get().byKey.has(key)) {
+      set((s) => ({ byKey: new Map(s.byKey).set(key, null) }))
     }
     try {
-      const detail = await window.studio.acp.getUsage(host ?? null)
-      set((s) => ({ byHost: new Map(s.byHost).set(key, detail) }))
+      const detail = await window.studio.acp.getUsage(host ?? null, accountId ?? null)
+      set((s) => ({ byKey: new Map(s.byKey).set(key, detail) }))
     } catch {
       // Leave the previous value in place on a transient failure.
     }

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AcpConversation, ProjectConversations, SessionMeta } from '../../shared/acp'
 import type { ProjectInfo, ProjectKind } from '../../shared/types'
 import { workspaceId } from '../../shared/types'
 import { useAcpStore } from './acp/store'
 import { useSessionsStore } from './acp/sessions-store'
-import { useUsageStore } from './acp/usage-store'
+import { usageKey, usageTargetOf, useUsageStore } from './acp/usage-store'
 import { useUsageWarnings } from './acp/usage-warnings'
 import { useDrafts } from './acp/drafts-store'
 import { CommandPalette } from './components/CommandPalette'
@@ -348,17 +348,30 @@ export function App() {
     for (const st of retryHosts.current.values()) if (st.timer) window.clearTimeout(st.timer)
   }, [])
 
-  // Poll each connected host's subscription usage for the status bar and the
-  // 50%/75% warnings: once now, then every 5 minutes. Local (null) is always
-  // polled; SSH hosts are added as they connect.
+  // Poll subscription usage for the status bar and the 50%/75% warnings: once
+  // now, then every 5 minutes. Each connected host's own login (local always,
+  // SSH hosts as they connect), plus every Claude account an agent's session
+  // runs on. Joined into a string so session status churn doesn't restart it.
+  const usageTargets = useMemo(() => {
+    const keys = new Set<string>()
+    const out: { host: string | null; accountId: string | null }[] = []
+    const add = (host: string | null, accountId: string | null) => {
+      const k = usageKey(host, accountId)
+      if (!keys.has(k)) { keys.add(k); out.push({ host, accountId }) }
+    }
+    add(null, null)
+    remoteHosts.forEach((h) => add(h, null))
+    for (const s of sessions) if (s.accountId) add(s.host ?? null, s.accountId)
+    return JSON.stringify(out)
+  }, [remoteHosts, sessions])
   useEffect(() => {
     const refresh = useUsageStore.getState().refresh
-    const targets: (string | null)[] = [null, ...remoteHosts]
-    const tick = () => targets.forEach((h) => refresh(h))
+    const targets: { host: string | null; accountId: string | null }[] = JSON.parse(usageTargets)
+    const tick = () => targets.forEach((t) => refresh(t.host, t.accountId))
     tick()
     const id = window.setInterval(tick, 5 * 60 * 1000)
     return () => window.clearInterval(id)
-  }, [remoteHosts])
+  }, [usageTargets])
 
   // Pop a toast when any host's usage crosses 50% / 75%.
   useUsageWarnings()
@@ -993,7 +1006,10 @@ export function App() {
         )}
       </div>
       <StatusBar
-        activeHost={activeWorkspace?.host ?? null}
+        usageTarget={usageTargetOf(
+          activeChatMeta ?? sessions.find((s) => s.id === activeSid),
+          activeWorkspace?.host ?? null
+        )}
         activeWorkspace={activeWorkspace}
         leftWidth={SESSIONS_SIDEBAR ? leftWidth : ACTIVITY_BAR_WIDTH + (rightVisible ? rightWidth : 0)}
         rightWidth={rightWidth}

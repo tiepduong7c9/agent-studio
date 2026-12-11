@@ -173,7 +173,15 @@ export class SessionManager {
   // ── queries ───────────────────────────────────────────────────────────────
 
   list(): SessionMeta[] {
-    return [...this._sessions.values()].map((s) => ({ ...s.meta }));
+    // An agent's sessions carry its Claude account, so the app can show that
+    // account's usage for them. Looked up once per agent per call.
+    const accountOf = new Map<string, string | null>();
+    return [...this._sessions.values()].map((s) => {
+      const agentId = s.meta.agentId;
+      if (!agentId) return { ...s.meta };
+      if (!accountOf.has(agentId)) accountOf.set(agentId, this.agents.get(agentId)?.accountId ?? null);
+      return { ...s.meta, accountId: accountOf.get(agentId) ?? null };
+    });
   }
 
   // All Claude projects on this host with their resumable conversations, read
@@ -196,11 +204,21 @@ export class SessionManager {
     return readSkill(dir);
   }
 
-  // Account + subscription-usage windows for this host's Claude credentials.
-  // Fetched out-of-band (the ACP adapter doesn't forward rate-limit windows);
-  // returns nulls when credentials/endpoint are unavailable.
-  getUsage(): Promise<AcpUsageDetail> {
-    return getUsageDetail();
+  // Account + subscription-usage windows for one of this host's Claude logins:
+  // `accountId` (accounts.ts), else — or when it no longer exists, as a session
+  // then runs on it too (see _childEnv) — the host user's own. Fetched
+  // out-of-band (the ACP adapter doesn't forward rate-limit windows); returns
+  // nulls when credentials/endpoint are unavailable.
+  async getUsage(accountId?: string | null): Promise<AcpUsageDetail> {
+    const account = accountId ? this.accounts.get(accountId) : null;
+    const env = account ? { ...process.env, CLAUDE_CONFIG_DIR: account.configDir } : process.env;
+    const detail: AcpUsageDetail = await getUsageDetail(env);
+    // `claude auth status` may be missing or fail; the account's own record
+    // still knows its email.
+    if (account?.email && !detail.account?.email) {
+      detail.account = { ...(detail.account ?? {}), email: account.email };
+    }
+    return detail;
   }
 
   snapshot(id: string): AcpSnapshot | null {
@@ -493,6 +511,8 @@ export class SessionManager {
       const cwds = new Set([...this._sessions.values()].filter((r) => r.meta.agentId === id).map((r) => r.meta.cwd));
       cwds.add(agent.home);
       for (const cwd of cwds) copyTranscripts(cwd, from, to);
+      // Sessions carry their agent's account (see list()): re-announce them.
+      this._changed();
     }
     const restart: string[] = [];
     for (const rec of this._sessions.values()) {
