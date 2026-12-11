@@ -817,6 +817,7 @@ export function App() {
         selection={selection}
         onSelect={onSelect}
         tab={SESSIONS_SIDEBAR ? undefined : panelTab}
+        activeSid={activeSid}
       />
     </aside>
   )

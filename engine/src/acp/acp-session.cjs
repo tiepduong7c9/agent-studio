@@ -14,6 +14,7 @@
 //   { type: 'acp_stop', stopReason }             — a prompt turn finished
 //   { type: 'acp_status', claudeStatus }         — derived status change (not stored)
 //   { type: 'acp_usage', usage }                 — latest context-window usage (not stored)
+//   { type: 'acp_mcp', mcpServers }              — the session's MCP servers + status (not stored)
 //   { type: 'acp_schedule', schedule }           — wake-ups this session has armed (not stored)
 //   { type: 'acp_title', title }                 — Claude's generated conversation title (not stored)
 //   { type: 'acp_error', message }               — adapter/turn error
@@ -98,6 +99,8 @@ function reInvokes(status) { return status === 'completed' || status === 'failed
 // debounce fallback (which never learns about detached tasks — a known limitation).
 const SDK_STATE_FILTER = [
   { type: 'system', subtype: 'session_state_changed' },
+  // Per-turn session metadata; we only read its mcp_servers (see _onInit).
+  { type: 'system', subtype: 'init' },
   { type: 'system', subtype: 'task_started' },
   { type: 'system', subtype: 'task_notification' },
   { type: 'system', subtype: 'task_updated' },
@@ -220,6 +223,7 @@ class AcpSession {
     this.modelState = null;          // { currentModelId, availableModels:[{id,name,description}] }
     this.effortState = null;         // { currentEffortId, availableEfforts:[{id,name,description}] } — null when the model has no effort levels
     this.usage = null;               // { used, size, cost? } — latest context-window occupancy
+    this.mcpServers = null;          // [{ name, status, source? }] from the SDK's per-turn init — null until the first turn
     this.schedule = null;            // { loop?, crons: [] } — future wake-ups this session has armed (null = none); see _trackSchedule
     this._lastTitle = null;          // last ai-title emitted, to dedupe acp_title events
     this._titleWatcher = null;       // fs.watch on the project dir → picks up ai-title whenever Claude writes it
@@ -515,6 +519,20 @@ class AcpSession {
     this._emit({ type: 'acp_usage', usage: this.usage });
   }
 
+  // The SDK re-emits init at the start of every turn. Its mcp_servers is the
+  // full list the session loaded (user/project/plugin config plus the ones we
+  // pass), each with its status at that moment — so a server still connecting
+  // shows 'pending' until the next turn. Emit only on change.
+  _onInit(msg) {
+    if (!Array.isArray(msg.mcp_servers)) return;
+    const servers = msg.mcp_servers
+      .filter((s) => s && typeof s.name === 'string')
+      .map((s) => ({ name: s.name, status: String(s.status || 'unknown'), ...(s.source ? { source: String(s.source) } : {}) }));
+    if (JSON.stringify(servers) === JSON.stringify(this.mcpServers)) return;
+    this.mcpServers = servers;
+    this._emit({ type: 'acp_mcp', mcpServers: servers });
+  }
+
   // Pull the model + effort selectors out of the adapter's configOptions (the
   // authoritative source for the current values and the selectable ones).
   // Options may be a flat array or grouped (`{ group, options }`); flatten either
@@ -747,6 +765,13 @@ class AcpSession {
     if (method !== '_claude/sdkMessage') return;
     const msg = params && params.message;
     if (!msg || msg.type !== 'system') return;
+
+    // init is session metadata, not lifecycle: handle it before the promotion
+    // below, so its arrival alone never stands the status debounce down.
+    if (msg.subtype === 'init') {
+      this._onInit(msg);
+      return;
+    }
 
     if (!this._sdkStateAuthoritative) {
       this._sdkStateAuthoritative = true;
@@ -1302,6 +1327,7 @@ class AcpSession {
       modelState: this.modelState,
       effortState: this.effortState,
       usage: this.usage,
+      mcpServers: this.mcpServers,
       schedule: this.schedule,
       // True while a resume is still replaying history; the snapshot is empty
       // now and the conversation will stream in via subsequent acp_event frames.

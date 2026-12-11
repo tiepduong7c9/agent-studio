@@ -1,5 +1,5 @@
 import { type MouseEvent, useEffect, useState } from 'react'
-import { Files, GitBranch, Lightbulb, Settings, SquareKanban } from 'lucide-react'
+import { Files, GitBranch, Lightbulb, Plug, Settings, SquareKanban } from 'lucide-react'
 import type { PanelTab } from './RightPanel'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { AboutDialog } from './Dialogs'
@@ -18,7 +18,8 @@ import { ThemePicker } from './ThemePicker'
 const VIEWS: { tab: PanelTab; label: string; Icon: typeof Files }[] = [
   { tab: 'files', label: 'Explorer', Icon: Files },
   { tab: 'changes', label: 'Source Control', Icon: GitBranch },
-  { tab: 'skills', label: 'Skills', Icon: Lightbulb }
+  { tab: 'skills', label: 'Skills', Icon: Lightbulb },
+  { tab: 'mcp', label: 'MCP Servers', Icon: Plug }
 ]
 
 type Dialog = 'skills' | 'tags' | 'characters' | 'patterns' | 'hosts' | 'about'

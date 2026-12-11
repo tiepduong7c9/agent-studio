@@ -4,6 +4,7 @@ import type { Selection, SelectHandler } from '../selection'
 import { FileTree } from './FileTree'
 import { GitPanel } from './GitPanel'
 import { SessionSkillsPanel } from './SessionSkillsPanel'
+import { McpPanel } from './McpPanel'
 
 interface Props {
   project: ProjectInfo | null
@@ -12,12 +13,14 @@ interface Props {
   /** The view to show, driven from outside (the activity bar). When given,
    *  the header shows the view's title instead of its own tab strip. */
   tab?: PanelTab
+  /** The session on screen (for the MCP tab). */
+  activeSid?: string | null
 }
 
-export type PanelTab = 'changes' | 'files' | 'skills'
+export type PanelTab = 'changes' | 'files' | 'skills' | 'mcp'
 type Tab = PanelTab
 
-const TAB_TITLES: Record<PanelTab, string> = { files: 'Explorer', changes: 'Source Control', skills: 'Skills' }
+const TAB_TITLES: Record<PanelTab, string> = { files: 'Explorer', changes: 'Source Control', skills: 'Skills', mcp: 'MCP Servers' }
 
 // Imperative handle both trees expose so the shared header buttons
 // (refresh, collapse-all) can drive whichever panel is active.
@@ -26,7 +29,7 @@ export interface PanelHandle {
   refresh: () => void
 }
 
-export function RightPanel({ project, selection, onSelect, tab: tabProp }: Props) {
+export function RightPanel({ project, selection, onSelect, tab: tabProp, activeSid = null }: Props) {
   const [ownTab, setTab] = useState<Tab>('files')
   const tab = tabProp ?? ownTab
   const [searching, setSearching] = useState(false)
@@ -77,6 +80,12 @@ export function RightPanel({ project, selection, onSelect, tab: tabProp }: Props
             >
               Skills
             </button>
+            <button
+              className={`panel-tab ${tab === 'mcp' ? 'active' : ''}`}
+              onClick={() => setTab('mcp')}
+            >
+              MCP
+            </button>
           </>
         )}
         <span className="topbar-spacer" />
@@ -92,7 +101,7 @@ export function RightPanel({ project, selection, onSelect, tab: tabProp }: Props
             onClick={() => treeRef.current?.refresh()}
           />
         )}
-        {tab !== 'skills' && (
+        {(tab === 'files' || tab === 'changes') && (
           <button
             className="icon-button codicon codicon-collapse-all"
             title="Collapse All"
@@ -108,7 +117,7 @@ export function RightPanel({ project, selection, onSelect, tab: tabProp }: Props
             className="panel-search-input"
             type="text"
             placeholder={
-              tab === 'changes' ? 'Filter changes' : tab === 'skills' ? 'Filter skills' : 'Filter files'
+              tab === 'changes' ? 'Filter changes' : tab === 'skills' ? 'Filter skills' : tab === 'mcp' ? 'Filter servers' : 'Filter files'
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -129,7 +138,9 @@ export function RightPanel({ project, selection, onSelect, tab: tabProp }: Props
         </div>
       )}
       <div className="right-panel-body">
-        {!project ? (
+        {tab === 'mcp' ? (
+          <McpPanel ref={treeRef} sid={activeSid} filter={query} />
+        ) : !project ? (
           <div className="panel-placeholder">No project open</div>
         ) : tab === 'files' ? (
           <FileTree

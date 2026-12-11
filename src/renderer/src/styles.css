@@ -3961,3 +3961,47 @@ body {
 .account-login-dialog { width: 720px; max-width: 92vw; }
 .account-login-terminal { height: 360px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: #1e1e1e; }
 .agent-folder-pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+
+/* MCP tab: the active session's MCP servers, one status dot per row. */
+.mcp-summary {
+  padding: 0 12px 6px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+.mcp-row { align-items: center; }
+.mcp-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vscode-descriptionForeground);
+}
+.mcp-dot.mcp-connected { background: var(--vscode-testing-iconPassed, #388a34); }
+.mcp-dot.mcp-failed { background: var(--vscode-errorForeground, #f14c4c); }
+.mcp-dot.mcp-needs-auth,
+.mcp-dot.mcp-pending { background: var(--vscode-editorWarning-foreground, #cca700); }
+.mcp-dot.mcp-disabled { background: transparent; border: 1px solid var(--vscode-descriptionForeground); }
+.mcp-source {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground);
+  border: 1px solid var(--vscode-sideBar-border, rgba(127, 127, 127, 0.3));
+}
+.mcp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px 2px;
+}
+.mcp-toolbar .mcp-summary { padding: 0; }
+button.mcp-sec {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.mcp-chevron { font-size: 12px; margin-right: 2px; vertical-align: -2px; }
