@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, Menu, shell } from 'electron'
+import { mkdirSync } from 'fs'
 import * as path from 'path'
 import { registerAcpIpc } from './acp-ipc'
 import { disposeProvider, dismissAllNotifications, registerIpcHandlers } from './ipc'
@@ -14,6 +15,23 @@ import icon from '../../resources/icon.png?asset'
 // packaged: build.linux.executableArgs in package.json). app.commandLine
 // switches run too late to influence ozone platform selection.
 
+// macOS builds the app menu's About/Hide/Quit items and the About panel from
+// app.name, which Electron reads from the top-level package.json name
+// ("agent-studio") — electron-builder's build.productName doesn't reach it.
+// Show the product name there, but pin userData (and sessionData, which holds
+// renderer localStorage) to the directory the app has always used: the default
+// userData is appData + app.name, so renaming alone would move it to
+// ".../Application Support/Agent Studio" and the app would start empty.
+// Kept to macOS: on Linux app.name also sets the X11 WM_CLASS, which the
+// .desktop file's StartupWMClass ("agent-studio") has to match.
+if (process.platform === 'darwin') {
+  const userData = path.join(app.getPath('appData'), 'agent-studio')
+  mkdirSync(userData, { recursive: true })
+  app.setPath('userData', userData)
+  app.setPath('sessionData', userData)
+  app.setName('Agent Studio')
+}
+
 // The studio-media:// streaming scheme must be declared before app `ready`.
 registerMediaScheme()
 
@@ -26,7 +44,10 @@ registerMediaScheme()
 // deb/rpm install `agent-studio.desktop`; for a dev run, install
 // ~/.local/share/applications/agent-studio.desktop.
 if (process.platform === 'linux') {
-  app.setDesktopName('agent-studio.desktop')
+  // Undocumented (Linux-only) Electron API, so it's missing from electron.d.ts.
+  ;(app as typeof app & { setDesktopName(name: string): void }).setDesktopName(
+    'agent-studio.desktop'
+  )
 }
 
 let mainWindow: BrowserWindow | null = null
