@@ -10,10 +10,27 @@ import fs from 'fs';
 import { createRequire } from 'module';
 import os from 'os';
 import path from 'path';
-import { absoluteRule, ensureHomeSettings, homeSettingsFiles, initialHomeSettings, taskPermissions } from '../src/acp/agent-home.ts';
+import { absoluteRule, credentialDeny, ensureHomeSettings, GH_DENY, homeSettingsFiles, initialHomeSettings, requiredDeny, taskPermissions } from '../src/acp/agent-home.ts';
 
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local.json)'];
+const CRED_DENY = credentialDeny();
+
+// The credential list: home-relative folders (/**) and files, the documented
+// ~/ form, the agents' Claude logins, Keychains only on macOS, never gh.
+{
+  for (const r of ['Read(~/.ssh/**)', 'Read(~/.aws/**)', 'Read(~/.gnupg/**)', 'Read(~/.kube/**)', 'Read(~/.docker/config.json)',
+    'Read(~/.netrc)', 'Read(~/.npmrc)', 'Read(~/.pypirc)', 'Read(~/.git-credentials)', 'Read(~/.config/gcloud/**)',
+    'Read(~/.azure/**)', 'Read(~/.agent-studio/accounts/**)', 'Read(~/.claude/.credentials.json)']) {
+    assert.ok(CRED_DENY.includes(r), `${r} denied`);
+  }
+  assert.ok(credentialDeny('darwin').includes('Read(~/Library/Keychains/**)'));
+  assert.ok(!credentialDeny('linux').includes('Read(~/Library/Keychains/**)'));
+  assert.ok(!CRED_DENY.includes(GH_DENY), 'gh depends on the agent setting');
+  assert.equal(GH_DENY, 'Read(~/.config/gh/**)');
+  for (const r of CRED_DENY) assert.equal(absoluteRule(r, '/h'), r, 'home-relative rules are kept as they are');
+  assert.deepEqual(requiredDeny(), [...SELF_DENY, ...CRED_DENY]);
+}
 
 // absoluteRule: home-relative file rules become absolute; others are kept.
 {
@@ -41,7 +58,7 @@ const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local
   assert.deepEqual(created, initialHomeSettings());
   assert.equal(created.permissions.blockReadsOutsideWorkingDirectories, true);
   assert.equal(created.permissions.blockWritesOutsideWorkingDirectories, true);
-  assert.deepEqual(created.permissions.deny, SELF_DENY);
+  assert.deepEqual(created.permissions.deny, [...SELF_DENY, ...CRED_DENY]);
   assert.equal(created.permissions.defaultMode, undefined, 'auto is ignored from project settings: the engine sets the mode');
   // Idempotent: nothing to add, file untouched.
   const before = fs.readFileSync(file, 'utf8');
@@ -51,7 +68,7 @@ const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local
   // An older home: user values kept, missing keys added, nothing removed.
   const old = {
     model: 'opus',
-    permissions: { allow: ['mcp__agent__*', 'Edit(/MEMORY.md)'], ask: ['Edit(/ROLE.md)'], deny: ['Read(./secrets/**)'], blockReadsOutsideWorkingDirectories: false, defaultMode: 'acceptEdits' },
+    permissions: { allow: ['mcp__agent__*', 'Edit(/MEMORY.md)'], ask: ['Edit(/ROLE.md)'], deny: ['Read(./secrets/**)', 'Read(~/.ssh/**)', GH_DENY], blockReadsOutsideWorkingDirectories: false, defaultMode: 'acceptEdits' },
     sandbox: { enabled: true },
   };
   fs.writeFileSync(file, JSON.stringify(old));
@@ -64,12 +81,14 @@ const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local
   assert.equal(merged.permissions.defaultMode, 'acceptEdits');
   assert.deepEqual(merged.permissions.allow, old.permissions.allow);
   assert.deepEqual(merged.permissions.ask, old.permissions.ask);
-  assert.deepEqual(merged.permissions.deny, ['Read(./secrets/**)', ...SELF_DENY]);
+  // Missing entries appended once, the user's own (and duplicates of ours) kept.
+  assert.deepEqual(merged.permissions.deny, ['Read(./secrets/**)', 'Read(~/.ssh/**)', GH_DENY, ...SELF_DENY, ...CRED_DENY.filter((r) => r !== 'Read(~/.ssh/**)')]);
+  assert.equal(ensureHomeSettings(home, warn), false, 'nothing left to add');
 
   // No permissions block at all.
   fs.writeFileSync(file, JSON.stringify({ env: { A: '1' } }));
   ensureHomeSettings(home, warn);
-  assert.deepEqual(read(file), { env: { A: '1' }, permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: SELF_DENY } });
+  assert.deepEqual(read(file), { env: { A: '1' }, permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: [...SELF_DENY, ...CRED_DENY] } });
 
   // Invalid files are never rewritten.
   assert.equal(logs.length, 0);
@@ -95,10 +114,10 @@ const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local
   assert.equal(tp.blockWritesOutsideWorkingDirectories, true);
   assert.deepEqual(tp.allow, ['mcp__agent__*', `Edit(/${home}/MEMORY.md)`, `Edit(/${home}/state/**)`]);
   assert.deepEqual(tp.ask, [`Edit(/${home}/ROLE.md)`, `Edit(/${home}/CLAUDE.md)`]);
-  assert.deepEqual(tp.deny, [`Edit(/${file})`, `Edit(/${local})`, 'Bash(rm -rf *)', `Read(/${home}/private/**)`]);
-  // Without any file: the defaults.
+  assert.deepEqual(tp.deny, [`Edit(/${file})`, `Edit(/${local})`, ...CRED_DENY, 'Bash(rm -rf *)', `Read(/${home}/private/**)`]);
+  // Without any file: the defaults, credential denies included.
   fs.rmSync(path.join(home, '.claude'), { recursive: true });
-  assert.deepEqual(taskPermissions(home, warn), { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: [`Edit(/${file})`, `Edit(/${local})`] });
+  assert.deepEqual(taskPermissions(home, warn), { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: [`Edit(/${file})`, `Edit(/${local})`, ...CRED_DENY] });
   fs.rmSync(home, { recursive: true, force: true });
 }
 

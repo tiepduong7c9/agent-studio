@@ -25,7 +25,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { nanoid } from 'nanoid';
 import { STATE_DIR } from '../constants.js';
-import { ensureHomeSettings, homeInstructions, taskPermissions } from './agent-home.js';
+import { ensureHomeSettings, GH_DENY, homeInstructions, taskPermissions } from './agent-home.js';
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
@@ -310,7 +310,10 @@ export class AgentStore {
    *  The front chat's cwd is the home, so Claude Code loads the home's settings
    *  itself. A task's cwd is its worktree, so it gets the home's permissions as
    *  flag settings instead (taskPermissions: path rules made absolute, the
-   *  self-edit deny rules always in).
+   *  self-edit and credential deny rules always in). Both get a Read deny for
+   *  the gh login when the agent isn't allowed gh. A gh deny the user wrote
+   *  into the home's own files still applies to the front chat (it loads
+   *  them itself); the engine never removes the user's rules there.
    *
    *  The agent's home is readable (never writable, beyond the working folders
    *  inside it) by every session of the agent, without prompts. A task's file
@@ -341,13 +344,19 @@ export class AgentStore {
     const readAllow = readSpellings.map((p) => `Read(/${p}/**)`);
     const token = agent.allowGh ? ghToken() : null;
     const base: Record<string, unknown> = task ? taskPermissions(agent.home) : {};
-    const allow = [...new Set([...(Array.isArray(base.allow) ? base.allow as string[] : []), ...readAllow])];
+    const list = (v: unknown) => (Array.isArray(v) ? v as string[] : []);
+    const allow = [...new Set([...list(base.allow), ...readAllow])];
+    // The gh login is denied unless the agent may use gh (a setting, so added
+    // here rather than written to the home).
+    const deny = agent.allowGh
+      ? list(base.deny).filter((r) => r !== GH_DENY)
+      : [...new Set([...list(base.deny), GH_DENY])];
     return {
       additionalDirectories: folders,
       ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),
       ...(token ? { env: { GH_TOKEN: token } } : {}),
       settings: {
-        permissions: { ...base, blockReadsExemptPaths: readSpellings, allow },
+        permissions: { ...base, blockReadsExemptPaths: readSpellings, allow, ...(deny.length ? { deny } : {}) },
       },
     };
   }

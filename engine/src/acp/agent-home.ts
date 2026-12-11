@@ -27,6 +27,31 @@ export function homeSettingsFiles(home: string): string[] {
  *  working directory, which for the front chat is the home). */
 const SELF_DENY = ['Edit(/.claude/settings.json)', 'Edit(/.claude/settings.local.json)'];
 
+/** Read denies for the host's keys and logins, after Claude Code's own list of
+ *  sensitive locations. They stop the file tools and the shell commands
+ *  Claude Code recognizes as reading a path (cat, head, …); not a script that
+ *  opens files itself. Claude Code reads its own login internally, so denying
+ *  the login files to tools doesn't sign it out. Agent logins live under
+ *  ~/.agent-studio/accounts (CLAUDE_CONFIG_DIR per account). ~/.config/gh is
+ *  not here: it depends on the agent's allowGh (see ghDenyRule). */
+export function credentialDeny(platform: NodeJS.Platform = process.platform): string[] {
+  const folders = ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.config/gcloud', '.config/glab-cli',
+    '.agent-studio/accounts', ...(platform === 'darwin' ? ['Library/Keychains'] : [])];
+  const files = ['.docker/config.json', '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.pgpass',
+    '.my.cnf', '.cargo/credentials', '.cargo/credentials.toml', '.gem/credentials', '.m2/settings.xml',
+    '.claude/.credentials.json', '.claude.json'];
+  return [...folders.map((f) => `Read(~/${f}/**)`), ...files.map((f) => `Read(~/${f})`)];
+}
+
+/** The gh login: denied to an agent not allowed to use gh, added by the
+ *  engine at session start (the setting can change), never written to the home. */
+export const GH_DENY = 'Read(~/.config/gh/**)';
+
+/** The deny rules every home's settings must have. */
+export function requiredDeny(platform: NodeJS.Platform = process.platform): string[] {
+  return [...SELF_DENY, ...credentialDeny(platform)];
+}
+
 /** Keys every home's permissions must have; added when absent, never
  *  overwritten. `defaultMode` is not among them: Claude Code ignores `auto`
  *  from project settings, so the engine sets the mode itself. */
@@ -44,7 +69,7 @@ export function initialHomeSettings(): Obj {
       ...REQUIRED,
       allow: ['mcp__agent__*', 'Edit(/MEMORY.md)', 'Edit(/state/**)'],
       ask: ['Edit(/ROLE.md)', 'Edit(/CLAUDE.md)'],
-      deny: [...SELF_DENY],
+      deny: requiredDeny(),
     },
   };
 }
@@ -60,8 +85,9 @@ function strings(v: unknown): string[] {
 const log = (m: string) => console.warn(m);
 
 /** Creates <home>/.claude/settings.json, or adds what an existing one lacks:
- *  the REQUIRED keys when absent, and the self-edit deny rules when missing
- *  from `deny`. The user's values are never changed or removed. An unreadable
+ *  the REQUIRED keys when absent, and the self-edit and credential deny rules
+ *  (requiredDeny) when missing from `deny`. The user's values are never
+ *  changed or removed. An unreadable
  *  or invalid file is left alone (and logged). Returns true if it wrote. */
 export function ensureHomeSettings(home: string, warn: (msg: string) => void = log): boolean {
   const file = homeSettingsFiles(home)[0];
@@ -87,11 +113,11 @@ export function ensureHomeSettings(home: string, warn: (msg: string) => void = l
   }
   if (perms.deny === undefined) perms.deny = [];
   if (Array.isArray(perms.deny)) {
-    for (const rule of SELF_DENY) {
+    for (const rule of requiredDeny()) {
       if (!perms.deny.includes(rule)) { perms.deny.push(rule); changed = true; }
     }
   } else {
-    warn(`[agents] ${file}: "permissions.deny" is not a list; not adding the self-edit deny rules`);
+    warn(`[agents] ${file}: "permissions.deny" is not a list; not adding the required deny rules`);
   }
   if (!changed) return false;
   fs.writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n');
@@ -135,7 +161,7 @@ export function absoluteRule(rule: string, home: string): string {
 /** The home's `permissions` (settings.json, then settings.local.json on top)
  *  as flag settings for a task session: single values from the later file win,
  *  rule lists are combined, path rules made absolute (see absoluteRule), and
- *  the self-edit deny rules always included. `defaultMode` and
+ *  the self-edit and credential deny rules always included. `defaultMode` and
  *  `additionalDirectories` are left out: the engine sets the mode and the
  *  working folders itself. */
 export function taskPermissions(home: string, warn: (msg: string) => void = log): Obj {
@@ -163,6 +189,6 @@ export function taskPermissions(home: string, warn: (msg: string) => void = log)
     }
   }
   for (const [k, v] of Object.entries(REQUIRED)) if (!(k in out)) out[k] = v;
-  out.deny = [...new Set([...strings(out.deny), ...SELF_DENY.map((r) => absoluteRule(r, home))])];
+  out.deny = [...new Set([...strings(out.deny), ...requiredDeny().map((r) => absoluteRule(r, home))])];
   return out;
 }
