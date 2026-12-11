@@ -26,6 +26,7 @@ import * as path from 'path';
 import { nanoid } from 'nanoid';
 import { STATE_DIR } from '../constants.js';
 import { ACCOUNTS_DIR } from './accounts.js';
+import { homeSettingsFiles, mergeSandbox, readUserSandbox } from './agent-sandbox.js';
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
@@ -297,7 +298,16 @@ export class AgentStore {
    *  settings that keep the session inside them — its file tools can't read or
    *  write anywhere else, and its shell commands run in Claude Code's sandbox,
    *  which can write only to the working directories and can't read the user's
-   *  private folders (Desktop, Documents, …) unless allowed. */
+   *  private folders (Desktop, Documents, …) unless allowed.
+   *
+   *  The user's own `sandbox` block in the home's .claude/settings.json and
+   *  settings.local.json (allowUnsandboxedCommands, excludedCommands, extra
+   *  filesystem/network entries) is merged in, for the front chat and its tasks
+   *  alike (see agent-sandbox.ts). It is read here, when a session starts or
+   *  resumes, so a change to those files applies from the next session start;
+   *  a running session keeps the sandbox it started with. The agent can't
+   *  change those files itself: they are denied to its file tools and to its
+   *  sandboxed commands below. */
   sessionOptions(id: string, taskId?: string): Record<string, unknown> | null {
     const agent = this.get(id);
     if (!agent) return null;
@@ -309,6 +319,13 @@ export class AgentStore {
     // reach by default) and its token, which the sandbox can't read from the keychain.
     const allowRead = agent.allowGh ? [...folders, path.join(home, '.config', 'gh')] : folders;
     const token = agent.allowGh ? ghToken() : null;
+    const settingsFiles = homeSettingsFiles(agent.home);
+    const sandbox = mergeSandbox({
+      enabled: true,
+      allowUnsandboxedCommands: false,
+      filesystem: { denyRead, allowRead, allowWrite: folders, denyWrite: settingsFiles },
+      network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
+    }, readUserSandbox(settingsFiles));
     return {
       additionalDirectories: folders,
       ...(token ? { env: { GH_TOKEN: token } } : {}),
@@ -316,13 +333,10 @@ export class AgentStore {
         permissions: {
           blockReadsOutsideWorkingDirectories: true,
           blockWritesOutsideWorkingDirectories: true,
+          // Its sandbox overrides come from these files: only the user edits them.
+          deny: settingsFiles.map((f) => `Edit(/${f})`),
         },
-        sandbox: {
-          enabled: true,
-          allowUnsandboxedCommands: false,
-          filesystem: { denyRead, allowRead, allowWrite: folders },
-          network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
-        },
+        sandbox,
       },
     };
   }

@@ -191,6 +191,12 @@ export function AgentSettingsDialog() {
             <AccountPicker host={target.host} value={accountId} onChange={setAccountId} disabled={busy} />
             <div className="agent-settings-label">Tools</div>
             <GhToggle value={allowGh} onChange={setAllowGh} disabled={busy} />
+            <div className="agent-settings-help">
+              Sandbox overrides (<code>allowUnsandboxedCommands</code>, <code>excludedCommands</code>, extra
+              filesystem/network entries) come from the <code>sandbox</code> block in{' '}
+              <code>{agent.home}/.claude/settings.json</code> or <code>settings.local.json</code>. Edit them by hand;
+              the agent can't. They apply to its chat and tasks from their next session start.
+            </div>
             {changed && (
               <div className="agent-settings-help">
                 Saving restarts its idle sessions so they pick this up (their conversations reload).
