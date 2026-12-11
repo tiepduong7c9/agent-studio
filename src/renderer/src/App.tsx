@@ -13,6 +13,8 @@ import { QuickOpen } from './components/QuickOpen'
 import { RemoteFolderPicker } from './components/RemoteFolderPicker'
 import { RightPanel, type PanelTab } from './components/RightPanel'
 import { SessionRoster } from './components/SessionRoster'
+import { Banner } from './components/Banner'
+import { NeedsYouBanner } from './components/NeedsYouBanner'
 import { NewAgentDialog } from './components/NewAgentDialog'
 import { AgentSettingsDialog } from './components/AgentSettingsDialog'
 import { ActivityBar } from './components/ActivityBar'
@@ -873,11 +875,18 @@ export function App() {
       )}
       <AgentSettingsDialog />
       {error && (
-        <div className="error-banner">
+        <Banner tone="error" onDismiss={() => setError(null)}>
           {error}
-          <button className="error-dismiss codicon codicon-close" onClick={() => setError(null)} />
-        </div>
+        </Banner>
       )}
+      <NeedsYouBanner
+        sessions={sessions}
+        currentSid={titleSession?.id ?? null}
+        onOpenSession={(sid) => {
+          setBoardOpen(false)
+          openChat(sid)
+        }}
+      />
       <div className="panels">
         {!SESSIONS_SIDEBAR && !maximized && (
           <ActivityBar

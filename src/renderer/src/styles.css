@@ -421,23 +421,99 @@ body {
   flex: 1;
 }
 
-.error-banner {
+/* Strips under the title bar (components/Banner.tsx). They stack, error first. */
+.banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px;
-  background: #f8d7da;
-  color: #842029;
+  min-height: 28px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--vscode-sideBar-border);
   flex-shrink: 0;
+  min-width: 0;
 }
 
-.error-dismiss {
+.banner.clickable {
+  cursor: pointer;
+}
+
+.banner-error {
+  background: #f8d7da;
+  color: #842029;
+}
+
+.banner-warning {
+  --banner-orange: var(--vscode-charts-orange, #d18616);
+  background: color-mix(in srgb, var(--banner-orange) 16%, var(--vscode-editor-background, #fff));
+  color: var(--vscode-foreground);
+  border-bottom-color: color-mix(in srgb, var(--banner-orange) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--banner-orange);
+}
+
+.banner-warning.clickable:hover {
+  background: color-mix(in srgb, var(--banner-orange) 24%, var(--vscode-editor-background, #fff));
+}
+
+.banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.banner-warning strong {
+  color: color-mix(in srgb, var(--banner-orange) 72%, var(--vscode-foreground));
+  font-weight: 600;
+}
+
+.banner-muted {
+  opacity: 0.7;
+}
+
+.banner-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.banner-link:hover {
+  text-decoration: underline;
+}
+
+.banner-action {
+  flex-shrink: 0;
+  background: var(--banner-orange);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.banner-action:hover {
+  filter: brightness(1.1);
+}
+
+.banner-dismiss {
   margin-left: auto;
+  flex-shrink: 0;
   background: none;
   border: none;
   color: inherit;
   cursor: pointer;
+  opacity: 0.8;
+}
+
+.banner-dismiss:hover {
+  opacity: 1;
 }
 
 /* ── Panels + sash ───────────────────────────────────── */
