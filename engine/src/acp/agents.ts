@@ -506,6 +506,8 @@ Your home is a git repository that Agent Studio commits after each turn, so don'
 
 ${folderRules(agent)}
 
+${shellRules()}
+
 ## Doing work: tasks
 This chat is for talking with the user and keeping track of things. Do real work — changing code, investigating a bug, anything that takes more than a few quick steps — in a task, using your \`agent\` tools (start_task and the rest), not in this chat:
 - A task is a separate session that works on one thing. For a git repository (a folder path or a URL), it gets its own worktree on a new branch, so tasks never touch the user's checkout or each other. A URL is cloned into your home's repos/ folder the first time and fetched after that.
@@ -531,6 +533,21 @@ ${agent.allowGh
     : "The GitHub CLI (gh) is not enabled for you. If you need it, ask the user to turn on \"Allow GitHub CLI\" in your agent settings."}`;
 }
 
+/** How to shape shell commands so Claude Code (2.1.322) approves them without
+ *  asking. Its sandbox auto-approval is skipped for a call with an argument
+ *  holding `=` (other than `-flag=value`); the regular checks then ask for a
+ *  file read by relative path after a `cd`, except in the one-line
+ *  `cd <dir> && …` form, because of its built-in read denies for keys and
+ *  sign-in files. Neither ask can be lifted by an allow rule. */
+function shellRules(): string {
+  return `## Shell commands
+Shell commands run in a sandbox and are approved automatically, but some shapes make Claude Code ask the user first, and you wait until they answer:
+- Read, search and list files with the Read, Grep and Glob tools, not cat, grep, sed or find in the shell.
+- In the shell, use absolute paths or paths relative to your working directory, without \`cd\`. If you need \`cd\`, use it once, at the start of a single line, followed only by \`&&\` or \`|\`: \`cd <dir> && cmd | head\`. A \`cd\` on its own line or followed by \`;\` can make every later relative path need approval.
+- An argument containing \`=\` that isn't a \`--flag=value\` (for example a grep pattern like \`name\\s*=\`) turns the automatic approval off for the whole command. Search for such patterns with the Grep tool.
+- Prefer one command per call over multi-line scripts.`;
+}
+
 function describeTask(t: AgentTask): string {
   const where = t.branch ? `${t.cwd} (branch ${t.branch})` : t.cwd;
   return `- ${t.id}: ${t.title} — ${where}`;
@@ -550,7 +567,9 @@ ${where}
 
 Work only on this task. ${agent.name}'s role and memory follow: the rules in the role come from the user and apply to you too. The memory is for reference — don't edit it or anything else in ${agent.home}. You can read that folder without asking, but outside your own folder you can't write to it.${skillsNote(agent, task)}
 Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
-End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.`;
+End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.
+
+${shellRules()}`;
 }
 
 /** Where a task finds the agent's own skills, if it has any (see sessionOptions). */

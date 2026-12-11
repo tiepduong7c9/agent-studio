@@ -146,4 +146,11 @@ fs.rmSync(path.join(home, '.claude', 'skills'), { recursive: true });
 assert.equal(store.sessionOptions(agent.id, 'task-1').plugins, undefined);
 assert.ok(!fs.existsSync(plugin));
 
+// Both prompts tell the agent how to shape shell commands so they don't ask.
+for (const prompt of [store.systemPrompt(agent.id), store.systemPrompt(agent.id, 'task-1')]) {
+  assert.match(prompt, /## Shell commands/);
+  assert.match(prompt, /`cd <dir> && cmd \| head`/);
+  assert.match(prompt, /grep pattern like `name\\s\*=`/);
+}
+
 console.log('agent session options: all checks passed');
