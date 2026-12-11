@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { characterLabel, useSessionCharacter, type Character } from '../characters-store'
 import { animalUrl } from '../characters/animals'
 
@@ -35,31 +36,62 @@ export function SessionAvatar({ sid, size }: { sid: string; size?: number }) {
   return <CharacterAvatar character={useSessionCharacter(sid)} size={size} />
 }
 
-/** Whether a session's title just repeats its character's name (an agent's
- *  front chat is named after the agent), so the name needn't show twice. */
-export const titleRepeatsName = (c: Character, title: string): boolean =>
-  !!c.name.trim() && title.trim().toLowerCase() === c.name.trim().toLowerCase()
+/** How to show a session's title next to its character's name. Agent
+ *  sessions are named after the agent ("Mia", "Mia · Fix the build"), so:
+ *  - a title that is just the name shows once, as the title (`name` is '');
+ *  - a title that starts with the name and a separator (" · ", " - ", " — ",
+ *    ": ") loses that prefix, and `offset` is where the shown part starts;
+ *  - anything else shows in full after the name.
+ *  Only for display: the session keeps its name, and tooltips show it whole. */
+export function displayTitle(c: Character, title: string): { name: string; title: string; offset: number } {
+  const name = c.name.trim()
+  if (!name) return { name: '', title, offset: 0 }
+  const norm = (t: string): string => t.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (norm(title) === norm(name)) return { name: '', title, offset: 0 }
+  const words = name.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const m = new RegExp(`^\\s*${words.join('\\s+')}(?:\\s+[·\\-–—]\\s+|\\s*:\\s+)(?=\\S)`, 'i').exec(title)
+  return m ? { name, title: title.slice(m[0].length), offset: m[0].length } : { name, title, offset: 0 }
+}
 
-/** "Mia · Release" — the character's name and role — or nothing for the
- *  generic character, whose sessions are named by their title alone. Given
- *  the session `title`, it also shows nothing when the title is the name. */
-export function SessionCharacterName({
+/** The character's name, a muted "·", then the session title (shortened by
+ *  displayTitle). The name is left out when the title is just the name.
+ *  `render` draws the title text; `offset` is where it starts in the full one. */
+export function CharacterTitle({
   sid,
   title,
-  showRole = true,
-  className
+  render,
+  nameClassName = 'char-name',
+  titleClassName
 }: {
   sid: string
-  title?: string
-  showRole?: boolean
-  className?: string
+  title: string
+  render: (text: string, offset: number) => ReactNode
+  nameClassName?: string
+  titleClassName?: string
 }) {
+  const d = displayTitle(useSessionCharacter(sid), title)
+  return (
+    <>
+      {d.name && (
+        <>
+          <span className={nameClassName}>{d.name}</span>
+          <span className="char-title-sep">·</span>
+        </>
+      )}
+      <span className={titleClassName}>{render(d.title, d.offset)}</span>
+    </>
+  )
+}
+
+/** "Mia · Release" — the character's name and role — or nothing for the
+ *  generic character, whose sessions are named by their title alone. */
+export function SessionCharacterName({ sid, className }: { sid: string; className?: string }) {
   const c = useSessionCharacter(sid)
-  if (!c.name.trim() || (title !== undefined && titleRepeatsName(c, title))) return null
+  if (!c.name.trim()) return null
   return (
     <span className={`char-name ${className ?? ''}`}>
       {c.name.trim()}
-      {showRole && c.role.trim() && <span className="char-role"> · {c.role.trim()}</span>}
+      {c.role.trim() && <span className="char-role"> · {c.role.trim()}</span>}
     </span>
   )
 }

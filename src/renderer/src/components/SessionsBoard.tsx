@@ -11,7 +11,7 @@ import { useViewPrefsStore } from '../view-prefs-store'
 import { useGitInfoStore } from '../git-info-store'
 import { CaptureBadges, ControllerBadge, renderTitle, SessionTagIcon, WorktreeChip } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
-import { SessionAvatar, SessionCharacterName, titleRepeatsName } from './CharacterAvatar'
+import { SessionAvatar, SessionCharacterName, CharacterTitle, displayTitle } from './CharacterAvatar'
 import { useSessionCharacter } from '../characters-store'
 import './SessionsBoard.css'
 
@@ -244,8 +244,8 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
   const st = pinStatus(c)
   const menu = useSessionMenu(s, onDelete)
   const asking = s.claudeStatus === 'waiting' && !c.snoozed
-  // An agent's front chat is titled with the agent's name: show it once.
-  const repeats = titleRepeatsName(useSessionCharacter(s.id), s.name)
+  // Agent sessions are titled with the agent's name: don't show it twice.
+  const shown = displayTitle(useSessionCharacter(s.id), s.name)
   return (
     <div
       className={`board-pin lane-${c.lane} ${asking ? 'asking' : ''} ${active ? 'active' : ''}`}
@@ -262,7 +262,7 @@ function PinTile({ c, active, onOpen, onDelete }: { c: Card; active: boolean; on
         <SessionAvatar sid={s.id} size={26} />
         <span className="board-pin-names">
           <SessionCharacterName sid={s.id} />
-          {!repeats && <span className="board-pin-name">{renderTitle(s.name)}</span>}
+          {shown.name && <span className="board-pin-name">{renderTitle(shown.title)}</span>}
         </span>
         <span className={`board-pin-dot ${st.cls}`} />
         <ControllerBadge s={s} />
@@ -465,9 +465,8 @@ function BoardCard({
             onBlur={(e) => menu.commitRename(e.currentTarget.value)}
           />
         ) : (
-          <span className="board-card-title">
-            <SessionCharacterName sid={s.id} title={s.name} />
-            {renderTitle(s.name)}
+          <span className="board-card-title" title={s.name}>
+            <CharacterTitle sid={s.id} title={s.name} render={(t) => renderTitle(t)} />
           </span>
         )}
         <ControllerBadge s={s} />
@@ -476,8 +475,13 @@ function BoardCard({
             <AlarmClock size={13} strokeWidth={2.25} />
           </span>
         )}
-        <CaptureBadges captures={captures} />
       </div>
+      {/* On their own row, so the title keeps the card's full width. */}
+      {captures.length > 0 && (
+        <div className="board-card-badges">
+          <CaptureBadges captures={captures} />
+        </div>
+      )}
       {status ? (
         <>
           <div className="board-card-meta">{project}</div>

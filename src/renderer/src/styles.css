@@ -179,7 +179,7 @@ body {
   color: var(--vscode-descriptionForeground);
   font-weight: 400;
 }
-.titlebar-pill-char-sep { flex: 0 0 auto; color: var(--vscode-descriptionForeground); }
+.titlebar-pill-title .char-title-sep { flex: 0 0 auto; margin: 0; }
 .titlebar-pill-name {
   flex: 0 1000 auto;
   min-width: 0;
@@ -2753,6 +2753,7 @@ body {
 @media (prefers-reduced-motion: reduce) { .char-avatar img { animation: none !important; } }
 /* "Mia · Release" ahead of the session title. */
 .char-name { font-weight: 700; margin-right: 6px; white-space: nowrap; }
+.char-title-sep { margin-right: 6px; color: var(--vscode-descriptionForeground); font-weight: 400; }
 .char-role { font-weight: 500; color: var(--vscode-descriptionForeground); }
 .board-pin-names { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
 .board-pin-names .char-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }

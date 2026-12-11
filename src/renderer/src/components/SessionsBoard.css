@@ -366,7 +366,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.board-card-title-line .acp-session-badges { margin-top: 1px; }
+.board-card-badges { display: flex; min-width: 0; }
 .board-card-unread {
   display: inline-flex;
   flex-shrink: 0;
@@ -416,7 +416,8 @@
 .board-card-project > .codicon { font-size: 13px; flex-shrink: 0; }
 .board-card-project .acp-session-worktree { margin-left: 0; }
 .board-card-project-name {
-  flex: 0 1 auto;
+  /* Gives way first: the worktree chip after it names the repo. */
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

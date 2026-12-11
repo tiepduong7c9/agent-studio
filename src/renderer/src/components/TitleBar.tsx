@@ -10,7 +10,7 @@ import { BoardFilters, BoardSearch, laneOf } from './SessionsBoard'
 import { CaptureBadges, ControllerBadge, renderTitle } from './SessionsPanel'
 import { SessionLinksButton } from './SessionLinksButton'
 import { TagButton, useSessionMenu } from './session-actions'
-import { SessionAvatar, characterTitle, titleRepeatsName } from './CharacterAvatar'
+import { SessionAvatar, CharacterTitle, characterTitle } from './CharacterAvatar'
 import { useSessionCharacter } from '../characters-store'
 import { ThemePicker } from './ThemePicker'
 
@@ -66,9 +66,6 @@ function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; 
   const lane = laneOf(s, done)
   const status = menu.busy ? { cls: 'idle', text: `${menu.busy}…` } : sessionStatus(s, done)
   const character = useSessionCharacter(s.id)
-  // The character's name, muted, ahead of the title — unless the title is
-  // the name (an agent's front chat). The role is left to the tooltip.
-  const charName = titleRepeatsName(character, s.name) ? '' : character.name.trim()
   const tip = `${character.name.trim() ? `${characterTitle(character)}\n` : ''}${s.name}\n${s.cwd} — switch session (Ctrl+E)`
   return (
     <div
@@ -104,13 +101,15 @@ function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; 
         />
       ) : (
         <span className="titlebar-pill-title">
-          {charName && (
-            <>
-              <span className="titlebar-pill-char">{charName}</span>
-              <span className="titlebar-pill-char-sep">·</span>
-            </>
-          )}
-          <span className="titlebar-pill-name">{renderTitle(s.name)}</span>
+          {/* The character's name, muted, then the title — the name once if the
+              title is just the name. The role is left to the tooltip. */}
+          <CharacterTitle
+            sid={s.id}
+            title={s.name}
+            render={(t) => renderTitle(t)}
+            nameClassName="titlebar-pill-char"
+            titleClassName="titlebar-pill-name"
+          />
         </span>
       )}
       <ControllerBadge s={s} />

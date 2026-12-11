@@ -65,7 +65,7 @@ export function ControllerBadge({ s }: { s: SessionMeta }) {
 // Max badges rendered inline before collapsing the rest into a "+N" chip. Keeps
 // the strip's width bounded so the session name always keeps room, however many
 // PRs / tickets a long conversation captures.
-const MAX_BADGES = 3
+const MAX_BADGES = 2
 
 // Clickable PR / ticket badges captured from the session's conversation. Each
 // opens its source URL; clicks are stopped so they don't select/rename the row.
