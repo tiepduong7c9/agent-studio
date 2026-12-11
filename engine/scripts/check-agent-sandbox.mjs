@@ -2,6 +2,7 @@
 // Run: node scripts/check-agent-sandbox.mjs  (Node 22.18+, which strips TS types)
 
 import assert from 'assert/strict';
+import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -64,6 +65,27 @@ assert.equal(mergeSandbox(generated(), { enabled: false }).enabled, false);
   readUserSandbox(files, log);
   assert.match(logs[1], /not an object/);
   fs.rmSync(home, { recursive: true, force: true });
+}
+
+// autoAllowBashIfSandboxed: generated value kept unless the user sets a boolean.
+{
+  const gen = { ...generated(), autoAllowBashIfSandboxed: true };
+  assert.equal(mergeSandbox(gen, {}).autoAllowBashIfSandboxed, true);
+  assert.equal(mergeSandbox(gen, { autoAllowBashIfSandboxed: false }).autoAllowBashIfSandboxed, false);
+  assert.equal(mergeSandbox(gen, { autoAllowBashIfSandboxed: 'no' }).autoAllowBashIfSandboxed, true);
+}
+
+// sessionOptions() for a front chat and a task, against a throwaway HOME (the
+// engine's paths come from os.homedir() at import time, so in a child process).
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-home-'));
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-agent-session-options.mjs')], {
+    env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8',
+  });
+  process.stdout.write(r.stdout);
+  process.stderr.write(r.stderr);
+  fs.rmSync(home, { recursive: true, force: true });
+  assert.equal(r.status, 0, 'session options checks failed');
 }
 
 console.log('agent-sandbox: all checks passed');

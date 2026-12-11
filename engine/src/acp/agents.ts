@@ -30,6 +30,11 @@ import { homeSettingsFiles, mergeSandbox, readUserSandbox } from './agent-sandbo
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
+/** Per-agent skills plugins for task sessions (see skillsPlugin): outside the
+ *  homes, so an agent can't change what its plugin loads. */
+const PLUGINS_DIR = path.join(STATE_DIR, 'agent-plugins');
+/** Plugin skills are namespaced: the agent's skill `x` is /agent:x in a task. */
+const SKILLS_PLUGIN_NAME = 'agent';
 
 /** MEMORY.md beyond this is cut off in the prompt (the agent is told to prune). */
 const MEMORY_PROMPT_CAP = 16_000;
@@ -140,6 +145,19 @@ function readText(file: string): string {
 function cap(text: string, max: number, what: string): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max)}\n\n[… ${what} is cut off here: it is over ${max} characters. Shorten it.]`;
+}
+
+/** True if a session in `cwd` already loads the home's .claude/skills as
+ *  project skills: Claude Code looks in the cwd and its parents up to the
+ *  repository root, so that is a cwd inside the home with no repository of its
+ *  own below the home (a plain task folder, not a worktree). */
+function reachesHomeSkills(cwd: string, home: string): boolean {
+  if (!cwd || !isWithin(cwd, home)) return false;
+  for (let dir = cwd; dir !== home; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.git'))) return false;
+    if (path.dirname(dir) === dir) return false;
+  }
+  return true;
 }
 
 function git(cwd: string, args: string[]): Promise<void> {
@@ -300,14 +318,35 @@ export class AgentStore {
    *  which can write only to the working directories and can't read the user's
    *  private folders (Desktop, Documents, …) unless allowed.
    *
+   *  The agent's home is readable (never writable, beyond the working folders
+   *  inside it) by every session of the agent, without prompts. A task's cwd is
+   *  its worktree, so without this its file tools refuse the home (the read
+   *  block) and shell reads of it are asked about or refused by the sandbox —
+   *  yet tasks are told to read the role, memory and the agent's skills:
+   *  - permissions.blockReadsExemptPaths lets the file tools through the read
+   *    block for the home without making it a working directory, so the write
+   *    block still refuses writes there (a host-only key: Claude Code reads it
+   *    only from --settings, i.e. this `settings` option);
+   *  - a Read allow rule so those reads, and shell commands that read there,
+   *    don't prompt;
+   *  - sandbox allowRead so sandboxed commands can read it.
+   *  The agent's own skills (<home>/.claude/skills) load in tasks through a
+   *  small local plugin (see skillsPlugin); the front chat, whose cwd is the
+   *  home, and plain task folders in the home load them as project skills
+   *  already, so they get no plugin.
+   *
+   *  Sandboxed Bash commands run without a prompt (autoAllowBashIfSandboxed):
+   *  the sandbox is the boundary. Commands that would run outside it, and deny
+   *  and content-scoped ask rules, still follow the normal permission flow.
+   *
    *  The user's own `sandbox` block in the home's .claude/settings.json and
-   *  settings.local.json (allowUnsandboxedCommands, excludedCommands, extra
-   *  filesystem/network entries) is merged in, for the front chat and its tasks
-   *  alike (see agent-sandbox.ts). It is read here, when a session starts or
-   *  resumes, so a change to those files applies from the next session start;
-   *  a running session keeps the sandbox it started with. The agent can't
-   *  change those files itself: they are denied to its file tools and to its
-   *  sandboxed commands below. */
+   *  settings.local.json (allowUnsandboxedCommands, autoAllowBashIfSandboxed,
+   *  excludedCommands, extra filesystem/network entries) is merged in, for the
+   *  front chat and its tasks alike (see agent-sandbox.ts). It is read here,
+   *  when a session starts or resumes, so a change to those files applies from
+   *  the next session start; a running session keeps the sandbox it started
+   *  with. The agent can't change those files itself: they are denied to its
+   *  file tools and to its sandboxed commands below. */
   sessionOptions(id: string, taskId?: string): Record<string, unknown> | null {
     const agent = this.get(id);
     if (!agent) return null;
@@ -315,24 +354,36 @@ export class AgentStore {
     const home = os.homedir();
     // Also the Claude accounts' folders: on Linux their logins are plain files.
     const denyRead = [...PRIVATE_FOLDERS.map((f) => path.join(home, f)), ACCOUNTS_DIR, ...(process.platform === 'darwin' ? ['/Volumes'] : [])];
+    const task = taskId ? this.tasks(id).find((t) => t.id === taskId) : undefined;
+    const plugin = task && !reachesHomeSkills(task.cwd, agent.home) ? this.skillsPlugin(id) : null;
+    // Read-only paths: the home, and the skills plugin of a task. The exempt
+    // list takes paths as written (links not followed), so give both spellings.
+    const readOnly = [agent.home, ...(plugin ? [plugin] : [])];
+    const readSpellings = [...new Set(readOnly.flatMap((p) => {
+      try { return [p, fs.realpathSync(p)]; } catch { return [p]; }
+    }))];
     // gh: its config (Claude Code's sandbox keeps credential folders out of
     // reach by default) and its token, which the sandbox can't read from the keychain.
-    const allowRead = agent.allowGh ? [...folders, path.join(home, '.config', 'gh')] : folders;
+    const allowRead = [...folders, ...readOnly, ...(agent.allowGh ? [path.join(home, '.config', 'gh')] : [])];
     const token = agent.allowGh ? ghToken() : null;
     const settingsFiles = homeSettingsFiles(agent.home);
     const sandbox = mergeSandbox({
       enabled: true,
       allowUnsandboxedCommands: false,
+      autoAllowBashIfSandboxed: true,
       filesystem: { denyRead, allowRead, allowWrite: folders, denyWrite: settingsFiles },
       network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
     }, readUserSandbox(settingsFiles));
     return {
       additionalDirectories: folders,
+      ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),
       ...(token ? { env: { GH_TOKEN: token } } : {}),
       settings: {
         permissions: {
           blockReadsOutsideWorkingDirectories: true,
           blockWritesOutsideWorkingDirectories: true,
+          blockReadsExemptPaths: readSpellings,
+          allow: readSpellings.map((p) => `Read(/${p}/**)`),
           // Its sandbox overrides come from these files: only the user edits them.
           deny: settingsFiles.map((f) => `Edit(/${f})`),
         },
@@ -341,12 +392,48 @@ export class AgentStore {
     };
   }
 
+  /** A local Claude Code plugin that carries the agent's own skills
+   *  (<home>/.claude/skills) into its task sessions, whose cwd is a worktree
+   *  and so don't load the home's project skills. It lives outside the home,
+   *  where the agent can't write: a manifest and a `skills` link to the home's
+   *  folder, so the skills stay the agent's own and edits show up at the next
+   *  session start. They are offered as /agent:<skill>. Null when the agent
+   *  has no skills (or the plugin can't be made). */
+  skillsPlugin(id: string): string | null {
+    const skills = path.join(this.homeOf(id), '.claude', 'skills');
+    const dir = path.join(PLUGINS_DIR, id);
+    try {
+      if (!fs.statSync(skills).isDirectory()) throw new Error('not a folder');
+    } catch {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return null;
+    }
+    try {
+      fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
+      const manifest = path.join(dir, '.claude-plugin', 'plugin.json');
+      const text = JSON.stringify({ name: SKILLS_PLUGIN_NAME, description: "The agent's own skills, from its home's .claude/skills." }, null, 2) + '\n';
+      if (readText(manifest) !== text) fs.writeFileSync(manifest, text);
+      const link = path.join(dir, 'skills');
+      let current: string | null = null;
+      try { current = fs.readlinkSync(link); } catch { /* missing, or not a link */ }
+      if (current !== skills) {
+        fs.rmSync(link, { recursive: true, force: true });
+        fs.symlinkSync(skills, link, process.platform === 'win32' ? 'junction' : 'dir');
+      }
+      return dir;
+    } catch (e) {
+      console.warn(`[agents] can't set up the skills plugin for ${id}: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
   /** Moves the home to agents/.trash rather than deleting it outright. */
   remove(id: string): boolean {
     const home = this.homeOf(id);
     if (!this.get(id)) return false;
     fs.mkdirSync(TRASH_DIR, { recursive: true });
     fs.renameSync(home, path.join(TRASH_DIR, `${id}-${Date.now()}`));
+    fs.rmSync(path.join(PLUGINS_DIR, id), { recursive: true, force: true });
     return true;
   }
 
@@ -446,9 +533,17 @@ You are working on one task for ${agent.name}, a persistent agent in Agent Studi
 Task: ${title}
 ${where}
 
-Work only on this task. ${agent.name}'s role and memory follow: the rules in the role come from the user and apply to you too. The memory is for reference — don't edit it or anything else in ${agent.home}.
+Work only on this task. ${agent.name}'s role and memory follow: the rules in the role come from the user and apply to you too. The memory is for reference — don't edit it or anything else in ${agent.home}. You can read that folder without asking, but outside your own folder you can't write to it.${skillsNote(agent, task)}
 Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
 End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.`;
+}
+
+/** Where a task finds the agent's own skills, if it has any (see sessionOptions). */
+function skillsNote(agent: AgentInfo, task: AgentTask | undefined): string {
+  const dir = path.join(agent.home, '.claude', 'skills');
+  if (!fs.existsSync(dir)) return '';
+  const how = task && reachesHomeSkills(task.cwd, agent.home) ? 'as your skills' : `as /${SKILLS_PLUGIN_NAME}:<skill>`;
+  return ` ${agent.name}'s own skills (${dir}) are available to you ${how}.`;
 }
 
 function setupInterview(agent: AgentInfo): string {

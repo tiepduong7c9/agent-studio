@@ -86,6 +86,7 @@ function mergeSandboxBlocks(lower: Obj, higher: Obj): Obj {
 /** Agent Studio's sandbox for a session with the user's block on top:
  *  - `enabled` stays true unless the user set `enabled: false`;
  *  - `allowUnsandboxedCommands` is the user's boolean, else false;
+ *  - `autoAllowBashIfSandboxed` is the user's boolean, else the generated value;
  *  - `excludedCommands` is the user's list, de-duplicated;
  *  - `filesystem` / `network` keep every generated entry, plus the user's
  *    array entries (union). Other user keys are not passed on. */
@@ -93,6 +94,7 @@ export function mergeSandbox(generated: Obj, user: Obj): Obj {
   const out: Obj = { ...generated };
   if (user.enabled === false) out.enabled = false;
   out.allowUnsandboxedCommands = typeof user.allowUnsandboxedCommands === 'boolean' ? user.allowUnsandboxedCommands : false;
+  if (typeof user.autoAllowBashIfSandboxed === 'boolean') out.autoAllowBashIfSandboxed = user.autoAllowBashIfSandboxed;
   const excluded = union(user.excludedCommands);
   if (excluded.length) out.excludedCommands = excluded;
   out.filesystem = unionArrays(isObj(generated.filesystem) ? generated.filesystem : {}, user.filesystem);
