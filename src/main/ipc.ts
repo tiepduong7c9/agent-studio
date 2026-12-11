@@ -18,6 +18,7 @@ import {
 } from './providers/ssh'
 import type { ProjectProvider } from './providers/types'
 import { loadSavedHosts, removeHost, saveHost } from './remote-hosts'
+import { forgetHostSandbox } from './sandbox-host'
 import { libraryRoot } from './skills-library'
 
 // Several projects can be open at once — a local folder and one or more SSH
@@ -110,6 +111,7 @@ function disconnectHost(host: string): void {
     }
   }
   clearSshEngine(host)
+  forgetHostSandbox(`ssh:${host}`)
   acpHub?.releaseHost(`ssh:${host}`)
   const session = sshHosts.get(host)
   session?.client.end()

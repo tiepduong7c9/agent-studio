@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { FolderPlus, X } from 'lucide-react'
 import type { AgentInfo } from '../../../shared/acp'
 import { hostLabel } from '../session-format'
+import { SandboxNote } from './SandboxWarning'
 import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
 
@@ -206,6 +207,7 @@ export function AgentSettingsDialog() {
             Lives on {hostLabel(target.host)} · home <code>{agent.home}</code>
           </div>
         )}
+        {agent && <SandboxNote host={target.host} />}
         {agent && (
           <div className="agent-settings-section">
             <div className="agent-settings-label">Allowed folders</div>
