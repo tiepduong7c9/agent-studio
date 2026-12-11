@@ -6,9 +6,9 @@ export const ANIMALS = [
   'horse', 'cow', 'duck', 'chicken', 'hippo', 'bear', 'alpaca', 'frog', 'lion',
   'chick', 'fox', 'raccoon', 'sheep', 'zebra', 'hamster', 'pig', 'penguin', 'polar-bear',
   'giraffe', 'rhino', 'meerkat', 'yak', 'monkey', 'llama', 'bat', 'eagle', 'panda',
-  'capybara', 'bison', 'beaver', 'squirrel', 'otter', 'sunflower-lion', 'parrot', 'chipmunk', 'elephant',
+  'capybara', 'bison', 'beaver', 'squirrel', 'otter', 'sunflower-lion', 'parrot', 'red-squirrel', 'elephant',
   'deer', 'moose', 'koala', 'fennec', 'leopard', 'owl', 'serval', 'sloth', 'turkey',
-  'crocodile', 'turtle', 'alligator', 'rabbit', 'mouse', 'baboon', 'orangutan', 'ostrich', 'peacock'
+  'crocodile', 'turtle', 'alligator', 'rabbit', 'mouse', 'mandrill', 'orangutan', 'ostrich', 'peacock'
 ] as const
 export type Animal = (typeof ANIMALS)[number]
 
