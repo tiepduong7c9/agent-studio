@@ -338,5 +338,9 @@ export interface EngineModule {
   createSessionManagerClient(channel: any): ISessionManagerClient
   SOCKET_PATH: string
   SESSION_MANAGER_CHANNEL: string
+  /** Display version. */
   VERSION: string
+  /** Full identity, VERSION+BUILD_ID (build id = content hash of the engine).
+   *  Keys the daemon socket and the remote install dir. */
+  ENGINE_ID: string
 }
