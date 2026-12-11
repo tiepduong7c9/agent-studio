@@ -26,7 +26,7 @@ import * as path from 'path';
 import { nanoid } from 'nanoid';
 import { STATE_DIR } from '../constants.js';
 import { ACCOUNTS_DIR } from './accounts.js';
-import { homeSettingsFiles, mergeSandbox, readUserSandbox } from './agent-sandbox.js';
+import { homeSettingsFiles, mergeSandbox, readsAroundWrites, readUserSandbox } from './agent-sandbox.js';
 
 export const AGENTS_DIR = path.join(STATE_DIR, 'agents');
 const TRASH_DIR = path.join(AGENTS_DIR, '.trash');
@@ -331,7 +331,11 @@ export class AgentStore {
    *    only from --settings, i.e. this `settings` option);
    *  - a Read allow rule so those reads, and shell commands that read there,
    *    don't prompt;
-   *  - sandbox allowRead so sandboxed commands can read it.
+   *  - sandbox allowRead so sandboxed commands can read it. For a task whose
+   *    worktree or clone is inside the home, that is the home's contents
+   *    around them rather than the home itself (see readsAroundWrites: on
+   *    Linux the home would otherwise be bound read-only over the worktree,
+   *    and no command could start).
    *  The agent's own skills (<home>/.claude/skills) load in tasks through a
    *  small local plugin (see skillsPlugin); the front chat, whose cwd is the
    *  home, and plain task folders in the home load them as project skills
@@ -369,13 +373,22 @@ export class AgentStore {
     const allowRead = [...folders, ...readOnly, ...(agent.allowGh ? [path.join(home, '.config', 'gh')] : [])];
     const token = agent.allowGh ? ghToken() : null;
     const settingsFiles = homeSettingsFiles(agent.home);
+    // The session's cwd is writable anyway (Claude Code adds it); listed so
+    // the read list below is worked out around it too.
+    const cwd = task ? task.cwd : agent.home;
+    const allowWrite = [...new Set([cwd, ...folders])];
     const sandbox = mergeSandbox({
       enabled: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: true,
-      filesystem: { denyRead, allowRead, allowWrite: folders, denyWrite: settingsFiles },
+      filesystem: { denyRead, allowRead, allowWrite, denyWrite: settingsFiles },
       network: { allowedDomains: ['*'], ...(process.platform === 'darwin' ? { allowMachLookup: TRUST_SERVICES } : {}) },
     }, readUserSandbox(settingsFiles));
+    // No readable folder may contain a writable one: on Linux it would be
+    // bound read-only over it (see readsAroundWrites). A task's home is split
+    // around its worktree and clone.
+    const fsBlock = sandbox.filesystem as { allowRead?: string[]; allowWrite?: string[] };
+    fsBlock.allowRead = readsAroundWrites(fsBlock.allowRead ?? [], fsBlock.allowWrite ?? []);
     return {
       additionalDirectories: folders,
       ...(plugin ? { plugins: [{ type: 'local', path: plugin }] } : {}),

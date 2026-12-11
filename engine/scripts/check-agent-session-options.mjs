@@ -33,12 +33,42 @@ const repo = path.join(home, 'repos', 'proj');
 fs.mkdirSync(wt, { recursive: true });
 fs.writeFileSync(path.join(wt, '.git'), 'gitdir: elsewhere\n'); // a worktree's .git is a file
 fs.mkdirSync(repo, { recursive: true });
+fs.writeFileSync(path.join(home, 'ROLE.md'), '# Tester\n');
+fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+fs.writeFileSync(path.join(home, 'state', 'notes.md'), 'n\n');
+fs.mkdirSync(path.join(home, 'repos', 'other'), { recursive: true });
+fs.writeFileSync(path.join(home, 'repos', 'other', 'README'), 'r\n');
+fs.mkdirSync(path.join(home, 'work', 'old-task'), { recursive: true });
+fs.writeFileSync(path.join(home, 'work', 'old-task', 'file'), 'f\n');
+fs.mkdirSync(path.join(wt, '.claude'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'src.ts'), '\n');
 fs.writeFileSync(tasksFile, JSON.stringify([{ id: 'task-1', title: 'T', sid: null, cwd: wt, repo, branch: 'b', base: 'main', worktree: true, createdAt: '' }]));
 
 const settingsFiles = [path.join(home, '.claude', 'settings.json'), path.join(home, '.claude', 'settings.local.json')];
 const spellings = (p) => [...new Set([p, fs.realpathSync(p)])];
 
-function common(opts, readOnly) {
+const within = (p, dir) => { const rel = path.relative(dir, p); return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel)); };
+const readable = (fsb, f) => [...fsb.allowRead, ...fsb.allowWrite].some((r) => within(f, r));
+// The order Claude Code 2.1.322 uses on Linux inside a denied (tmpfs) region:
+// writes bound writable, then reads not inside a write bound read-only.
+function writableAfterBinds(fsb, p) {
+  const binds = [...fsb.allowWrite.map((w) => [w, true]), ...fsb.allowRead.filter((r) => !fsb.allowWrite.some((w) => within(r, w))).map((r) => [r, false])];
+  const last = binds.filter(([d]) => within(p, d)).at(-1);
+  return !!last && last[1];
+}
+function filesUnder(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f); else out.push(f);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+function common(opts, readOnly, cwd) {
   const { permissions, sandbox } = opts.settings;
   assert.equal(permissions.blockReadsOutsideWorkingDirectories, true);
   assert.equal(permissions.blockWritesOutsideWorkingDirectories, true);
@@ -46,10 +76,19 @@ function common(opts, readOnly) {
   assert.deepEqual(permissions.blockReadsExemptPaths, [...new Set(exempt)]);
   assert.deepEqual(permissions.allow, [...new Set(exempt)].map((p) => `Read(/${p}/**)`));
   assert.deepEqual(permissions.deny, settingsFiles.map((f) => `Edit(/${f})`));
-  // Read-only: nothing in the home becomes a working directory or writable.
+  // Read-only: nothing in the home becomes a working directory or writable
+  // (beyond the front chat's own cwd, which is the home).
   assert.ok(!opts.additionalDirectories.includes(home));
-  assert.ok(!sandbox.filesystem.allowWrite.includes(home));
-  for (const p of readOnly) assert.ok(sandbox.filesystem.allowRead.includes(p));
+  assert.equal(sandbox.filesystem.allowWrite.includes(home), cwd === home);
+  assert.ok(sandbox.filesystem.allowWrite.includes(cwd), 'the cwd is in allowWrite');
+  // Everything in the read-only paths stays readable to sandboxed commands.
+  for (const p of readOnly) for (const f of filesUnder(p)) assert.ok(readable(sandbox.filesystem, f), `${f} is readable`);
+  // Linux (bubblewrap) binds the writable paths and then the readable ones
+  // that aren't inside a writable path, read-only: the cwd must stay writable.
+  assert.ok(writableAfterBinds(sandbox.filesystem, cwd), `${cwd} stays writable in the Linux sandbox`);
+  for (const r of sandbox.filesystem.allowRead) {
+    for (const w of sandbox.filesystem.allowWrite) assert.ok(!(r !== w && within(w, r)), `readable ${r} contains writable ${w}`);
+  }
   assert.deepEqual(sandbox.filesystem.denyWrite, settingsFiles);
   assert.ok(sandbox.filesystem.denyRead.includes(path.join(HOME, '.agent-studio', 'accounts')));
   assert.ok(sandbox.filesystem.denyRead.includes(path.join(HOME, 'Documents')));
@@ -63,14 +102,16 @@ const print = (label, o) => { if (process.env.PRINT_SESSION_OPTIONS) console.log
 // Front chat: home readable, no plugin (it loads the home's skills itself).
 let front = store.sessionOptions(agent.id);
 print('front chat', front);
-common(front, [home]);
+common(front, [home], home);
 assert.equal(front.plugins, undefined);
 
 // Task without skills: home readable, the clone writable, no plugin.
 let task = store.sessionOptions(agent.id, 'task-1');
-common(task, [home]);
+common(task, [home], wt);
 assert.deepEqual(task.additionalDirectories, [repo]);
-assert.deepEqual(task.settings.sandbox.filesystem.allowWrite, [repo]);
+assert.deepEqual(task.settings.sandbox.filesystem.allowWrite, [wt, repo]);
+// The home itself isn't readable as a whole: it would cover the worktree.
+assert.ok(!task.settings.sandbox.filesystem.allowRead.includes(home));
 assert.equal(task.plugins, undefined);
 
 // Task with skills: a plugin outside the home that links to them, readable too.
@@ -84,7 +125,7 @@ assert.deepEqual(task.plugins, [{ type: 'local', path: plugin }]);
 assert.equal(fs.readlinkSync(path.join(plugin, 'skills')), path.join(home, '.claude', 'skills'));
 assert.equal(JSON.parse(fs.readFileSync(path.join(plugin, '.claude-plugin', 'plugin.json'), 'utf8')).name, 'agent');
 assert.ok(fs.existsSync(path.join(plugin, 'skills', 'demo', 'SKILL.md')));
-common(task, [home, plugin]);
+common(task, [home, plugin], wt);
 // The front chat still gets no plugin.
 assert.equal(store.sessionOptions(agent.id).plugins, undefined);
 
@@ -93,7 +134,7 @@ const plain = path.join(home, 'work', 'task-2');
 fs.mkdirSync(plain, { recursive: true });
 fs.writeFileSync(tasksFile, JSON.stringify([...JSON.parse(fs.readFileSync(tasksFile, 'utf8')), { id: 'task-2', title: 'P', sid: null, cwd: plain, createdAt: '' }]));
 assert.equal(store.sessionOptions(agent.id, 'task-2').plugins, undefined);
-common(store.sessionOptions(agent.id, 'task-2'), [home]);
+common(store.sessionOptions(agent.id, 'task-2'), [home], plain);
 
 // The user's override turns auto-allow off.
 fs.writeFileSync(settingsFiles[0], JSON.stringify({ sandbox: { autoAllowBashIfSandboxed: false } }));
