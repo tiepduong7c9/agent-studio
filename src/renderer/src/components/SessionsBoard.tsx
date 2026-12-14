@@ -2,7 +2,8 @@ import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState 
 import { AlarmClock, Ellipsis, Mail, Pin } from 'lucide-react'
 import { create } from 'zustand'
 import type { SessionMeta } from '../../../shared/acp'
-import { useSessionsStore } from '../acp/sessions-store'
+import { useAttention, useNeedsYou, useSessionsStore } from '../acp/sessions-store'
+import { isSnoozed, laneFor, type Lane } from '../needs-you'
 import { useCaptureStore, type Capture } from '../capture-store'
 import { hostLabel, projectLabel, relTime, scheduleLabel, sessionActivity } from '../session-format'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -32,8 +33,8 @@ const PIN_W = 212
 const PIN_MORE_W = 98
 const PIN_GAP = 8
 
-/** What a card is doing, from most to least urgent. Every session is exactly one. */
-export type Lane = 'needs' | 'running' | 'scheduled' | 'idle'
+/** What a card is doing, from most to least urgent. Every session is exactly one
+ *  (Lane, laneFor: needs-you.ts). */
 const LANE_RANK: Record<Lane, number> = { needs: 0, running: 1, scheduled: 2, idle: 3 }
 
 type Filter = 'all' | 'active' | 'needs'
@@ -43,23 +44,10 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'needs', label: 'Needs me' }
 ]
 
-// "Later" on a waiting card: take it out of "Needs me" without answering it.
-// Kept for the app's lifetime (not persisted) and only while the session is
-// still waiting — once it moves on, a later prompt asks afresh.
-export const useSnoozeStore = create<{
-  snoozed: Record<string, true>
-  snooze: (sid: string) => void
-  keepOnly: (sids: Set<string>) => void
-}>((set) => ({
-  snoozed: {},
-  snooze: (sid) => set((s) => ({ snoozed: { ...s.snoozed, [sid]: true } })),
-  keepOnly: (sids) =>
-    set((s) => {
-      const ids = Object.keys(s.snoozed)
-      if (ids.every((id) => sids.has(id))) return s
-      return { snoozed: Object.fromEntries(ids.filter((id) => sids.has(id)).map((id) => [id, true])) }
-    })
-}))
+// "Later" on a waiting card takes it out of "Needs me" without answering it:
+// useSessionsStore().snooze. Kept for the app's lifetime (not persisted) and
+// only while the session is still waiting — once it moves on, a later prompt
+// asks afresh (see needs-you.ts).
 
 // The board's filter and search live in the title bar while the board is open,
 // so they're shared state rather than the board's own. Kept for the app's
@@ -103,9 +91,9 @@ export function BoardSearch() {
 export function BoardFilters({ sessions }: { sessions: SessionMeta[] }) {
   const filter = useBoardStore((s) => s.filter)
   const setFilter = useBoardStore((s) => s.setFilter)
-  const doneSessions = useSessionsStore((s) => s.doneSessions)
+  const attention = useAttention()
   const needs = useBoardNeedsCount(sessions)
-  const active = sessions.filter((s) => laneOf(s, !!doneSessions[s.id]) !== 'idle').length
+  const active = sessions.filter((s) => laneFor(s, attention) !== 'idle').length
   const count: Record<Filter, number | null> = { all: null, active, needs }
   return (
     <div className="board-filters" role="tablist">
@@ -128,9 +116,7 @@ export function BoardFilters({ sessions }: { sessions: SessionMeta[] }) {
 /** How many sessions the board's "Needs me" filter would show — for the
  *  board icon's badge. */
 export function useBoardNeedsCount(sessions: SessionMeta[]): number {
-  const doneSessions = useSessionsStore((s) => s.doneSessions)
-  const snoozed = useSnoozeStore((s) => s.snoozed)
-  return sessions.filter((s) => laneOf(s, !!doneSessions[s.id]) === 'needs' && !snoozed[s.id]).length
+  return useNeedsYou(sessions).length
 }
 
 interface Props {
@@ -177,13 +163,6 @@ interface Column {
   cards: Card[]
   /** Card counts per lane, before the filter — the column's summary line. */
   counts: Record<Lane, number>
-}
-
-export function laneOf(s: SessionMeta, done: boolean): Lane {
-  if (s.status === 'exited' || s.claudeStatus === 'waiting' || done) return 'needs'
-  if (s.claudeStatus === 'working') return 'running'
-  if (s.schedule) return 'scheduled'
-  return 'idle'
 }
 
 /** "1 running · 1 needs you · 5 idle" — the non-zero lanes, most urgent first. */
@@ -558,7 +537,7 @@ function BoardColumn({
 } & Pick<Props, 'onSelectSession' | 'onNewSessionOnHost' | 'onDisconnectRemote' | 'onReconnectRemote'>) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [showAllIdle, setShowAllIdle] = useState(false)
-  const snooze = useSnoozeStore((s) => s.snooze)
+  const snooze = useSessionsStore((s) => s.snooze)
   const offline = col.state === 'offline'
   const total = col.counts.needs + col.counts.running + col.counts.scheduled + col.counts.idle
 
@@ -666,15 +645,13 @@ export function SessionsBoard({
   onDeleteSession,
   onClose
 }: Props) {
-  const doneSessions = useSessionsStore((s) => s.doneSessions)
+  const attention = useAttention()
   const capturesBySid = useCaptureStore((s) => s.capturesBySid)
   const sessionTag = useViewPrefsStore((s) => s.sessionTag)
   const tags = useTagsStore((s) => s.tags)
   const pinnedSessions = useViewPrefsStore((s) => s.pinnedSessions)
   const pinnedMeta = useViewPrefsStore((s) => s.pinnedMeta)
   const togglePin = useViewPrefsStore((s) => s.togglePin)
-  const snoozed = useSnoozeStore((s) => s.snoozed)
-  const keepSnoozed = useSnoozeStore((s) => s.keepOnly)
   const filter = useBoardStore((s) => s.filter)
   const query = useBoardStore((s) => s.query)
   const setQuery = useBoardStore((s) => s.setQuery)
@@ -697,10 +674,6 @@ export function SessionsBoard({
     return () => clearInterval(t)
   }, [refreshGitInfo])
 
-  // A snooze only covers the prompt it was given for.
-  useEffect(() => {
-    keepSnoozed(new Set(sessions.filter((s) => s.claudeStatus === 'waiting').map((s) => s.id)))
-  }, [sessions, keepSnoozed])
 
   // Escape clears the search first, then closes the board. Skipped while a
   // dialog or menu owns the keyboard (it handles its own Escape).
@@ -742,13 +715,12 @@ export function SessionsBoard({
       const cards: Card[] = []
       for (const s of sessions) {
         if ((s.host ?? null) !== host) continue
-        const done = !!doneSessions[s.id]
         const card: Card = {
           s,
-          lane: laneOf(s, done),
-          done,
-          doneAt: doneSessions[s.id],
-          snoozed: !!snoozed[s.id],
+          lane: laneFor(s, attention),
+          done: !!attention.done[s.id],
+          doneAt: attention.done[s.id],
+          snoozed: isSnoozed(s, attention),
           pinned: !!pinnedSessions[s.id]
         }
         counts[card.lane]++
@@ -783,8 +755,10 @@ export function SessionsBoard({
     sessions,
     remoteHosts,
     engineStatus,
-    doneSessions,
-    snoozed,
+    // useAttention() is a fresh object each render; its parts are stable.
+    attention.done,
+    attention.seenExited,
+    attention.snoozed,
     capturesBySid,
     sessionTag,
     tags,

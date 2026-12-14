@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ChevronRight, Plus, SquareKanban } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
-import { useSessionsStore } from '../acp/sessions-store'
+import { useAttention, useSessionsStore } from '../acp/sessions-store'
 import { useCharactersStore, useSessionCharacter, type Character } from '../characters-store'
+import { isSnoozed, laneFor } from '../needs-you'
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../session-format'
-import { laneOf, useSnoozeStore } from './SessionsBoard'
 import { CharacterAvatar, displayTitle, type AvatarMotion } from './CharacterAvatar'
 import { renderTitle } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
@@ -27,15 +27,16 @@ const RECENT_LIMIT = 12
  *  running. Kept in session-list order rather than by activity, so rows don't
  *  reshuffle each time you switch sessions. */
 export function useActiveSessions(sessions: SessionMeta[], excludeSid: string | null) {
-  const doneSessions = useSessionsStore((s) => s.doneSessions)
-  const snoozed = useSnoozeStore((s) => s.snoozed)
+  const attention = useAttention()
   const needs: SessionMeta[] = []
   const running: SessionMeta[] = []
   const scheduled: SessionMeta[] = []
   for (const s of sessions) {
     if (s.id === excludeSid) continue
-    const lane = laneOf(s, !!doneSessions[s.id])
-    if (lane === 'needs' && !snoozed[s.id]) needs.push(s)
+    // A snoozed prompt drops out of "Needs you" but isn't running either.
+    if (isSnoozed(s, attention)) continue
+    const lane = laneFor(s, attention)
+    if (lane === 'needs') needs.push(s)
     else if (lane === 'running') running.push(s)
     else if (lane === 'scheduled') scheduled.push(s)
   }

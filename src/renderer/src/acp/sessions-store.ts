@@ -1,5 +1,13 @@
 import { create } from 'zustand'
-import type { ProjectConversations, SessionMeta } from '../../../shared/acp'
+import type { ClaudeStatus, ProjectConversations, SessionMeta } from '../../../shared/acp'
+import {
+  applySessions,
+  markViewed,
+  needsYouList,
+  pruneAttention,
+  type Attention,
+  type Viewing
+} from '../needs-you'
 
 // Live session list, kept in sync with the engine via window.studio.acp.onSessions.
 
@@ -19,13 +27,37 @@ interface SessionsStore {
    *  viewed. The value is the completion time (ms epoch), so the row can show
    *  how long ago the turn finished. Per-viewer UI state, deliberately kept out
    *  of the engine's shared claudeStatus (which can't know which session this
-   *  window is looking at). */
+   *  window is looking at). See needs-you.ts. */
   doneSessions: Record<string, number>
+  /** Exited sessions already looked at — they no longer need you. */
+  seenExited: Record<string, true>
+  /** Waiting prompts put off with "Later" on the board (app lifetime only). */
+  snoozed: Record<string, true>
   setSessions: (sessions: SessionMeta[]) => void
   setProjects: (projects: ProjectConversations[]) => void
   setHostStatus: (hostKey: string, status: EngineStatus) => void
-  markDone: (sid: string) => void
-  clearDone: (sid: string) => void
+  /** Fold a new session list into done / seen-exited / snoozed. */
+  applyAttention: (prev: ReadonlyMap<string, ClaudeStatus | undefined>, viewing: Viewing) => void
+  /** The user is looking at this session. */
+  markViewed: (sid: string) => void
+  snooze: (sid: string) => void
+  pruneAttention: (live: ReadonlySet<string>) => void
+}
+
+const attentionOf = (s: SessionsStore): Attention => ({
+  done: s.doneSessions,
+  seenExited: s.seenExited,
+  snoozed: s.snoozed
+})
+
+/** Store patch for a new attention state (nothing when unchanged). */
+function patch(s: SessionsStore, next: Attention): Partial<SessionsStore> {
+  if (next.done === s.doneSessions && next.seenExited === s.seenExited && next.snoozed === s.snoozed) return {}
+  return {
+    doneSessions: next.done as Record<string, number>,
+    seenExited: next.seenExited as Record<string, true>,
+    snoozed: next.snoozed as Record<string, true>
+  }
 }
 
 export const useSessionsStore = create<SessionsStore>((set) => ({
@@ -33,18 +65,28 @@ export const useSessionsStore = create<SessionsStore>((set) => ({
   projects: [],
   engineStatus: {},
   doneSessions: {},
+  seenExited: {},
+  snoozed: {},
   setSessions: (sessions) => set({ sessions }),
   setProjects: (projects) => set({ projects }),
   setHostStatus: (hostKey, status) =>
     set((s) => ({ engineStatus: { ...s.engineStatus, [hostKey]: status } })),
-  markDone: (sid) =>
-    // Keep the first completion time if already marked (a re-broadcast of the
-    // same idle status shouldn't reset "finished N ago").
-    set((s) => (s.doneSessions[sid] ? s : { doneSessions: { ...s.doneSessions, [sid]: Date.now() } })),
-  clearDone: (sid) =>
-    set((s) => {
-      if (!s.doneSessions[sid]) return s
-      const { [sid]: _, ...rest } = s.doneSessions
-      return { doneSessions: rest }
-    }),
+  applyAttention: (prev, viewing) =>
+    set((s) => patch(s, applySessions(attentionOf(s), prev, s.sessions, viewing, Date.now()))),
+  markViewed: (sid) => set((s) => patch(s, markViewed(attentionOf(s), sid, s.sessions))),
+  snooze: (sid) => set((s) => (s.snoozed[sid] ? {} : { snoozed: { ...s.snoozed, [sid]: true } })),
+  pruneAttention: (live) => set((s) => patch(s, pruneAttention(attentionOf(s), live)))
 }))
+
+/** The attention state, for the needs-you helpers in needs-you.ts. */
+export function useAttention(): Attention {
+  const done = useSessionsStore((s) => s.doneSessions)
+  const seenExited = useSessionsStore((s) => s.seenExited)
+  const snoozed = useSessionsStore((s) => s.snoozed)
+  return { done, seenExited, snoozed }
+}
+
+/** Sessions that need you, in list order. */
+export function useNeedsYou(sessions: SessionMeta[]): SessionMeta[] {
+  return needsYouList(sessions, useAttention())
+}
