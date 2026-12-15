@@ -487,6 +487,7 @@ export function SessionsPanel({
   onReconnectRemote
 }: Props) {
   const doneSessions = useSessionsStore((s) => s.doneSessions)
+  const seenExited = useSessionsStore((s) => s.seenExited)
   const unreadSessions = useViewPrefsStore((s) => s.unreadSessions)
   const toggleUnread = useViewPrefsStore((s) => s.toggleUnread)
   const sessionTag = useViewPrefsStore((s) => s.sessionTag)
@@ -566,7 +567,8 @@ export function SessionsPanel({
         pinned.push(s)
         continue
       }
-      if (s.status === 'exited') needs.push(s)
+      // An exited session needs you until you've looked at it (needs-you.ts).
+      if (s.status === 'exited') (seenExited[s.id] ? idle : needs).push(s)
       else if (s.status === 'suspended') parked.push(s)
       else if (s.claudeStatus === 'working') working.push(s)
       else if (s.claudeStatus === 'waiting') needs.push(s)
@@ -596,7 +598,7 @@ export function SessionsPanel({
     convs.sort((a, b) => b.conv.mtime - a.conv.mtime)
 
     return { pinned, needs, working, later, idle, parked, convs }
-  }, [sessions, projects, pinnedSessions, doneSessions, unreadSessions])
+  }, [sessions, projects, pinnedSessions, doneSessions, seenExited, unreadSessions])
 
   // Search: free-text across the whole list, matching title / project path /
   // host. The whole cwd is searched, not just its basename, so a repo name

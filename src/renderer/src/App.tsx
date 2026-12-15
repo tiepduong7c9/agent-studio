@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AcpConversation, ProjectConversations, SessionMeta } from '../../shared/acp'
+import type { AcpConversation, ClaudeStatus, ProjectConversations, SessionMeta } from '../../shared/acp'
 import type { ProjectInfo, ProjectKind } from '../../shared/types'
 import { workspaceId } from '../../shared/types'
 import { useAcpStore } from './acp/store'
@@ -187,39 +187,53 @@ export function App() {
   const viewedSidRef = useRef(viewedSid)
   viewedSidRef.current = viewedSid
 
-  // Looking at a session's chat clears its "done" (unread-completion) marker.
-  // Deliberately not cleared on mere window refocus, so a session that finished
-  // while you were away still reads as "done" when you come back, until you
-  // actually visit it or start a new turn.
+  // Whether the window has focus. Together with viewedSid it says which session
+  // the user is actually looking at.
+  const [windowFocused, setWindowFocused] = useState(() => document.hasFocus())
   useEffect(() => {
-    if (viewedSid) useSessionsStore.getState().clearDone(viewedSid)
-  }, [viewedSid])
+    const on = () => setWindowFocused(true)
+    const off = () => setWindowFocused(false)
+    window.addEventListener('focus', on)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('focus', on)
+      window.removeEventListener('blur', off)
+    }
+  }, [])
+
+  // Looking at a session's chat (by any route: roster, switcher, banner, board,
+  // tab, the session restored at startup) marks it seen: its "done" marker goes,
+  // and an exited session leaves "Needs you". Coming back to the window counts
+  // too — a session that finished on screen while you were in another app is
+  // seen once you return to it. Re-run when its marker appears, in case it
+  // lands while you're already looking.
+  const viewedNeedsMark = useSessionsStore((s) =>
+    viewedSid ? !!s.doneSessions[viewedSid] || (s.sessions.find((x) => x.id === viewedSid)?.status === 'exited' && !s.seenExited[viewedSid]) : false
+  )
+  useEffect(() => {
+    if (viewedSid && windowFocused) useSessionsStore.getState().markViewed(viewedSid)
+  }, [viewedSid, windowFocused, viewedNeedsMark])
 
   // Watch the session list for a working → idle transition (a finished turn).
   // The engine mirrors claudeStatus onto every session's meta and broadcasts it
   // regardless of which session the UI is attached to, so this catches
   // background sessions — the per-session event stream does not (it only flows
   // while a session is attached/viewed). A turn that finishes while the session
-  // isn't being watched flips it to "done"; starting a new turn clears it.
-  const prevClaudeStatus = useRef<Map<string, string | undefined>>(new Map())
+  // isn't being watched flips it to "done"; starting a new turn clears it (see
+  // applySessions in needs-you.ts).
+  const prevClaudeStatus = useRef<Map<string, ClaudeStatus | undefined>>(new Map())
   useEffect(() => {
     const prev = prevClaudeStatus.current
-    const { markDone, clearDone } = useSessionsStore.getState()
     // OS notifications are only useful when the app isn't in front of the user;
     // if the window is focused we never send one (regardless of which session's
     // tab is active). The "done" marker is separate — it's per-session, so it
-    // still uses `watching` (this session's chat on screen *and* window focused).
+    // uses this session's chat on screen *and* the window focused.
     const focused = document.hasFocus()
+    useSessionsStore.getState().applyAttention(prev, { sid: viewedSidRef.current, focused })
     for (const s of sessions) {
       const before = prev.get(s.id)
       const now = s.claudeStatus
-      const watching = viewedSidRef.current === s.id && focused
-      if (before === 'working' && now === 'idle') {
-        if (!watching) markDone(s.id)
-        if (!focused) notifySession(s.id, s.name, 'done')
-      } else if (now === 'working') {
-        clearDone(s.id)
-      }
+      if (before === 'working' && now === 'idle' && !focused) notifySession(s.id, s.name, 'done')
       // A turn that pauses for input (permission prompt) flips to "waiting".
       // Guard on a known prior status so sessions already waiting when the app
       // starts don't fire a notification on first observation.
@@ -453,6 +467,7 @@ export function App() {
     useCaptureStore.getState().pruneCaptures(live)
     useCharactersStore.getState().pruneAssignments(live)
     useBookmarksStore.getState().prune(live)
+    useSessionsStore.getState().pruneAttention(live)
   }, [sessions, pruneChats, remoteHosts, engineStatus, savedHostsResolved])
 
   // An agent's task sessions appear on their own (it starts them): give them the agent's face.

@@ -1022,12 +1022,56 @@ class AcpSession {
     }
     if (optionId) fn({ outcome: { outcome: 'selected', optionId } });
     else fn({ outcome: { outcome: 'cancelled' } });
-    // Back to working; the turn continues. If the turn was actually finished the
-    // next prompt result will flip us to idle.
+    this._afterPromptAnswered();
+  }
+
+  // An approval/form was answered. Another one still open keeps us 'waiting'
+  // (parallel tool calls can ask at once). Otherwise back to working; the turn
+  // continues, and if it was actually finished the next prompt result flips us
+  // to idle.
+  _afterPromptAnswered() {
+    if (this._pending.size || this._pendingElicit.size) { this._setStatus('waiting'); return; }
     this._setStatus('working');
     // A permission raised by drained background work (after prompt() resolved)
     // has no in-flight turn to return us to idle — arm the debounce ourselves.
     if (!this._promptInFlight) this._armBackgroundIdle();
+  }
+
+  // Answer every open approval/form as cancelled. Used when the turn they belong
+  // to is over (cancelled, finished or errored without them, thread reset): the
+  // adapter no longer waits on them, so left open they'd pin the status at
+  // 'waiting' — and 'waiting' makes us ignore the SDK's idle — until the next
+  // prompt. Returns whether anything was open.
+  _cancelOpenPrompts() {
+    if (!this._pending.size && !this._pendingElicit.size) return false;
+    for (const [id, fn] of this._pending) {
+      for (const h of this.history) if (h.type === 'acp_permission' && h.requestId === id) h.resolved = '__cancelled__';
+      fn({ outcome: { outcome: 'cancelled' } });
+    }
+    this._pending.clear();
+    for (const [id, fn] of this._pendingElicit) {
+      for (const h of this.history) if (h.type === 'acp_elicitation' && h.requestId === id) h.resolved = { action: 'cancel' };
+      fn({ action: 'cancel' });
+    }
+    this._pendingElicit.clear();
+    return true;
+  }
+
+  // After _cancelOpenPrompts(): land where the status would have been without
+  // the stale prompt. With the turn over, an SDK idle already seen (and ignored
+  // because we were 'waiting') settles us now; otherwise go back to working and
+  // let the turn's own idle / the debounce settle it.
+  _settleAfterStalePrompts() {
+    if (this._pending.size || this._pendingElicit.size) return;
+    if (this.claudeStatus !== 'waiting' && this.claudeStatus !== 'working') return;
+    if (!this._promptInFlight && this._sdkStateAuthoritative && this._sdkIdle && !this._activeTasks.size) {
+      this._setStatus('idle');
+      return;
+    }
+    if (this.claudeStatus === 'waiting') {
+      this._setStatus('working');
+      if (!this._promptInFlight) this._armBackgroundIdle();
+    }
   }
 
   // The agent is asking the user to fill in a form — AskUserQuestion, or an MCP
@@ -1058,8 +1102,7 @@ class AcpSession {
       if (h.type === 'acp_elicitation' && h.requestId === requestId) h.resolved = res;
     }
     fn(res);
-    this._setStatus('working');
-    if (!this._promptInFlight) this._armBackgroundIdle();
+    this._afterPromptAnswered();
   }
 
   // blocks: ACP ContentBlock[] (e.g. [{ type: 'text', text: '...' }])
@@ -1089,6 +1132,13 @@ class AcpSession {
       // once all background work has drained) settles the status. Clear the run gate
       // so a local command that never reports 'running' still honors its trailing idle.
       this._pendingRun = false;
+      // An interrupted turn can come back while one of its approvals is still
+      // open (the adapter stops waiting on it): close it so 'waiting' doesn't
+      // outlive the turn.
+      if (res.stopReason === 'cancelled') {
+        this._cancelOpenPrompts();
+        this._settleAfterStalePrompts();
+      }
       // Fallback path (older adapter, no SDK state forwarded): prompt() resolves at
       // the turn's terminal result but the adapter keeps draining background work
       // (issue #773). Don't flip straight to idle — that edge fires a premature
@@ -1120,11 +1170,16 @@ class AcpSession {
     if (this._conn && this.acpSessionId) {
       Promise.resolve(this._conn.cancel({ sessionId: this.acpSessionId })).catch(() => {});
     }
+    // ACP: after session/cancel the client answers every open permission request
+    // as cancelled. Left open, an approval would keep the session 'waiting'
+    // ("Needs you") after the user stopped the turn.
+    if (this._cancelOpenPrompts()) this._settleAfterStalePrompts();
   }
 
   // ── Conversation management (Claude-style new / resume) ───────────────────
   // Clears the live thread and tells listeners to start fresh.
   _resetThread() {
+    this._cancelOpenPrompts();       // the conversation they belonged to is gone
     this.history = [];
     this._historySizes = [];
     this._historyBytes = 0;

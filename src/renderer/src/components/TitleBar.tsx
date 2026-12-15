@@ -6,7 +6,8 @@ import { useCaptureStore, type Capture } from '../capture-store'
 import { hostLabel, projectLabel, relTime, sessionActivity } from '../session-format'
 import { useViewPrefsStore } from '../view-prefs-store'
 import { useActiveSessions } from './SessionRoster'
-import { BoardFilters, BoardSearch, laneOf } from './SessionsBoard'
+import { BoardFilters, BoardSearch } from './SessionsBoard'
+import { laneOf } from '../needs-you'
 import { CaptureBadges, ControllerBadge, renderTitle } from './SessionsPanel'
 import { SessionLinksButton } from './SessionLinksButton'
 import { TagButton, useSessionMenu } from './session-actions'
@@ -61,9 +62,10 @@ const NO_CAPTURES: Capture[] = []
 
 function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; menu: ReturnType<typeof useSessionMenu> }) {
   const done = useSessionsStore((st) => !!st.doneSessions[s.id])
+  const seenExited = useSessionsStore((st) => !!st.seenExited[s.id])
   const captures = useCaptureStore((st) => st.capturesBySid[s.id]) ?? NO_CAPTURES
   const unread = useViewPrefsStore((st) => !!st.unreadSessions[s.id])
-  const lane = laneOf(s, done)
+  const lane = laneOf(s, done, seenExited)
   const status = menu.busy ? { cls: 'idle', text: `${menu.busy}…` } : sessionStatus(s, done)
   const character = useSessionCharacter(s.id)
   const tip = `${character.name.trim() ? `${characterTitle(character)}\n` : ''}${s.name}\n${s.cwd} — switch session (Ctrl+E)`
