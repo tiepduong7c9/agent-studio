@@ -15,8 +15,6 @@ import { RightPanel, type PanelTab } from './components/RightPanel'
 import { SessionRoster } from './components/SessionRoster'
 import { Banner } from './components/Banner'
 import { NeedsYouBanner } from './components/NeedsYouBanner'
-import { SandboxBanners, SandboxFixDialog } from './components/SandboxWarning'
-import { startSandboxSync } from './sandbox-store'
 import { NewAgentDialog } from './components/NewAgentDialog'
 import { AgentSettingsDialog, DeleteAgentDialog } from './components/AgentSettingsDialog'
 import { ActivityBar } from './components/ActivityBar'
@@ -382,9 +380,6 @@ export function App() {
 
   // Derive PR/ticket badges from loaded conversations into the persisted cache.
   useCaptureSync()
-
-  // Per-host sandbox prerequisite checks, pushed by main on connect.
-  useEffect(() => startSandboxSync(), [])
 
   // Route engine push events into the stores, and seed the session list.
   useEffect(() => {
@@ -880,13 +875,11 @@ export function App() {
       )}
       <AgentSettingsDialog />
       <DeleteAgentDialog />
-      <SandboxFixDialog />
       {error && (
         <Banner tone="error" onDismiss={() => setError(null)}>
           {error}
         </Banner>
       )}
-      <SandboxBanners />
       <NeedsYouBanner
         sessions={sessions}
         currentSid={titleSession?.id ?? null}

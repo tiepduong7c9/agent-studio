@@ -261,7 +261,14 @@ export class SessionManager {
   // State-changing ops resume a suspended session first, so selecting a mode/model
   // or starting/switching a conversation before the first prompt (e.g. right after
   // a daemon restart) reaches a started adapter instead of being silently dropped.
-  setMode(id: string, modeId: string): void { this._ensureRunning(id)?.acp.setMode(modeId); }
+  setMode(id: string, modeId: string): void {
+    const rec = this._ensureRunning(id);
+    if (!rec) return;
+    // An agent session keeps a mode the user picked instead of going back to
+    // auto at its next start (see _newAcp).
+    if (rec.meta.agentId && !rec.meta.modeChosen) { rec.meta.modeChosen = true; this._persist(); }
+    rec.acp.setMode(modeId);
+  }
   setModel(id: string, modelId: string): void { this._ensureRunning(id)?.acp.setModel(modelId); }
   setEffort(id: string, effortId: string): void { this._ensureRunning(id)?.acp.setEffort(effortId); }
   listConversations(id: string): Promise<AcpConversation[]> {
@@ -469,6 +476,8 @@ export class SessionManager {
       mcpServers: this._mcpServers(meta),
       systemPrompt: agentId ? () => this.agents.systemPrompt(agentId, agentTask) : null,
       sessionOptions: agentId ? () => this.agents.sessionOptions(agentId, agentTask) : null,
+      // Agent sessions run in auto mode, until the user picks another mode.
+      initialMode: agentId ? () => (meta.modeChosen ? null : 'auto') : null,
     });
   }
 

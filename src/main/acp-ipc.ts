@@ -21,7 +21,6 @@ import {
   type Engine
 } from './engine'
 import { createStudioTools } from './studio-tools'
-import { checkHostSandbox, knownSandboxChecks } from './sandbox-host'
 import {
   addCollectedKeys,
   approvePendingSkill,
@@ -160,9 +159,6 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
       // leaving its status undefined and the renderer unable to tell it had
       // finished loading its sessions.
       send('acp:engine-status', { hostKey: hc.key, connected: true })
-      // Can agent commands be sandboxed there? Cached per connection, never
-      // awaited: a slow or failing probe mustn't hold up the connect.
-      void checkHostSandbox(hc.key).then((r) => { if (r.checked) send('sandbox:status', r) })
       return e
     })()
     hc.connecting = p
@@ -242,14 +238,6 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
     }
     hc.reconnecting = false
   }
-
-  // Sandbox prerequisite checks (see shared/sandbox-check.ts).
-  ipcMain.handle('sandbox:list', () => knownSandboxChecks())
-  ipcMain.handle('sandbox:check', async (_e, hostKey: string) => {
-    const r = await checkHostSandbox(hostKey, true)
-    if (r.checked) send('sandbox:status', r)
-    return r
-  })
 
   ipcMain.handle('acp:list', async () => {
     await ensureAll()

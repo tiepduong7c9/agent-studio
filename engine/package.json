@@ -13,7 +13,7 @@
     "pack": "node esbuild.mjs && node scripts/pack.mjs",
     "smoke": "node esbuild.mjs && node dist/smoke.js",
     "smoke:acp": "node esbuild.mjs && node dist/smoke-acp.js",
-    "check:sandbox": "node scripts/check-agent-sandbox.mjs",
+    "check:agent-home": "node scripts/check-agent-home.mjs",
     "check:daemons": "node scripts/check-daemon-retire.mjs"
   },
   "dependencies": {

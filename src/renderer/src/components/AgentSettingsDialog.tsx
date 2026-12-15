@@ -3,14 +3,13 @@ import { create } from 'zustand'
 import { FolderPlus, X } from 'lucide-react'
 import type { AgentInfo } from '../../../shared/acp'
 import { hostLabel } from '../session-format'
-import { SandboxNote } from './SandboxWarning'
 import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
 
 // An agent's allowed folders: the only places on its host its sessions may
-// use besides its home. The engine enforces them (Claude Code's file tools
-// refuse other paths; shell commands run sandboxed, kept out of the user's
-// personal folders and writing only inside these).
+// use besides its home. Claude Code's file tools can't edit other paths; the
+// rest is kept to them by Read deny rules, auto mode and the agent's
+// instructions.
 
 type AgentTarget = { id: string; host: string | null }
 
@@ -159,7 +158,7 @@ export function GhToggle({ value, onChange, disabled }: { value: boolean; onChan
 }
 
 export const FOLDERS_HELP =
-  'Its sessions can read and write only its home and these folders. Other files are off limits, and its commands are kept out of your Desktop, Documents, Downloads and other personal folders.'
+  "Its sessions work only in its home and these folders. Its file tools can't edit other paths, reading keys and logins is denied, and its instructions and auto mode keep it away from your other files."
 
 export function AgentSettingsDialog() {
   const target = useAgentSettingsStore((s) => s.target)
@@ -207,7 +206,6 @@ export function AgentSettingsDialog() {
             Lives on {hostLabel(target.host)} · home <code>{agent.home}</code>
           </div>
         )}
-        {agent && <SandboxNote host={target.host} />}
         {agent && (
           <div className="agent-settings-section">
             <div className="agent-settings-label">Allowed folders</div>
@@ -218,10 +216,10 @@ export function AgentSettingsDialog() {
             <div className="agent-settings-label">Tools</div>
             <GhToggle value={allowGh} onChange={setAllowGh} disabled={busy} />
             <div className="agent-settings-help">
-              Sandbox overrides (<code>allowUnsandboxedCommands</code>, <code>excludedCommands</code>, extra
-              filesystem/network entries) come from the <code>sandbox</code> block in{' '}
-              <code>{agent.home}/.claude/settings.json</code> or <code>settings.local.json</code>. Edit them by hand;
-              the agent can't. They apply to its chat and tasks from their next session start.
+              Its sessions run in auto mode. Permission rules come from{' '}
+              <code>{agent.home}/.claude/settings.json</code> (and <code>settings.local.json</code>), and its
+              instructions from <code>CLAUDE.md</code> there. Edit them by hand; the agent can't change its settings
+              files. They apply to its chat and tasks from their next session start.
             </div>
             {changed && (
               <div className="agent-settings-help">
