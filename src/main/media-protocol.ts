@@ -112,7 +112,7 @@ async function serve(request: Request): Promise<Response> {
   })
 }
 
-type Resolved =
+export type Resolved =
   | { provider: ProjectProvider; filePath: string }
   | { error: string; status: number }
 
@@ -131,8 +131,9 @@ function resolveStream(url: URL): Resolved {
  * root, so a directory (or the bare root) falls back to its index.html the way
  * a web server would. Paths that climb out of the root are refused here rather
  * than left to the provider, since a previewed page picks its own URLs.
+ * Also used to open a previewed page's links to project files in the viewer.
  */
-async function resolveSite(url: URL): Promise<Resolved> {
+export async function resolveSite(url: URL): Promise<Resolved> {
   const provider = getProviderByWsHost(url.hostname)
   if (!provider) return { error: 'Project is not open', status: 404 }
   // Windows roots arrive with backslashes; both providers accept forward

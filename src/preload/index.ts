@@ -153,6 +153,13 @@ const api = {
     ipcRenderer.on('app:notification-activate', h)
     return () => ipcRenderer.removeListener('app:notification-activate', h)
   },
+  /** A link in the HTML preview points at another project file; open it in the
+   *  file viewer. Returns an unsubscribe fn. */
+  onPreviewOpenFile: (cb: (target: { wsId: string; path: string }) => void): (() => void) => {
+    const h = (_e: unknown, target: { wsId: string; path: string }) => cb(target)
+    ipcRenderer.on('preview:open-file', h)
+    return () => ipcRenderer.removeListener('preview:open-file', h)
+  },
   windowControl: (action: 'minimize' | 'maximize' | 'close'): Promise<Result<boolean>> =>
     ipcRenderer.invoke('window:control', action),
 
