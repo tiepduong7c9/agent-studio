@@ -14,7 +14,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import './SessionRoster.css'
 
 // A roster down the right of the session view: every session that needs you
-// or is running (or has a loop / scheduled job armed), by face, so you can see who's busy and hop between them
+// (or has a loop / scheduled job armed), by face, so you can hop between them
 // without opening the board, then the rest of your team (every session with a
 // character, so they never drop off the list, grouped per character with an
 // agent's tasks nested under it; see roster-groups.ts), then the most recently used of
@@ -172,7 +172,7 @@ function AgentRow({ character, onOpen }: { character: Character; onOpen: () => v
   )
 }
 
-const LANE_LABEL: Record<ActiveLane, string> = { needs: 'Needs you', running: 'Running', scheduled: 'Scheduled' }
+const LANE_LABEL: Record<ActiveLane, string> = { needs: 'Needs you', scheduled: 'Scheduled' }
 
 // Heads an agent's tasks when its front chat is listed in a section above
 // (clicking opens the front chat), or for a character with no front chat to
@@ -239,12 +239,14 @@ export function SessionRoster({
   /** Open (or restart) an agent's front chat, for one with no live session. */
   onOpenAgent: (character: Character) => void
 }) {
+  // Running sessions have their own strip under the title bar (RunningBar), so
+  // here they stay in their usual place in Team / Recent, marked as running.
   const { needs, running, scheduled } = useActiveSessions(sessions, null)
+  const runningIds = new Set(running.map((s) => s.id))
   const characters = useCharactersStore((st) => st.characters)
   const assignments = useCharactersStore((st) => st.assignments)
   const active = new Map<string, ActiveLane>()
   for (const s of needs) active.set(s.id, 'needs')
-  for (const s of running) active.set(s.id, 'running')
   for (const s of scheduled) active.set(s.id, 'scheduled')
   // Sessions with a character always stay listed, grouped by character in
   // character-list order; an agent's tasks always sit under a header for it.
@@ -265,7 +267,7 @@ export function SessionRoster({
       key={s.id}
       s={s}
       current={s.id === currentSid}
-      active={active}
+      active={active || runningIds.has(s.id)}
       nested={nested}
       onOpen={() => onSelectSession(s.id)}
       onDelete={() => onDeleteSession(s.id)}
@@ -274,7 +276,7 @@ export function SessionRoster({
   return (
     <aside className="session-roster" style={{ width }}>
       <div className="roster-header">
-        <span className="roster-title">Active</span>
+        <span className="roster-title">Sessions</span>
       </div>
       <div className="roster-list">
         <button className="roster-shortcut" onClick={onOpenBoard}>
@@ -295,14 +297,6 @@ export function SessionRoster({
             {needs.map((s) => row(s, true))}
           </>
         )}
-        {running.length > 0 && (
-          <>
-            <div className="roster-group running">
-              Running <span className="roster-count">{running.length}</span>
-            </div>
-            {running.map((s) => row(s, true))}
-          </>
-        )}
         {scheduled.length > 0 && (
           <>
             <div className="roster-group scheduled">
@@ -311,7 +305,7 @@ export function SessionRoster({
             {scheduled.map((s) => row(s, true))}
           </>
         )}
-        {!needs.length && !running.length && !scheduled.length && <div className="roster-empty">Nothing running or waiting on you.</div>}
+        {!needs.length && !scheduled.length && <div className="roster-empty">Nothing waiting on you.</div>}
         <div className="roster-group recent roster-group-team">
           Team {count > 0 && <span className="roster-count">{count}</span>}
           <button className="roster-group-add" title="New agent" onClick={onNewAgent}>

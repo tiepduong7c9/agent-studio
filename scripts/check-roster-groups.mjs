@@ -48,15 +48,15 @@ const shape = (groups) =>
   const g = build(
     [s('front'), task('t1')],
     { front: 'care', t1: 'care' },
-    { front: 'running' },
+    { front: 'needs' },
   );
-  assert.deepEqual(shape(g), [['studio', 'agent'], ['care', '^front@running', 't1']]);
+  assert.deepEqual(shape(g), [['studio', 'agent'], ['care', '^front@needs', 't1']]);
   assert.equal(teamCount(g), 2, 'the stand-in header is not counted');
 }
 
 // Parent active and no tasks left in Team: no group at all.
 {
-  const g = build([s('front'), task('t1')], { front: 'care', t1: 'care' }, { front: 'needs', t1: 'running' });
+  const g = build([s('front'), task('t1')], { front: 'care', t1: 'care' }, { front: 'needs', t1: 'scheduled' });
   assert.deepEqual(shape(g), [['studio', 'agent']]);
 }
 
@@ -65,7 +65,7 @@ const shape = (groups) =>
   const g = build(
     [s('f1', { t: 5 }), s('f2', { t: 1 }), task('t1')],
     { f1: 'care', f2: 'care', t1: 'care' },
-    { f1: 'running', f2: 'needs' },
+    { f1: 'scheduled', f2: 'needs' },
   );
   assert.deepEqual(shape(g)[1], ['care', '^f2@needs', 't1']);
 }
@@ -100,9 +100,9 @@ const shape = (groups) =>
     'care-t1': 'care', 'care-t2': 'care', 'studio-front': 'studio', 'studio-t1': 'studio',
     'studio-t2': 'studio', 'plain-1': 'plain', 'plain-2': 'plain',
   };
-  const g = build(sessions, assignments, { 'studio-front': 'running', 'studio-t2': 'needs' });
+  const g = build(sessions, assignments, { 'studio-front': 'scheduled', 'studio-t2': 'needs' });
   assert.deepEqual(shape(g), [
-    ['studio', '^studio-front@running', 'studio-t1'],
+    ['studio', '^studio-front@scheduled', 'studio-t1'],
     ['care', 'agent', 'care-t2', 'care-t1'],
     ['plain', 'plain-2+plain-1'],
   ]);
