@@ -88,9 +88,31 @@
 .roster-row:hover { background: var(--vscode-list-hoverBackground); }
 .roster-row.current { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground)); }
 .roster-row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-/* An agent's task, tucked under the agent's own row. */
-.roster-row.task { padding-left: 28px; padding-top: 3px; padding-bottom: 3px; }
+/* One character's rows in Team. A hairline between groups marks where one
+   agent ends and the next begins. */
+.roster-team-group + .roster-team-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--vscode-widget-border, var(--vscode-panel-border)) 60%, transparent);
+}
+/* An agent's tasks, tucked under the agent's header with a connector line
+   down from its avatar. */
+.roster-tasks {
+  position: relative;
+  margin-left: 23px;
+  padding-left: 5px;
+  border-left: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.roster-row.task { padding-top: 3px; padding-bottom: 3px; }
 .roster-row.task .roster-name { font-size: 12px; }
+/* Stands in for an agent whose front chat is listed in a section above. */
+.roster-agent-head { padding-top: 4px; padding-bottom: 4px; }
+/* Same 36px column as a full row, so the connector lines up under it. */
+.roster-head-avatar { width: 36px; justify-content: center; opacity: 0.75; }
+.roster-agent-head .roster-name { font-size: 12px; color: var(--vscode-descriptionForeground); }
+.roster-agent-head.static { cursor: default; }
+.roster-agent-head.static:hover { background: none; }
+.roster-head-arrow { vertical-align: -1px; margin-right: 3px; }
 /* Status dot on the avatar's corner. */
 .roster-avatar { position: relative; flex: 0 0 auto; display: inline-flex; }
 .roster-dot {

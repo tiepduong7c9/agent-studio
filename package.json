@@ -16,6 +16,7 @@
     "start": "electron-vite preview",
     "check:file-refs": "node scripts/check-file-refs.mjs",
     "check:needs-you": "node scripts/check-needs-you.mjs",
+    "check:roster-groups": "node scripts/check-roster-groups.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "package": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder"

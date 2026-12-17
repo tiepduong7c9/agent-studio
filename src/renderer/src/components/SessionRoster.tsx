@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ChevronRight, Plus, SquareKanban } from 'lucide-react'
+import { ArrowUp, ChevronRight, Plus, SquareKanban } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
 import { useAttention, useSessionsStore } from '../acp/sessions-store'
 import { useCharactersStore, useSessionCharacter, type Character } from '../characters-store'
 import { isSnoozed, laneFor } from '../needs-you'
+import { buildTeamGroups, teamCount, type ActiveLane } from '../roster-groups'
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../session-format'
 import { CharacterAvatar, displayTitle, type AvatarMotion } from './CharacterAvatar'
 import { renderTitle } from './SessionsPanel'
@@ -15,7 +16,8 @@ import './SessionRoster.css'
 // A roster down the right of the session view: every session that needs you
 // or is running (or has a loop / scheduled job armed), by face, so you can see who's busy and hop between them
 // without opening the board, then the rest of your team (every session with a
-// character, so they never drop off the list), then the most recently used of
+// character, so they never drop off the list, grouped per character with an
+// agent's tasks nested under it; see roster-groups.ts), then the most recently used of
 // the rest. The
 // session on screen is included and highlighted. The title bar's toggle
 // hides it.
@@ -170,6 +172,51 @@ function AgentRow({ character, onOpen }: { character: Character; onOpen: () => v
   )
 }
 
+const LANE_LABEL: Record<ActiveLane, string> = { needs: 'Needs you', running: 'Running', scheduled: 'Scheduled' }
+
+// Heads an agent's tasks when its front chat is listed in a section above
+// (clicking opens the front chat), or for a character with no front chat to
+// open at all (just a label). Keeps tasks from reading as the previous agent's.
+function AgentHeader({ character, lane, onOpen }: { character: Character; lane?: ActiveLane; onOpen?: () => void }) {
+  const text = lane ? `${LANE_LABEL[lane]} · listed above` : 'Tasks'
+  const avatar = (
+    <span className="roster-avatar roster-head-avatar">
+      <CharacterAvatar character={character} size={24} title="" />
+    </span>
+  )
+  if (!onOpen)
+    return (
+      <div className="roster-row roster-agent-head static">
+        {avatar}
+        <span className="roster-text">
+          <span className="roster-name">{character.name}</span>
+          <span className="roster-status">{text}</span>
+        </span>
+      </div>
+    )
+  return (
+    <div
+      className="roster-row roster-agent-head"
+      role="button"
+      tabIndex={0}
+      title={`${character.name}: front chat is under ${lane ? LANE_LABEL[lane] : 'a section'} above. Click to open it.`}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen()
+      }}
+    >
+      {avatar}
+      <span className="roster-text">
+        <span className="roster-name">{character.name}</span>
+        <span className={`roster-status ${lane ?? ''}`}>
+          <ArrowUp size={11} className="roster-head-arrow" />
+          {text}
+        </span>
+      </span>
+    </div>
+  )
+}
+
 export function SessionRoster({
   width,
   sessions,
@@ -195,23 +242,24 @@ export function SessionRoster({
   const { needs, running, scheduled } = useActiveSessions(sessions, null)
   const characters = useCharactersStore((st) => st.characters)
   const assignments = useCharactersStore((st) => st.assignments)
-  const shown = new Set([...needs, ...running, ...scheduled].map((s) => s.id))
-  // Sessions with a character always stay listed, in character-list order.
-  const order = new Map(characters.map((c, i) => [c.id, i]))
-  const rank = (s: SessionMeta): number | undefined => order.get(assignments[s.id] ?? '')
-  // An agent's front chat comes before its task sessions.
-  const team = sessions
-    .filter((s) => !shown.has(s.id) && rank(s) !== undefined)
-    .sort((a, b) => rank(a)! - rank(b)! || Number(!!a.agentTask) - Number(!!b.agentTask) || sessionActivity(b) - sessionActivity(a))
-  for (const s of team) shown.add(s.id)
-  // Agents with no front chat right now (task sessions don't count).
-  const assigned = new Set(sessions.filter((s) => !s.agentTask).map((s) => assignments[s.id]).filter(Boolean))
-  const idleAgents = characters.filter((c) => c.agent && !assigned.has(c.id))
-  const teamCount = team.length + idleAgents.length
+  const active = new Map<string, ActiveLane>()
+  for (const s of needs) active.set(s.id, 'needs')
+  for (const s of running) active.set(s.id, 'running')
+  for (const s of scheduled) active.set(s.id, 'scheduled')
+  // Sessions with a character always stay listed, grouped by character in
+  // character-list order; an agent's tasks always sit under a header for it.
+  const groups = buildTeamGroups({ sessions, active, characters, assignments, activity: sessionActivity })
+  const byId = new Map(characters.map((c) => [c.id, c]))
+  const shown = new Set(active.keys())
+  for (const g of groups) {
+    if (g.head.kind === 'sessions') for (const s of g.head.sessions) shown.add(s.id)
+    for (const s of g.tasks) shown.add(s.id)
+  }
   const recent = sessions
     .filter((s) => !shown.has(s.id))
     .sort((a, b) => sessionActivity(b) - sessionActivity(a))
     .slice(0, RECENT_LIMIT)
+  const count = teamCount(groups)
   const row = (s: SessionMeta, active: boolean, nested = false) => (
     <Row
       key={s.id}
@@ -265,15 +313,26 @@ export function SessionRoster({
         )}
         {!needs.length && !running.length && !scheduled.length && <div className="roster-empty">Nothing running or waiting on you.</div>}
         <div className="roster-group recent roster-group-team">
-          Team {teamCount > 0 && <span className="roster-count">{teamCount}</span>}
+          Team {count > 0 && <span className="roster-count">{count}</span>}
           <button className="roster-group-add" title="New agent" onClick={onNewAgent}>
             <Plus size={14} />
           </button>
         </div>
-        {team.map((s) => row(s, false, !!s.agentTask))}
-        {idleAgents.map((c) => (
-          <AgentRow key={c.id} character={c} onOpen={() => onOpenAgent(c)} />
-        ))}
+        {groups.map((g) => {
+          const c = byId.get(g.characterId)!
+          const h = g.head
+          return (
+            <div key={g.characterId} className="roster-team-group">
+              {h.kind === 'sessions' && h.sessions.map((s) => row(s, false))}
+              {h.kind === 'elsewhere' && (
+                <AgentHeader character={c} lane={h.lane} onOpen={() => onSelectSession(h.session.id)} />
+              )}
+              {h.kind === 'agent' && <AgentRow character={c} onOpen={() => onOpenAgent(c)} />}
+              {h.kind === 'label' && <AgentHeader character={c} />}
+              {g.tasks.length > 0 && <div className="roster-tasks">{g.tasks.map((s) => row(s, false, true))}</div>}
+            </div>
+          )
+        })}
         {recent.length > 0 && (
           <>
             <div className="roster-group recent">Recent</div>

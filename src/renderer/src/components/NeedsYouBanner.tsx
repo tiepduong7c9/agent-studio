@@ -16,8 +16,8 @@ function reasonOf(s: SessionMeta, done: boolean): string {
   return done ? 'done' : ''
 }
 
-/** An orange strip under the title bar while any session needs you — the same
- *  list as the roster's "Needs you" section (and the board's badge). Dismissing
+/** An orange strip under the title bar while any session needs you — the
+ *  roster's "Needs you" list minus agent task sessions. Dismissing
  *  it hides it until a session that wasn't in the list joins it. */
 export function NeedsYouBanner({
   sessions,
@@ -28,7 +28,9 @@ export function NeedsYouBanner({
   currentSid: string | null
   onOpenSession: (sid: string) => void
 }) {
-  const { needs } = useActiveSessions(sessions, null)
+  // Main sessions only: an agent's task sessions stay in the roster's Needs you
+  // section but don't crowd the banner (they'd read as the agent twice).
+  const needs = useActiveSessions(sessions, null).needs.filter((s) => !s.agentTask)
   const doneSessions = useSessionsStore((s) => s.doneSessions)
   const characters = useCharactersStore((s) => s.characters)
   const assignments = useCharactersStore((s) => s.assignments)
