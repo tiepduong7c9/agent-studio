@@ -275,6 +275,9 @@ export function HtmlPreviewView({
         className="html-preview-webview"
         partition={PREVIEW_PARTITION}
         src={mediaSiteUrl(wsId, rel)}
+        // Lets target=_blank / window.open reach main's window-open handler,
+        // which always denies and opens the link outside (or in the viewer).
+        allowpopups={true}
       />
     </div>
   )

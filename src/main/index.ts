@@ -6,6 +6,7 @@ import { disposeProvider, dismissAllNotifications, registerIpcHandlers } from '.
 import { registerMediaProtocol, registerMediaScheme } from './media-protocol'
 import { registerTerminalIpc } from './terminal-ipc'
 import { openInWindow } from './browsers'
+import { guardPreviewGuest } from './preview-links'
 import icon from '../../resources/icon.png?asset'
 
 // Note: the native-Wayland ozone platform (which avoids GNOME 48+/50's "Allow
@@ -120,6 +121,12 @@ function createWindow(): void {
     }
     event.preventDefault()
     openLink(url)
+  })
+
+  // HTML-preview guests stay on their document; their links open outside the
+  // app or in the file viewer (see preview-links.ts).
+  mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    if (mainWindow) guardPreviewGuest(guest, mainWindow.webContents)
   })
 
   // Right-clicking a link offers open/copy. Gated on linkURL so it only shows

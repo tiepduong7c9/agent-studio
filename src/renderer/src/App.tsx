@@ -645,6 +645,13 @@ export function App() {
     [openTab]
   )
 
+  // A link in the HTML preview to another project file opens it in its own tab.
+  useEffect(() => {
+    return window.studio.onPreviewOpenFile(({ wsId, path }) =>
+      onSelect({ kind: 'file', wsId, path, name: baseName(path) }, { preview: false })
+    )
+  }, [onSelect])
+
   // Ctrl/Cmd+P toggles quick-open; adding Shift toggles the command palette.
   // Capture-phase so it wins over Monaco and any focused input; guarded against
   // the Alt combo.
