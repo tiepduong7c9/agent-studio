@@ -1,7 +1,7 @@
 import type { ClaudeStatus, SessionMeta } from '../../shared/acp'
 
 // The one definition of "Needs you", shared by the roster, the title bar
-// badge, the banner, the board (and its dock badge) and the sidebar. Pure, so
+// badge, the strip under the title bar, the board (and its dock badge) and the sidebar. Pure, so
 // scripts/check-needs-you.mjs can exercise it without React or the stores.
 //
 // A session needs you while it is

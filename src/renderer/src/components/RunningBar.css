@@ -1,11 +1,14 @@
-/* ── Running sessions bar ──────────────────────────────
-   A strip under the title bar with a card per running session. Blue, like the
-   board's running lane; the cards scroll sideways when they don't fit. */
+/* ── Running / needs-you bar ───────────────────────────
+   A strip under the title bar with a card per session that needs you, then
+   per running session. Blue while only running; the whole strip turns amber
+   (the old needs-you banner's tone) while anything needs you. Cards keep their
+   own lane colour; they scroll sideways when they don't fit. */
 .running-bar {
   --rb-running: var(--vscode-charts-blue, #3794ff);
+  --rb-needs: var(--vscode-charts-orange, #d18616);
+  --rb-tone: var(--rb-running);
   --rb-surface: var(--vscode-editor-background);
   --rb-border: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
-  --rb-text: color-mix(in srgb, var(--rb-running) 85%, var(--vscode-foreground));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -15,36 +18,50 @@
   overflow: hidden;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--rb-running) 14%, var(--vscode-titleBar-activeBackground)),
+    color-mix(in srgb, var(--rb-tone) 14%, var(--vscode-titleBar-activeBackground)),
     var(--vscode-titleBar-activeBackground) 60%
   );
   border-top: 1px solid var(--rb-border);
-  border-bottom: 1px solid color-mix(in srgb, var(--rb-running) 35%, var(--rb-border));
+  border-bottom: 1px solid color-mix(in srgb, var(--rb-tone) 35%, var(--rb-border));
+}
+.running-bar.has-needs {
+  --rb-tone: var(--rb-needs);
+  background: color-mix(in srgb, var(--rb-needs) 16%, var(--vscode-editor-background, #fff));
+  border-bottom-color: color-mix(in srgb, var(--rb-needs) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--rb-needs);
+}
+.running-bar-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
 }
 .running-bar-label {
+  --rb-lane: var(--rb-running);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--rb-text);
+  color: color-mix(in srgb, var(--rb-lane) 85%, var(--vscode-foreground));
 }
+.running-bar-label.needs { --rb-lane: var(--rb-needs); color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
 .running-bar-label-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--rb-running);
-  animation: acp-dot-pulse 1.4s ease-out infinite;
+  background: var(--rb-lane);
 }
+.running-bar-label.running .running-bar-label-dot { animation: acp-dot-pulse 1.4s ease-out infinite; }
 .running-bar-label-count {
   min-width: 16px;
   padding: 0 5px;
   border-radius: 8px;
-  background: var(--rb-running);
+  background: var(--rb-lane);
   color: #fff;
   font-size: 10px;
   line-height: 16px;
@@ -69,7 +86,15 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--vscode-foreground) 25%, transparent);
 }
+.running-bar-sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+}
 .running-bar-card {
+  --rb-lane: var(--rb-running);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -77,18 +102,19 @@
   max-width: 260px;
   height: 36px;
   padding: 0 10px 0 4px;
-  border: 1px solid color-mix(in srgb, var(--rb-running) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rb-lane) 45%, transparent);
   border-radius: 18px;
-  background: color-mix(in srgb, var(--rb-running) 10%, var(--rb-surface));
+  background: color-mix(in srgb, var(--rb-lane) 10%, var(--rb-surface));
   font-size: 12px;
   cursor: pointer;
   outline: none;
 }
-.running-bar-card:hover { border-color: var(--rb-running); background: color-mix(in srgb, var(--rb-running) 18%, var(--rb-surface)); }
+.running-bar-card.needs { --rb-lane: var(--rb-needs); }
+.running-bar-card:hover { border-color: var(--rb-lane); background: color-mix(in srgb, var(--rb-lane) 18%, var(--rb-surface)); }
 .running-bar-card:focus-visible { border-color: var(--vscode-focusBorder); }
 .running-bar-card.current {
-  border-color: var(--rb-running);
-  box-shadow: inset 0 0 0 1px var(--rb-running);
+  border-color: var(--rb-lane);
+  box-shadow: inset 0 0 0 1px var(--rb-lane);
 }
 .running-bar-avatar { position: relative; flex: 0 0 auto; display: inline-flex; }
 .running-bar-dot {
@@ -100,8 +126,9 @@
   border-radius: 50%;
   border: 1.5px solid var(--rb-surface);
   background: var(--rb-running);
-  animation: acp-dot-pulse 1.4s ease-out infinite;
 }
+.running-bar-dot.running { animation: acp-dot-pulse 1.4s ease-out infinite; }
+.running-bar-dot.needs { background: var(--rb-needs); }
 .running-bar-text {
   display: flex;
   flex-direction: column;
@@ -116,6 +143,7 @@
 }
 .running-bar-name { font-weight: 600; }
 .running-bar-sub { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.running-bar-reason { font-weight: 600; color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
 .running-bar-rename {
   min-width: 120px;
   padding: 1px 4px;
