@@ -128,7 +128,7 @@ function SessionPill({ s, onOpen, menu }: { s: SessionMeta; onOpen: () => void; 
   )
 }
 
-/** Shows/hides the active sessions roster. While it's hidden, a badge counts
+/** Shows/hides the sessions roster. While it's hidden, a badge counts
  *  the other sessions that need you, so there's a cue to bring it back. */
 function ActiveBarToggle({ s, sessions }: { s?: SessionMeta; sessions: SessionMeta[] }) {
   const visible = useViewPrefsStore((st) => st.activeBarVisible)

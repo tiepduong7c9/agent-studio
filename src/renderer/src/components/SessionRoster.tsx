@@ -276,7 +276,7 @@ export function SessionRoster({
   return (
     <aside className="session-roster" style={{ width }}>
       <div className="roster-header">
-        <span className="roster-title">Active</span>
+        <span className="roster-title">Sessions</span>
       </div>
       <div className="roster-list">
         <button className="roster-shortcut" onClick={onOpenBoard}>
