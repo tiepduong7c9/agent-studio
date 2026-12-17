@@ -64,10 +64,8 @@ function Card({
         if (e.key === 'Enter' && !menu.editing) onOpen()
       }}
     >
-      <span className="running-bar-avatar">
-        <CharacterAvatar character={character} size={26} title="" motion={reason ? reason.motion : 'busy'} />
-        <span className={`running-bar-dot ${lane}`} />
-      </span>
+      <span className={`running-bar-dot ${lane}`} />
+      <CharacterAvatar character={character} size={18} title="" motion={reason ? reason.motion : 'busy'} />
       {menu.editing ? (
         <input
           className="running-bar-rename"
@@ -83,20 +81,21 @@ function Card({
           onBlur={(e) => menu.commitRename(e.currentTarget.value)}
         />
       ) : (
-        <span className="running-bar-text">
-          <span className="running-bar-name">{named || renderTitle(s.name)}</span>
-          <span className="running-bar-sub">
-            {menu.busy ? (
-              `${menu.busy}…`
-            ) : reason ? (
-              <>
-                <span className="running-bar-reason">{reason.text}</span>
-                {titleText && <> · {titleText}</>}
-              </>
-            ) : (
-              (titleText ?? 'Running')
-            )}
-          </span>
+        // One line, as on the old bar's cards: name, then the title (or what a
+        // needs-you session waits for) muted.
+        <span className="running-bar-name">
+          <span className="running-bar-char">{named || renderTitle(s.name)}</span>
+          {menu.busy ? (
+            <span className="running-bar-sub"> {menu.busy}…</span>
+          ) : reason ? (
+            <span className="running-bar-sub">
+              {' '}
+              <span className="running-bar-reason">{reason.text}</span>
+              {titleText && <> · {titleText}</>}
+            </span>
+          ) : (
+            titleText && <span className="running-bar-sub"> {titleText}</span>
+          )}
         </span>
       )}
       <ControllerBadge s={s} />
@@ -136,35 +135,34 @@ export function RunningBar({
       onDelete={() => onDeleteSession(s.id)}
     />
   )
+  // As on the old bar: each group's label sits in front of its cards.
   return (
-    <div className={`running-bar ${needs.length ? 'has-needs' : ''}`}>
-      <span className="running-bar-labels">
-        {needs.length > 0 && (
+    <div
+      className={`running-bar ${needs.length ? 'has-needs' : ''}`}
+      ref={listRef}
+      onWheel={(e) => {
+        // A plain mouse wheel scrolls the strip sideways.
+        const el = listRef.current
+        if (el && e.deltaY && !e.deltaX) el.scrollLeft += e.deltaY
+      }}
+    >
+      {needs.length > 0 && (
+        <>
           <span className="running-bar-label needs">
-            <span className="running-bar-label-dot" />
             Needs you<span className="running-bar-label-count">{needs.length}</span>
           </span>
-        )}
-        {running.length > 0 && (
+          {needs.map((s) => card(s, 'needs'))}
+        </>
+      )}
+      {running.length > 0 && (
+        <>
+          {needs.length > 0 && <span className="running-bar-sep" />}
           <span className="running-bar-label running">
-            <span className="running-bar-label-dot" />
             Running<span className="running-bar-label-count">{running.length}</span>
           </span>
-        )}
-      </span>
-      <div
-        className="running-bar-list"
-        ref={listRef}
-        onWheel={(e) => {
-          // A plain mouse wheel scrolls the strip sideways.
-          const el = listRef.current
-          if (el && e.deltaY && !e.deltaX) el.scrollLeft += e.deltaY
-        }}
-      >
-        {needs.map((s) => card(s, 'needs'))}
-        {needs.length > 0 && running.length > 0 && <span className="running-bar-sep" />}
-        {running.map((s) => card(s, 'running'))}
-      </div>
+          {running.map((s) => card(s, 'running'))}
+        </>
+      )}
     </div>
   )
 }

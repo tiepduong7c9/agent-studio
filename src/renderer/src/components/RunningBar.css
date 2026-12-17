@@ -1,151 +1,107 @@
 /* ── Running / needs-you bar ───────────────────────────
-   A strip under the title bar with a card per session that needs you, then
-   per running session. Blue while only running; the whole strip turns amber
-   (the old needs-you banner's tone) while anything needs you. Cards keep their
-   own lane colour; they scroll sideways when they don't fit. */
+   A strip under the title bar listing the sessions that need you, then the
+   running ones, as small cards in the old active sessions bar's style: 6px
+   corners, a lane-tinted border and background, a status dot, a small
+   portrait and a one-line name. Amber needs you, blue running; the whole strip
+   turns amber while anything needs you. Scrolls sideways when it overflows. */
 .running-bar {
   --rb-running: var(--vscode-charts-blue, #3794ff);
   --rb-needs: var(--vscode-charts-orange, #d18616);
-  --rb-tone: var(--rb-running);
   --rb-surface: var(--vscode-editor-background);
   --rb-border: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 46px;
-  padding: 0 0 0 12px;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px 0 12px;
   flex-shrink: 0;
-  overflow: hidden;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--rb-tone) 14%, var(--vscode-titleBar-activeBackground)),
-    var(--vscode-titleBar-activeBackground) 60%
-  );
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  background: color-mix(in srgb, var(--rb-running) 8%, var(--vscode-titleBar-activeBackground));
   border-top: 1px solid var(--rb-border);
-  border-bottom: 1px solid color-mix(in srgb, var(--rb-tone) 35%, var(--rb-border));
+  border-bottom: 1px solid color-mix(in srgb, var(--rb-running) 35%, var(--rb-border));
 }
 .running-bar.has-needs {
-  --rb-tone: var(--rb-needs);
   background: color-mix(in srgb, var(--rb-needs) 16%, var(--vscode-editor-background, #fff));
   border-bottom-color: color-mix(in srgb, var(--rb-needs) 55%, transparent);
   box-shadow: inset 3px 0 0 var(--rb-needs);
 }
-.running-bar-labels {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-.running-bar-label {
-  --rb-lane: var(--rb-running);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: color-mix(in srgb, var(--rb-lane) 85%, var(--vscode-foreground));
-}
-.running-bar-label.needs { --rb-lane: var(--rb-needs); color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
-.running-bar-label-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--rb-lane);
-}
-.running-bar-label.running .running-bar-label-dot { animation: acp-dot-pulse 1.4s ease-out infinite; }
-.running-bar-label-count {
-  min-width: 16px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--rb-lane);
-  color: #fff;
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-}
-.running-bar-list {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding-right: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-.running-bar-list::-webkit-scrollbar { height: 4px; }
-.running-bar-list::-webkit-scrollbar-thumb {
+.running-bar::-webkit-scrollbar { height: 4px; }
+.running-bar::-webkit-scrollbar-thumb {
   border-radius: 2px;
   background: color-mix(in srgb, var(--vscode-foreground) 25%, transparent);
 }
+.running-bar-label {
+  flex-shrink: 0;
+  margin-right: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.running-bar-label.needs { color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
+.running-bar-label.running { color: color-mix(in srgb, var(--rb-running) 85%, var(--vscode-foreground)); }
+.running-bar-label-count { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .running-bar-sep {
   flex-shrink: 0;
   width: 1px;
-  height: 22px;
+  height: 20px;
   margin: 0 4px;
   background: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
 }
 .running-bar-card {
-  --rb-lane: var(--rb-running);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 0 0 auto;
-  max-width: 260px;
-  height: 36px;
-  padding: 0 10px 0 4px;
-  border: 1px solid color-mix(in srgb, var(--rb-lane) 45%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--rb-lane) 10%, var(--rb-surface));
+  min-width: 150px;
+  max-width: 230px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rb-border);
+  border-radius: 6px;
+  background: var(--rb-surface);
   font-size: 12px;
   cursor: pointer;
   outline: none;
 }
-.running-bar-card.needs { --rb-lane: var(--rb-needs); }
-.running-bar-card:hover { border-color: var(--rb-lane); background: color-mix(in srgb, var(--rb-lane) 18%, var(--rb-surface)); }
+.running-bar-card.running {
+  border-color: color-mix(in srgb, var(--rb-running) 45%, transparent);
+  background: color-mix(in srgb, var(--rb-running) 8%, var(--rb-surface));
+}
+.running-bar-card.needs {
+  border-color: color-mix(in srgb, var(--rb-needs) 50%, transparent);
+  background: color-mix(in srgb, var(--rb-needs) 11%, var(--rb-surface));
+}
+.running-bar-card:hover { border-color: color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
 .running-bar-card:focus-visible { border-color: var(--vscode-focusBorder); }
-.running-bar-card.current {
-  border-color: var(--rb-lane);
-  box-shadow: inset 0 0 0 1px var(--rb-lane);
-}
-.running-bar-avatar { position: relative; flex: 0 0 auto; display: inline-flex; }
+/* The session on screen. */
+.running-bar-card.running.current { border-color: var(--rb-running); box-shadow: inset 0 0 0 1px var(--rb-running); }
+.running-bar-card.needs.current { border-color: var(--rb-needs); box-shadow: inset 0 0 0 1px var(--rb-needs); }
 .running-bar-dot {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
-  border: 1.5px solid var(--rb-surface);
-  background: var(--rb-running);
 }
-.running-bar-dot.running { animation: acp-dot-pulse 1.4s ease-out infinite; }
+.running-bar-dot.running { background: var(--rb-running); animation: acp-dot-pulse 1.4s ease-out infinite; }
 .running-bar-dot.needs { background: var(--rb-needs); }
-.running-bar-text {
-  display: flex;
-  flex-direction: column;
+.running-bar-name {
+  flex: 1;
   min-width: 0;
-  line-height: 1.2;
-}
-.running-bar-name,
-.running-bar-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
 }
-.running-bar-name { font-weight: 600; }
-.running-bar-sub { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.running-bar-char { font-weight: 600; }
+.running-bar-sub { font-weight: 400; color: var(--vscode-descriptionForeground); }
 .running-bar-reason { font-weight: 600; color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
 .running-bar-rename {
-  min-width: 120px;
+  flex: 1;
+  min-width: 0;
   padding: 1px 4px;
   border: 1px solid var(--vscode-focusBorder);
   border-radius: 3px;
