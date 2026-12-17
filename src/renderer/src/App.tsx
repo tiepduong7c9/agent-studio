@@ -13,6 +13,7 @@ import { QuickOpen } from './components/QuickOpen'
 import { RemoteFolderPicker } from './components/RemoteFolderPicker'
 import { RightPanel, type PanelTab } from './components/RightPanel'
 import { SessionRoster } from './components/SessionRoster'
+import { RunningBar } from './components/RunningBar'
 import { Banner } from './components/Banner'
 import { NeedsYouBanner } from './components/NeedsYouBanner'
 import { NewAgentDialog } from './components/NewAgentDialog'
@@ -884,6 +885,16 @@ export function App() {
         maximized={maximized}
         onToggleMaximize={toggleMaximize}
       />
+      {/* Every running session, by face, under the title bar. The board shows
+          everyone, so the strip only appears outside it, like the roster. */}
+      {!SESSIONS_SIDEBAR && !boardOpen && (
+        <RunningBar
+          sessions={sessions}
+          currentSid={titleSession?.id ?? null}
+          onSelectSession={openChat}
+          onDeleteSession={deleteSession}
+        />
+      )}
       {newAgentOpen && (
         <NewAgentDialog
           remoteHosts={remoteHosts}

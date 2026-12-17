@@ -137,7 +137,7 @@ function ActiveBarToggle({ s, sessions }: { s?: SessionMeta; sessions: SessionMe
   return (
     <button
       className={`titlebar-action-btn ${visible ? 'active' : ''}`}
-      title={`${visible ? 'Hide' : 'Show'} running & needs-you sessions${!visible && needs.length ? ` — ${needs.length} need${needs.length === 1 ? 's' : ''} you` : ''}`}
+      title={`${visible ? 'Hide' : 'Show'} the sessions roster${!visible && needs.length ? ` — ${needs.length} need${needs.length === 1 ? 's' : ''} you` : ''}`}
       aria-pressed={visible}
       onClick={() => setVisible(!visible)}
     >

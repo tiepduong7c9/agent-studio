@@ -1,0 +1,128 @@
+/* ── Running sessions bar ──────────────────────────────
+   A strip under the title bar with a card per running session. Blue, like the
+   board's running lane; the cards scroll sideways when they don't fit. */
+.running-bar {
+  --rb-running: var(--vscode-charts-blue, #3794ff);
+  --rb-surface: var(--vscode-editor-background);
+  --rb-border: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
+  --rb-text: color-mix(in srgb, var(--rb-running) 85%, var(--vscode-foreground));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 0 0 12px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--rb-running) 14%, var(--vscode-titleBar-activeBackground)),
+    var(--vscode-titleBar-activeBackground) 60%
+  );
+  border-top: 1px solid var(--rb-border);
+  border-bottom: 1px solid color-mix(in srgb, var(--rb-running) 35%, var(--rb-border));
+}
+.running-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--rb-text);
+}
+.running-bar-label-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rb-running);
+  animation: acp-dot-pulse 1.4s ease-out infinite;
+}
+.running-bar-label-count {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--rb-running);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.running-bar-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-right: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.running-bar-list::-webkit-scrollbar { height: 4px; }
+.running-bar-list::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--vscode-foreground) 25%, transparent);
+}
+.running-bar-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  max-width: 260px;
+  height: 36px;
+  padding: 0 10px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--rb-running) 45%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--rb-running) 10%, var(--rb-surface));
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+.running-bar-card:hover { border-color: var(--rb-running); background: color-mix(in srgb, var(--rb-running) 18%, var(--rb-surface)); }
+.running-bar-card:focus-visible { border-color: var(--vscode-focusBorder); }
+.running-bar-card.current {
+  border-color: var(--rb-running);
+  box-shadow: inset 0 0 0 1px var(--rb-running);
+}
+.running-bar-avatar { position: relative; flex: 0 0 auto; display: inline-flex; }
+.running-bar-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rb-surface);
+  background: var(--rb-running);
+  animation: acp-dot-pulse 1.4s ease-out infinite;
+}
+.running-bar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.running-bar-name,
+.running-bar-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.running-bar-name { font-weight: 600; }
+.running-bar-sub { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.running-bar-rename {
+  min-width: 120px;
+  padding: 1px 4px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 3px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+  outline: none;
+}

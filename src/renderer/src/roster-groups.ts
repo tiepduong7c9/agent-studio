@@ -4,8 +4,9 @@
 
 import type { SessionMeta } from '../../shared/acp'
 
-/** Where a session already appears above the Team section. */
-export type ActiveLane = 'needs' | 'running' | 'scheduled'
+/** Where a session already appears above the Team section. Running sessions
+ *  aren't one: they have the strip under the title bar and stay in Team. */
+export type ActiveLane = 'needs' | 'scheduled'
 
 /** What heads one character's group. */
 export type TeamHead =
@@ -29,7 +30,7 @@ export interface TeamGroup {
 
 export interface TeamInput {
   sessions: SessionMeta[]
-  /** Sessions shown in Needs you / Running / Scheduled, by id. */
+  /** Sessions shown in Needs you / Scheduled, by id. */
   active: Map<string, ActiveLane>
   characters: { id: string; agent?: { id: string } | null }[]
   /** Session id → character id. */
@@ -38,7 +39,7 @@ export interface TeamInput {
   activity: (s: SessionMeta) => number
 }
 
-const LANE_ORDER: ActiveLane[] = ['needs', 'running', 'scheduled']
+const LANE_ORDER: ActiveLane[] = ['needs', 'scheduled']
 
 /** Team groups in character-list order. Every session with a character that
  *  isn't in an active section lands in exactly one group; every agent gets a
