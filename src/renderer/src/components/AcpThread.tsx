@@ -30,6 +30,8 @@ import { relTime } from '../session-format'
 import { fileTabId, htmlTabId, planTabId, useTabsStore } from '../tabs-store'
 import { makeMatcher, pathTokens, type FileMatch, type FileMatcher } from '../acp/file-refs'
 import type { ProjectInfo } from '../../../shared/types'
+import { parseAppMessage } from '../acp/app-messages'
+import { AppMessageCard } from './AppMessageCard'
 
 import './AcpThread.css'
 
@@ -534,8 +536,9 @@ function ElicitationForm({ request, onSubmit, onSkip }: {
 }
 
 const MessageList = memo(function MessageList({
-  items, working, bookmarked, onAnswerPermission, onAnswerElicitation, onOpenPlan,
+  sid, items, working, bookmarked, onAnswerPermission, onAnswerElicitation, onOpenPlan,
 }: {
+  sid: string
   items: ThreadItem[]
   working: boolean
   /** Ids of bookmarked items, marked in the gutter. */
@@ -563,8 +566,11 @@ const MessageList = memo(function MessageList({
     <div className="acp-messages">
       {items.map((item) => {
         let content: React.ReactNode
+        // A prompt the app sent (task updates, other notes) gets its own look.
+        const app = item.kind === 'user' ? parseAppMessage(item.text, item.meta) : null
         switch (item.kind) {
           case 'user':
+            if (app) { content = <AppMessageCard msg={app} chatSid={sid} Markdown={Markdown} />; break }
             content = (
               <div className="acp-user">
                 {item.images?.length ? (
@@ -673,7 +679,7 @@ const MessageList = memo(function MessageList({
         }
         const failed = item.kind === 'tool' && (item.status === 'failed' || item.status === 'cancelled')
         return (
-          <div key={item.id} data-item-id={item.id} className={`acp-row acp-row-${item.kind}${failed ? ' failed' : ''}`}>
+          <div key={item.id} data-item-id={item.id} className={`acp-row acp-row-${item.kind}${failed ? ' failed' : ''}${app ? ' acp-row-app' : ''}`}>
             <span className="acp-row-dot" aria-hidden />
             {bookmarked.has(item.id) && <Bookmark className="acp-row-bookmark" size={12} aria-label="Bookmarked" />}
             {content}
@@ -1307,7 +1313,7 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
         <div ref={scrollRef} className="acp-scroll" onScroll={onScroll} onMouseUp={updateSelPop} onKeyUp={updateSelPop}>
           <FileRefContext.Provider value={fileCtx}>
             <ChatMediaContext.Provider value={mediaCtx}>
-              <MessageList items={items} working={working} bookmarked={bookmarkedIds} onAnswerPermission={answerPermission} onAnswerElicitation={answerElicitation} onOpenPlan={openPlan} />
+              <MessageList sid={sid} items={items} working={working} bookmarked={bookmarkedIds} onAnswerPermission={answerPermission} onAnswerElicitation={answerElicitation} onOpenPlan={openPlan} />
             </ChatMediaContext.Provider>
           </FileRefContext.Provider>
           {gallery && (

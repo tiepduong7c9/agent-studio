@@ -1,0 +1,119 @@
+/* Prompts the app sent into a chat (AppMessageCard.tsx): left-aligned like the
+   agent's own output, not a right-hand user bubble. */
+.acp-row-user.acp-row-app { justify-content: flex-start; }
+
+.appmsg-tasks { width: 85%; display: flex; flex-direction: column; gap: 8px; }
+
+.appmsg-task {
+  border: 1px solid var(--vscode-sideBar-border);
+  border-left: 3px solid var(--appmsg-accent);
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background);
+  padding: 8px 12px 10px;
+  font-size: 13px;
+  --appmsg-accent: var(--vscode-testing-iconPassed, #388a34);
+}
+.appmsg-task.waiting { --appmsg-accent: var(--vscode-inputValidation-warningBorder, #cca700); }
+.appmsg-task.exited { --appmsg-accent: var(--vscode-descriptionForeground); }
+.appmsg-task.failed { --appmsg-accent: var(--vscode-errorForeground, #f14c4c); }
+
+.appmsg-task-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.appmsg-task-icon { flex: 0 0 auto; color: var(--appmsg-accent); }
+.appmsg-task-title { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appmsg-chip {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--appmsg-accent);
+  background: color-mix(in srgb, var(--appmsg-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--appmsg-accent) 35%, transparent);
+}
+.appmsg-open {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--vscode-textLink-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.appmsg-open:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,.12)); }
+
+.appmsg-task-body { position: relative; margin-top: 6px; overflow: hidden; }
+.appmsg-task-body > :first-child { margin-top: 0; }
+.appmsg-task-body > :last-child { margin-bottom: 0; }
+.appmsg-task-body.folded {
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.appmsg-task-empty, .appmsg-note { margin-top: 6px; font-size: 12px; color: var(--vscode-descriptionForeground); font-style: italic; }
+.appmsg-more {
+  margin-top: 2px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.appmsg-more:hover { text-decoration: underline; }
+
+.appmsg-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--vscode-descriptionForeground); word-break: break-word; }
+.appmsg-line svg { flex: 0 0 auto; }
+.appmsg-line.wait { color: var(--vscode-inputValidation-warningBorder, #cca700); }
+.appmsg-line.err { color: var(--vscode-errorForeground, #f14c4c); }
+
+.appmsg-steps { margin-top: 8px; }
+.appmsg-steps-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.appmsg-steps-toggle:hover { color: var(--vscode-foreground); }
+.appmsg-steps ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 15px; display: flex; flex-direction: column; gap: 2px; }
+.appmsg-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  color: color-mix(in srgb, var(--vscode-foreground) 80%, var(--vscode-editor-background));
+}
+.appmsg-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appmsg-step.earlier { font-family: inherit; font-style: italic; color: var(--vscode-descriptionForeground); }
+.appmsg-step-icon { flex: 0 0 auto; color: var(--vscode-descriptionForeground); }
+.appmsg-step-icon.ok { color: var(--vscode-testing-iconPassed, #388a34); }
+.appmsg-step-icon.err { color: var(--vscode-errorForeground, #f14c4c); }
+
+/* Any other app message: a quiet, full-width system line. */
+.appmsg-system {
+  width: 85%;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  border: 1px dashed var(--vscode-sideBar-border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.appmsg-system-icon { flex: 0 0 auto; align-self: center; }
+.appmsg-system-from { flex: 0 0 auto; font-weight: 600; }
+.appmsg-system-text { min-width: 0; }
