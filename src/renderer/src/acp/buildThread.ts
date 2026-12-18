@@ -9,7 +9,7 @@ import type { AcpContentBlock, AcpEvent, AcpElicitationRequest, AcpElicitationRe
 export type ThreadImage = { mimeType: string; data: string }
 
 export type ThreadItem =
-  | { kind: 'user'; id: string; text: string; images?: ThreadImage[] }
+  | { kind: 'user'; id: string; text: string; images?: ThreadImage[]; meta?: unknown }
   | { kind: 'assistant'; id: string; text: string }
   | { kind: 'thought'; id: string; text: string; startedAt?: number; endedAt?: number }
   | { kind: 'tool'; id: string; toolCallId: string; title: string; status: string; toolKind?: string; content: AcpToolContent[] }
@@ -69,7 +69,9 @@ export function buildThread(events: AcpEvent[]): ThreadItem[] {
     const i = typeof s === 'number' ? `s${s}` : String(idx)
     if (e.type === 'acp_user') {
       const images = imagesOf(e.blocks)
-      items.push({ kind: 'user', id: `u${i}`, text: e.blocks.map(textOf).join(''), images: images.length ? images : undefined })
+      // _meta the app put on its own prompts (task-update notices: acp/app-messages.ts).
+      const meta = e.blocks.find((b) => b._meta != null)?._meta
+      items.push({ kind: 'user', id: `u${i}`, text: e.blocks.map(textOf).join(''), images: images.length ? images : undefined, ...(meta != null ? { meta } : {}) })
     } else if (e.type === 'acp_update') {
       const u = e.update
       const su = u.sessionUpdate

@@ -41,6 +41,7 @@ import { useCharactersStore, type Character } from './characters-store'
 import { extractCaptures } from './session-links'
 import { workspaceForSession } from './workspace'
 import type { AcpEvent } from './acp/protocol'
+import { OPEN_SESSION_EVENT } from './components/AppMessageCard'
 
 const MIN_PANEL_WIDTH = 170
 // The left sessions sidebar is deprecated in favour of the sessions board.
@@ -516,6 +517,16 @@ export function App() {
     },
     [sessions, workspaces, openTab]
   )
+
+  // "Open task" on a task-update card in a chat.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const sid = (e as CustomEvent<{ sid?: string }>).detail?.sid
+      if (sid) openChat(sid)
+    }
+    window.addEventListener(OPEN_SESSION_EVENT, on)
+    return () => window.removeEventListener(OPEN_SESSION_EVENT, on)
+  }, [openChat])
 
   const [newAgentOpen, setNewAgentOpen] = useState(false)
 

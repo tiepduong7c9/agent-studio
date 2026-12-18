@@ -3,7 +3,7 @@
 
 import type { AcpMcpServer, SessionSchedule } from '../../../shared/acp'
 
-export type AcpContentBlock = { type: 'text'; text: string } | { type: string; [k: string]: unknown }
+export type AcpContentBlock = { type: 'text'; text: string; _meta?: unknown } | { type: string; [k: string]: unknown }
 
 export interface AcpToolContent {
   type: string // 'content' | 'diff' | ...
