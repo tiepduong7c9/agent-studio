@@ -14,6 +14,7 @@
     "smoke": "node esbuild.mjs && node dist/smoke.js",
     "smoke:acp": "node esbuild.mjs && node dist/smoke-acp.js",
     "check:agent-home": "node scripts/check-agent-home.mjs",
+    "check:ai-titles": "node scripts/check-ai-titles.mjs",
     "check:daemons": "node scripts/check-daemon-retire.mjs",
     "check:prompt-status": "node scripts/check-prompt-status.mjs"
   },
