@@ -41,4 +41,12 @@ assert.deepEqual(nav('studio-media://ws0123abcd4567ef89/a.html', 'about:blank'),
 assert.deepEqual(nav('a.html', ''), { kind: 'ignore' });
 assert.deepEqual(nav('a.html', 'not a url'), { kind: 'ignore' });
 
+// Chat html blocks are data: documents: web links leave, nothing reaches a project.
+const SNIPPET = 'data:text/html;charset=utf-8,%3Cp%3Ehi%3C%2Fp%3E';
+assert.deepEqual(nav('https://example.com/x', SNIPPET), { kind: 'external', url: 'https://example.com/x' });
+assert.deepEqual(nav('mailto:a@example.com', SNIPPET), { kind: 'external', url: 'mailto:a@example.com' });
+for (const t of ['other.html', '/etc/passwd', '#top', 'studio-media://ws0123abcd4567ef89/a.html', 'studio-media://stream/?ws=x&p=/a', 'file:///etc/hosts', 'data:text/html,x', 'javascript:1']) {
+  assert.deepEqual(nav(t, SNIPPET), { kind: 'ignore' }, t);
+}
+
 console.log('preview-links: ok');

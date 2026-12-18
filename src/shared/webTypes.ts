@@ -13,6 +13,15 @@
  */
 export const PREVIEW_PARTITION = 'html-preview'
 
+/**
+ * Session partition for ```html blocks the assistant writes in the chat. Like
+ * the file preview it is ephemeral and keeps the same link rules (see
+ * main/preview-links.ts), but it gets no studio-media:// handler at all: a chat
+ * snippet is loaded from a data: URL and has no project to serve, so its
+ * scripts can run and reach the web but never read a file.
+ */
+export const CHAT_HTML_PARTITION = 'chat-html'
+
 const WEB_MIME: Record<string, string> = {
   html: 'text/html; charset=utf-8',
   htm: 'text/html; charset=utf-8',
