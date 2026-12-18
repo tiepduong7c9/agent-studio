@@ -14,6 +14,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "check:chat-media": "node scripts/check-chat-media.mjs",
     "check:file-refs": "node scripts/check-file-refs.mjs",
     "check:needs-you": "node scripts/check-needs-you.mjs",
     "check:preview-links": "node scripts/check-preview-links.mjs",

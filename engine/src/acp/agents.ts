@@ -460,6 +460,8 @@ ${folderRules(agent)}
 
 ${shellRules()}
 
+${showingRules()}
+
 ## Doing work: tasks
 This chat is for talking with the user and keeping track of things. Do real work — changing code, investigating a bug, anything that takes more than a few quick steps — in a task, using your \`agent\` tools (start_task and the rest), not in this chat:
 - A task is a separate session that works on one thing. For a git repository (a folder path or a URL), it gets its own worktree on a new branch, so tasks never touch the user's checkout or each other. A URL is cloned into your home's repos/ folder the first time and fetched after that.
@@ -501,6 +503,15 @@ Your session runs in auto mode: Claude Code reviews and approves most commands b
 - Prefer one command per call over multi-line scripts.`;
 }
 
+/** How to show the user pictures and rendered HTML in the chat (see the
+ *  app's ChatMedia.tsx: markdown images, tool image blocks, ```html previews). */
+function showingRules(): string {
+  return `## Showing images and HTML
+The chat renders images and HTML, so you can show the user things instead of describing them:
+- Images: \`![caption](path)\`. The path can be absolute or relative to your working directory, and must be inside the project folder open in Agent Studio. https URLs and \`data:image/png;base64,…\` URIs work too. The user can click an image to view it full size.
+- HTML: a fenced \`\`\`html block shows as a live preview (with a Code toggle). Its scripts run isolated from the app: they can reach the web but not files or the app, and links open in the browser. Keep it self-contained: inline CSS and JS, or https CDN links. Good for small demos, mockups and charts.`;
+}
+
 function describeTask(t: AgentTask): string {
   const where = t.branch ? `${t.cwd} (branch ${t.branch})` : t.cwd;
   return `- ${t.id}: ${t.title} — ${where}`;
@@ -523,7 +534,9 @@ Work only in your folder, ${agent.name}'s home and its allowed folders${agent.al
 Don't push, open pull requests, merge or deploy unless the role or your instructions say to.
 End every turn with a short report for ${agent.name}: what you did, what is left, and anything that needs a decision.
 
-${shellRules()}`;
+${shellRules()}
+
+${showingRules()}`;
 }
 
 /** Where a task finds the agent's own skills, if it has any (see sessionOptions). */

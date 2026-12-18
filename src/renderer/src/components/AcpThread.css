@@ -361,6 +361,139 @@
 .acp-code:hover .acp-copy, .acp-tool-out:hover .acp-copy, .acp-copy:focus-visible { opacity: 1; }
 .acp-copy:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
 
+/* Images in the chat (ChatMedia.tsx): message width, capped height; click opens the lightbox. */
+.acp-img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin: 6px 0;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-sideBar-border);
+  cursor: zoom-in;
+  object-fit: contain;
+}
+.acp-user-image { cursor: zoom-in; }
+.acp-tool-images { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 9px 9px; }
+.acp-tool-images .acp-img { margin: 0; max-height: 240px; }
+.acp-img-missing {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 6px 9px;
+  border: 1px dashed var(--vscode-sideBar-border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  word-break: break-all;
+}
+.acp-img-missing svg { flex: 0 0 auto; margin-top: 1px; }
+.acp-img-missing-text { display: flex; flex-direction: column; }
+.acp-img-missing-alt { color: var(--vscode-foreground); word-break: normal; }
+
+.acp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 64px 72px;
+  background: rgba(0, 0, 0, 0.82);
+  outline: none;
+}
+.acp-lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+}
+.acp-lightbox-close, .acp-lightbox-nav {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.acp-lightbox-close:hover, .acp-lightbox-nav:hover { background: rgba(255, 255, 255, 0.24); }
+.acp-lightbox-close { top: 14px; right: 14px; width: 34px; height: 34px; }
+.acp-lightbox-nav { top: 50%; width: 40px; height: 40px; margin-top: -20px; }
+.acp-lightbox-nav.prev { left: 14px; }
+.acp-lightbox-nav.next { right: 14px; }
+.acp-lightbox-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  color: #eee;
+  font-size: 12px;
+}
+.acp-lightbox-count { flex: 0 0 auto; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.acp-lightbox-caption { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.acp-lightbox-caption, .acp-lightbox-path { white-space: nowrap; text-overflow: ellipsis; }
+.acp-lightbox-path { opacity: 0.6; overflow: hidden; }
+.acp-lightbox-action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 12px;
+}
+.acp-lightbox-action:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* ```html blocks: live preview in an isolated guest, with a small toolbar. */
+.acp-html { border: 1px solid var(--vscode-sideBar-border); border-radius: 6px; overflow: hidden; }
+.acp-html-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 9px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  background: var(--vscode-editorWidget-background, var(--vscode-list-hoverBackground));
+  border-bottom: 1px solid var(--vscode-sideBar-border);
+}
+.acp-html-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.acp-html-hint { font-style: italic; opacity: 0.8; }
+.acp-html-spacer { flex: 1 1 auto; }
+.acp-html-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.acp-html-btn:hover:not(:disabled) { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+.acp-html-btn:disabled { opacity: 0.45; cursor: default; }
+.acp-html-btn.on { color: var(--vscode-foreground); }
+.acp-html .acp-copy.acp-html-copy { position: static; opacity: 1; width: 20px; height: 20px; border: none; background: transparent; }
+.acp-html .acp-html-src { margin: 0; border: none; border-radius: 0; max-height: 480px; overflow: auto; }
+.acp-html-guest { display: flex; width: 100%; background: #fff; border: none; }
+.acp-html-guest.fill { height: 100%; }
+.acp-html-note { padding: 10px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+
 /* Restrained heading scale — chat headings should read as emphasis, not banners. */
 .acp-assistant :where(h1, h2, h3, h4, h5, h6) { font-weight: 600; line-height: 1.3; margin: 14px 0 6px; }
 .acp-assistant :where(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }

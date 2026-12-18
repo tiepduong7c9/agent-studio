@@ -1,5 +1,5 @@
 import { session, shell, type WebContents } from 'electron'
-import { PREVIEW_PARTITION } from '../shared/webTypes'
+import { CHAT_HTML_PARTITION, PREVIEW_PARTITION } from '../shared/webTypes'
 import { classifyPreviewNav } from '../shared/previewLinks'
 import { resolveSite } from './media-protocol'
 
@@ -12,10 +12,17 @@ import { resolveSite } from './media-protocol'
  * links still scroll the page.
  *
  * Called for every <webview> the main window attaches; guests outside the
- * preview partition (the in-app browser tab) are left alone.
+ * preview partitions (the in-app browser tab) are left alone. Chat html blocks
+ * (CHAT_HTML_PARTITION) follow the same rules; being data: documents, they only
+ * ever produce external links.
  */
 export function guardPreviewGuest(guest: WebContents, host: WebContents): void {
-  if (guest.session !== session.fromPartition(PREVIEW_PARTITION)) return
+  if (
+    guest.session !== session.fromPartition(PREVIEW_PARTITION) &&
+    guest.session !== session.fromPartition(CHAT_HTML_PARTITION)
+  ) {
+    return
+  }
 
   const follow = (target: string): void => {
     const nav = classifyPreviewNav(target, guest.getURL())
@@ -36,6 +43,19 @@ export function guardPreviewGuest(guest: WebContents, host: WebContents): void {
     event.preventDefault()
     follow(url)
   })
+}
+
+/**
+ * Locks down the session chat html blocks run in. Call once, after app `ready`.
+ * It has no studio-media:// handler (so no file access), never grants a
+ * permission (camera, microphone, location, notifications…) and never starts
+ * a download — a snippet only renders.
+ */
+export function hardenChatHtmlSession(): void {
+  const chat = session.fromPartition(CHAT_HTML_PARTITION)
+  chat.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  chat.setPermissionCheckHandler(() => false)
+  chat.on('will-download', (event) => event.preventDefault())
 }
 
 async function openProjectFile(url: string, host: WebContents): Promise<void> {
