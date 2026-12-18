@@ -16,21 +16,36 @@ export function clip(text: string, max = MAX_TEXT): string {
 const blockText = (blocks: unknown): string =>
   Array.isArray(blocks) ? blocks.map((b: any) => (typeof b?.text === 'string' ? b.text : '')).join('') : '';
 
-interface Turn { user: string; parts: string[]; pending: string[] }
+/** A tool call in a turn, as its title and latest status. */
+export interface TurnStep { title: string; status: string }
+
+interface Turn {
+  user: string;
+  parts: string[];
+  pending: string[];
+  /** The assistant's text, one entry per stretch between tool calls (unclipped). */
+  texts: string[];
+  steps: TurnStep[];
+  error?: string;
+  interrupted?: boolean;
+}
 
 function turnsOf(events: AcpEvent[]): Turn[] {
   const turns: Turn[] = [];
   let cur: Turn | null = null;
   let text = '';
-  const tools = new Map<string, { title: string; status: string; at: number }>();
+  const tools = new Map<string, TurnStep & { at: number }>();
   const flush = () => {
-    if (cur && text.trim()) cur.parts.push(`Assistant: ${clip(text)}`);
+    if (cur && text.trim()) {
+      cur.parts.push(`Assistant: ${clip(text)}`);
+      cur.texts.push(text.trim());
+    }
     text = '';
   };
   for (const e of events) {
     if (e.type === 'acp_user') {
       flush();
-      cur = { user: blockText(e.blocks), parts: [], pending: [] };
+      cur = { user: blockText(e.blocks), parts: [], pending: [], texts: [], steps: [] };
       turns.push(cur);
       continue;
     }
@@ -48,6 +63,7 @@ function turnsOf(events: AcpEvent[]): Turn[] {
           flush();
           const t = { title: u.title || 'Tool', status: u.status || 'pending', at: cur.parts.length };
           tools.set(u.toolCallId, t);
+          cur.steps.push(t);
           cur.parts.push(`  • ${t.title} (${t.status})`);
         }
       }
@@ -59,9 +75,11 @@ function turnsOf(events: AcpEvent[]): Turn[] {
     } else if (e.type === 'acp_error') {
       flush();
       cur.parts.push(`Error: ${e.message}`);
+      cur.error = String(e.message ?? 'error');
     } else if (e.type === 'acp_stop' && /cancel/i.test(e.stopReason || '')) {
       flush();
       cur.parts.push('(turn interrupted)');
+      cur.interrupted = true;
     }
   }
   flush();
@@ -80,13 +98,27 @@ export function formatTurns(events: AcpEvent[], count: number): string {
   return [skipped ? `(${skipped} earlier turn${skipped === 1 ? '' : 's'} not shown)` : '', ...body].filter(Boolean).join('\n\n');
 }
 
-/** The latest turn's reply and anything it is waiting on. */
-export function latestReply(events: AcpEvent[], max = MAX_TEXT): string {
+/** The latest turn, structured: its final reply (whole), tool steps and what it waits on. */
+export interface LatestTurn {
+  /** The assistant's last stretch of text in the turn ('' if it wrote none). */
+  reply: string;
+  steps: TurnStep[];
+  pending: string[];
+  error?: string;
+  interrupted?: boolean;
+}
+
+export function latestTurn(events: AcpEvent[]): LatestTurn | null {
   const turns = turnsOf(events);
   const t = turns[turns.length - 1];
-  if (!t) return '(no conversation yet)';
-  const lines = [...t.parts, ...t.pending];
-  return lines.length ? clip(lines.join('\n'), max) : '(no reply yet)';
+  if (!t) return null;
+  return {
+    reply: t.texts[t.texts.length - 1] ?? '',
+    steps: t.steps.map(({ title, status }) => ({ title, status })),
+    pending: t.pending,
+    error: t.error,
+    interrupted: t.interrupted,
+  };
 }
 
 /** True when the latest turn is waiting on the user (a permission or question). */

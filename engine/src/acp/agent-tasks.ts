@@ -18,7 +18,8 @@ import * as path from 'path';
 import { nanoid } from 'nanoid';
 import { isWithin, type AgentInfo, type AgentStore, type AgentTask } from './agents.js';
 import type { AcpEvent, SessionMeta, StudioResult } from './types.js';
-import { clip, formatTurns, latestReply } from './transcript.js';
+import { clip, formatTurns, latestTurn } from './transcript.js';
+import { makeTaskNotice, noticeBody, noticesBlock, taskNoticeText, type TaskNotice } from './task-notice.js';
 
 /** What the runtime needs from the SessionManager. */
 export interface AgentHost {
@@ -38,7 +39,6 @@ type Outcome = 'done' | 'waiting' | 'exited' | 'timeout';
 
 const DEFAULT_WAIT_S = 300;
 const MAX_WAIT_S = 1800;
-const NOTICE_REPLY_MAX = 1500;
 
 // Rotation thresholds, as a share of the context window: past SOON the front
 // chat restarts after sitting idle for ROTATE_IDLE_MS; past NOW, at its next idle.
@@ -86,7 +86,7 @@ interface FrontState {
 }
 
 export class AgentRuntime {
-  private readonly _notices = new Map<string, string[]>(); // agentId → queued notices
+  private readonly _notices = new Map<string, TaskNotice[]>(); // agentId → queued notices
   private readonly _front = new Map<string, FrontState>(); // front sid → state
   /** Task sessions an agent tool is waiting on, whose stop it reports itself. */
   private readonly _awaited = new Set<string>();
@@ -122,9 +122,9 @@ export class AgentRuntime {
     if (prev !== 'working' || next === 'working' || this._awaited.has(meta.id)) return;
     const task = this.host.agents.tasks(meta.agentId!).find((t) => t.id === meta.agentTask);
     if (!task || task.finishedAt) return;
-    const what = next === 'waiting' ? 'is waiting for the user' : next === 'exit' ? 'stopped (its session ended)' : 'finished its turn';
-    const reply = latestReply(this.host.live(meta.id)?.history ?? [], NOTICE_REPLY_MAX);
-    this._queueNotice(meta.agentId!, `Task ${task.id} ("${task.title}") ${what}. Latest:\n${reply}`);
+    const status = next === 'waiting' ? 'waiting' : next === 'exit' ? 'exited' : 'done';
+    const turn = latestTurn(this.host.live(meta.id)?.history ?? []);
+    this._queueNotice(meta.agentId!, makeTaskNotice({ taskId: task.id, title: task.title, status, turn }));
   }
 
   private _onFrontEvent(meta: SessionMeta, event: AcpEvent): void {
@@ -191,9 +191,10 @@ export class AgentRuntime {
     return !acp._promptInFlight && acp.claudeStatus !== 'working' && acp.claudeStatus !== 'waiting' && !acp._pending?.size && !acp._pendingElicit?.size;
   }
 
-  private _queueNotice(agentId: string, text: string): void {
-    const q = this._notices.get(agentId) ?? [];
-    q.push(text);
+  private _queueNotice(agentId: string, notice: TaskNotice): void {
+    // A newer notice from the same task replaces one still queued.
+    const q = (this._notices.get(agentId) ?? []).filter((n) => n.taskId !== notice.taskId);
+    q.push(notice);
     this._notices.set(agentId, q);
     this._deliverNotices(agentId);
   }
@@ -209,7 +210,7 @@ export class AgentRuntime {
     if (acp && !this._isFree(acp)) return false;
     if (this._front.get(sid)?.rotation === 'flushing') return false;
     this._notices.delete(agentId);
-    this.host.prompt(sid, [{ type: 'text', text: `[Agent Studio] ${q.join('\n\n')}` }]);
+    this.host.prompt(sid, [noticesBlock(q)]);
     return true;
   }
 
@@ -473,13 +474,11 @@ export class AgentRuntime {
   }
 
   private _outcomeText(t: AgentTask, outcome: Outcome, seconds: number): string {
-    const status =
-      outcome === 'timeout' ? `still working after ${seconds}s (you'll get a message when it finishes; or call wait_for_task)`
-      : outcome === 'waiting' ? 'waiting for the user'
-      : outcome === 'exited' ? 'its session ended'
-      : 'finished its turn';
     const events = t.sid ? this.host.live(t.sid)?.history ?? [] : [];
-    return `Task ${t.id} ("${t.title}"): ${status}.\n\nLatest:\n${latestReply(events)}`;
+    const status = outcome === 'waiting' ? 'waiting' : outcome === 'exited' ? 'exited' : 'done';
+    const notice = makeTaskNotice({ taskId: t.id, title: t.title, status, turn: latestTurn(events) });
+    if (outcome !== 'timeout') return taskNoticeText(notice);
+    return `Task ${t.id} ("${t.title}"): still working after ${seconds}s (you'll get a message when it finishes; or call wait_for_task).\n\n${noticeBody(notice)}`;
   }
 }
 
