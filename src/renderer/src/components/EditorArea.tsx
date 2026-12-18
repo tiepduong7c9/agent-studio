@@ -5,6 +5,7 @@ import { useEditorBufferStore } from '../editor-buffer-store'
 import { ConfirmDialog } from './Dialogs'
 import { AcpThread } from './AcpThread'
 import { BrowserPane } from './BrowserPane'
+import { HtmlGuest } from './ChatMedia'
 import { ChatCard } from './ChatCard'
 import { GitGraphView } from './GitGraphView'
 import { TerminalView } from './TerminalView'
@@ -71,6 +72,8 @@ function tabIcon(tab: EditorTab): string {
       return 'codicon-checklist'
     case 'browser':
       return 'codicon-globe'
+    case 'html':
+      return 'codicon-open-preview'
     case 'terminal':
       return 'codicon-terminal'
     case 'new-chat':
@@ -432,6 +435,14 @@ function TabContent({
         <div className="editor-pane">
           <div className="editor-pane-body">
             <MarkdownTextView key={tab.id} text={tab.text} wsId={tab.wsId} dir={workspace?.rootPath ?? ''} />
+          </div>
+        </div>
+      )
+    case 'html':
+      return (
+        <div className="editor-pane">
+          <div className="editor-pane-body">
+            <HtmlGuest key={tab.id} html={tab.html} fill />
           </div>
         </div>
       )

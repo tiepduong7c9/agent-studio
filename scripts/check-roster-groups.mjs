@@ -67,7 +67,7 @@ const shape = (groups) =>
     { f1: 'care', f2: 'care', t1: 'care' },
     { f1: 'scheduled', f2: 'needs' },
   );
-  assert.deepEqual(shape(g)[1], ['care', '^f2@needs', 't1']);
+  assert.deepEqual(shape(g)[0], ['care', '^f2@needs', 't1']);
 }
 
 // Parent missing (agent not running here): the agent row heads its tasks.
@@ -82,9 +82,9 @@ const shape = (groups) =>
   assert.deepEqual(shape(g).at(-1), ['plain', 'label', 't1']);
 }
 
-// Several agents interleaved in session order: grouped per character, in
-// character-list order, each task under its own agent; sessions without a
-// character are left for Recent.
+// Several agents interleaved in session order: grouped per character, most
+// recently active group first (ties in character-list order), each task under
+// its own agent; sessions without a character are left for Recent.
 {
   const sessions = [
     task('care-t1', { t: 3 }),
@@ -102,12 +102,54 @@ const shape = (groups) =>
   };
   const g = build(sessions, assignments, { 'studio-front': 'scheduled', 'studio-t2': 'needs' });
   assert.deepEqual(shape(g), [
-    ['studio', '^studio-front@scheduled', 'studio-t1'],
     ['care', 'agent', 'care-t2', 'care-t1'],
+    ['studio', '^studio-front@scheduled', 'studio-t1'],
     ['plain', 'plain-2+plain-1'],
   ]);
   const listed = g.flatMap((x) => [...(x.head.kind === 'sessions' ? x.head.sessions : []), ...x.tasks]).map((x) => x.id);
   assert.ok(!listed.includes('stray') && !listed.includes('studio-front') && !listed.includes('studio-t2'));
+}
+
+// Groups by recency: the newest of front chat and tasks decides; agents with
+// no activity ("Not running") go last, in character-list order.
+{
+  const chars = [
+    { id: 'a', agent: { id: 'a' } },
+    { id: 'b', agent: { id: 'b' } },
+    { id: 'c', agent: { id: 'c' } },
+    { id: 'd', agent: { id: 'd' } },
+    { id: 'e', agent: { id: 'e' } },
+  ];
+  const g = buildTeamGroups({
+    sessions: [
+      s('b-front', { t: 10 }),          // b: front chat newest
+      s('c-front', { t: 1 }),
+      task('c-t1', { t: 20 }),          // c: a task is newer than anything else
+      task('c-t2', { t: 5 }),
+      s('e-front', { t: NaN }),         // e: no usable timestamp
+    ],
+    active: new Map(),
+    characters: chars,
+    assignments: { 'b-front': 'b', 'c-front': 'c', 'c-t1': 'c', 'c-t2': 'c', 'e-front': 'e' },
+    activity: (x) => x.t ?? 0,
+  });
+  assert.deepEqual(shape(g), [
+    ['c', 'c-front', 'c-t1', 'c-t2'],
+    ['b', 'b-front'],
+    ['a', 'agent'],
+    ['d', 'agent'],
+    ['e', 'e-front'],
+  ]);
+}
+
+// A stand-in header's front chat counts toward its group's recency.
+{
+  const g = build(
+    [s('studio-front', { t: 1 }), s('care-front', { t: 9 }), task('care-t1', { t: 2 })],
+    { 'studio-front': 'studio', 'care-front': 'care', 'care-t1': 'care' },
+    { 'care-front': 'needs' },
+  );
+  assert.deepEqual(shape(g), [['care', '^care-front@needs', 'care-t1'], ['studio', 'studio-front']]);
 }
 
 console.log('check-roster-groups: ok');

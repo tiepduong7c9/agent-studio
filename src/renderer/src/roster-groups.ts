@@ -35,13 +35,15 @@ export interface TeamInput {
   characters: { id: string; agent?: { id: string } | null }[]
   /** Session id → character id. */
   assignments: Record<string, string | undefined>
-  /** Most recent activity first within a group. */
+  /** Recency key (ms): orders sessions within a group and the groups
+   *  themselves, most recent first. NaN or 0 counts as no activity. */
   activity: (s: SessionMeta) => number
 }
 
 const LANE_ORDER: ActiveLane[] = ['needs', 'scheduled']
 
-/** Team groups in character-list order. Every session with a character that
+/** Team groups, most recently active first (character-list order among
+ *  groups with equal or no activity). Every session with a character that
  *  isn't in an active section lands in exactly one group; every agent gets a
  *  group even with nothing in Team, unless its front chat is active and it has
  *  no tasks left here. */
@@ -66,7 +68,24 @@ export function buildTeamGroups({ sessions, active, characters, assignments, act
     else continue
     groups.push({ characterId: c.id, head, tasks })
   }
-  return groups
+  // Most recently active group first: the newest of its head session(s) and
+  // its tasks. Groups with no activity (e.g. "Not running" agents) go last.
+  // sort() is stable, so ties keep character-list order.
+  const latest = (g: TeamGroup): number => {
+    const shown = [
+      ...(g.head.kind === 'sessions' ? g.head.sessions : g.head.kind === 'elsewhere' ? [g.head.session] : []),
+      ...g.tasks,
+    ]
+    let t = 0
+    for (const s of shown) {
+      const v = activity(s)
+      if (Number.isFinite(v) && v > t) t = v
+    }
+    return t
+  }
+  const keyed = groups.map((g) => ({ g, t: latest(g) }))
+  keyed.sort((a, b) => b.t - a.t)
+  return keyed.map((k) => k.g)
 }
 
 /** The Team count: session rows plus agents that aren't running (stand-in

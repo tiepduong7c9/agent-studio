@@ -1,5 +1,5 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlertTriangle, BrainCircuit, Check, ChevronDown, ChevronRight, CircleHelp, CircleSlash,
@@ -9,6 +9,11 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { SkillRef } from '../../../shared/acp'
 import { Mermaid, mermaidSource } from './Mermaid'
+import {
+  ChatImage, ChatMediaContext, CopyButton, HtmlBlock, ImageLightbox, collectGallery, htmlSource,
+  type ChatMediaCtx, type GalleryImage
+} from './ChatMedia'
+import { isFenceClosed, textKey, toolImageUrls } from '../acp/chat-media'
 import { useAcpStore } from '../acp/store'
 import { useSessionsStore } from '../acp/sessions-store'
 import { useViewPrefsStore } from '../view-prefs-store'
@@ -22,7 +27,7 @@ import { useCommandHistory } from '../acp/command-history'
 import { useDrafts } from '../acp/drafts-store'
 import { useBookmarksStore, useSessionBookmarks, type Bookmark as ThreadBookmark } from '../acp/bookmarks-store'
 import { relTime } from '../session-format'
-import { fileTabId, planTabId, useTabsStore } from '../tabs-store'
+import { fileTabId, htmlTabId, planTabId, useTabsStore } from '../tabs-store'
 import { makeMatcher, pathTokens, type FileMatch, type FileMatcher } from '../acp/file-refs'
 import type { ProjectInfo } from '../../../shared/types'
 import { parseAppMessage } from '../acp/app-messages'
@@ -118,30 +123,25 @@ function rehypeFileRefs(match: FileMatcher) {
   return (tree: unknown) => visit(tree)
 }
 
-// Copy-to-clipboard affordance for code/output blocks; flips to a check briefly.
-function CopyButton({ getText, className }: { getText: () => string; className?: string }) {
-  const [done, setDone] = useState(false)
-  const onCopy = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    const text = getText()
-    if (!text) return
-    navigator.clipboard?.writeText(text).then(() => {
-      setDone(true)
-      setTimeout(() => setDone(false), 1200)
-    }).catch(() => {})
-  }
-  return (
-    <button type="button" className={`acp-copy${className ? ` ${className}` : ''}`} title="Copy" onClick={onCopy}>
-      {done ? <Check size={12} /> : <Copy size={12} />}
-    </button>
-  )
-}
+// The markdown source a message was rendered from, so a fenced block can tell
+// from its source position whether its closing fence has streamed in yet.
+const MarkdownSourceContext = createContext('')
+
+type HastPosition = { start?: { offset?: number }; end?: { offset?: number } }
 
 // Fenced code block in assistant markdown, wrapped with a copy button. A
 // ```mermaid block renders as a diagram instead; the copy button still yields
-// its source.
-function CodeBlock({ children }: React.ComponentPropsWithoutRef<'pre'>) {
+// its source. A ```html block renders as a live preview once it's complete.
+function CodeBlock({ children, node }: React.ComponentPropsWithoutRef<'pre'> & { node?: { position?: HastPosition } }) {
   const ref = useRef<HTMLPreElement>(null)
+  const source = useContext(MarkdownSourceContext)
+  const html = htmlSource(children)
+  if (html != null) {
+    const start = node?.position?.start?.offset
+    const end = node?.position?.end?.offset
+    const complete = start == null || end == null ? true : isFenceClosed(source.slice(start, end))
+    return <HtmlBlock code={html} complete={complete} />
+  }
   const mermaid = mermaidSource(children)
   if (mermaid != null) {
     return (
@@ -201,11 +201,34 @@ const Markdown = memo(function Markdown({ children }: { children: string }) {
     return plugins
   }, [ctx])
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={{ pre: CodeBlock, code: CodeText }}>
-      {children}
-    </ReactMarkdown>
+    <MarkdownSourceContext.Provider value={children}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={rehypePlugins}
+        urlTransform={chatUrlTransform}
+        components={MARKDOWN_COMPONENTS}
+      >
+        {children}
+      </ReactMarkdown>
+    </MarkdownSourceContext.Provider>
   )
 })
+
+// An image in assistant markdown: inline, opening the session's gallery.
+function MarkdownImage({ src, alt, title }: React.ComponentPropsWithoutRef<'img'> & { node?: unknown }) {
+  return <ChatImage src={typeof src === 'string' ? src : undefined} alt={alt} title={title} />
+}
+
+const MARKDOWN_COMPONENTS = { pre: CodeBlock, code: CodeText, img: MarkdownImage }
+
+// react-markdown drops URLs with schemes it doesn't know as safe (data:, file:).
+// An image src is exempt: ChatImage classifies it itself and only ever loads a
+// data:image URI, an https URL or a project file. Everything else (links) keeps
+// the default sanitizing.
+function chatUrlTransform(url: string, key: string, node: { tagName?: string }): string | null | undefined {
+  if (key === 'src' && node.tagName === 'img') return url
+  return defaultUrlTransform(url)
+}
 
 function useOutsideClose(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null)
@@ -274,6 +297,9 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: 'tool' }> }) {
   const { Icon } = toolMeta(item.toolKind)
   const title = useMemo(() => displayTitle(item.toolKind, item.title), [item.toolKind, item.title])
   const stat = useMemo(() => diffStat(item.content), [item.content])
+  // Images a tool returned (screenshots and the like) stay visible even while
+  // the card is collapsed — they're usually the point of the call.
+  const images = useMemo(() => toolImageUrls(item.content), [item.content])
   return (
     <div className={`acp-tool${running ? ' running' : ''}${item.status === 'failed' ? ' failed' : ''}`}>
       <button className="acp-tool-head" disabled={!hasContent} onClick={() => setOpen((o) => !o)}>
@@ -291,6 +317,11 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: 'tool' }> }) {
             style={{ transform: open ? 'rotate(90deg)' : undefined, transition: 'transform .1s' }} />
         )}
       </button>
+      {images.length > 0 && (
+        <div className="acp-tool-images">
+          {images.map((src, i) => <ChatImage key={i} src={src} alt={`${title} — image ${i + 1}`} className="acp-img acp-tool-image" />)}
+        </div>
+      )}
       {open && hasContent && (
         <div className="acp-tool-body">
           {item.content.map((c: AcpToolContent, i) => {
@@ -545,11 +576,11 @@ const MessageList = memo(function MessageList({
                 {item.images?.length ? (
                   <div className="acp-user-images">
                     {item.images.map((img, i) => (
-                      <img
+                      <ChatImage
                         key={i}
                         className="acp-user-image"
                         src={`data:${img.mimeType};base64,${img.data}`}
-                        alt="pasted"
+                        alt="Pasted image"
                       />
                     ))}
                   </div>
@@ -1228,6 +1259,32 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
   // Open a plan permission's markdown as a full-width, session-scoped tab. The
   // permission card (and its action buttons) stays in the thread — this is just
   // a roomier read for long plans.
+  // Images and html blocks in the chat (see ChatMedia.tsx). The gallery is
+  // every loaded image in this thread, collected from the DOM in chat order
+  // when one is clicked.
+  const [gallery, setGallery] = useState<{ images: GalleryImage[]; index: number } | null>(null)
+  const closeGallery = useCallback(() => setGallery(null), [])
+  const openHtml = useCallback((html: string) => {
+    useTabsStore.getState().open({
+      id: htmlTabId(sid, textKey(html)),
+      kind: 'html',
+      title: 'HTML preview',
+      html,
+      wsId: workspace?.id ?? wsId ?? '',
+      ownerSid: sid
+    })
+  }, [sid, workspace?.id, wsId])
+  const mediaCtx = useMemo<ChatMediaCtx>(() => ({
+    wsId: workspace?.id ?? null,
+    root: wsRoot,
+    cwd,
+    openGallery: (el) => {
+      const root = scrollRef.current
+      if (root) setGallery(collectGallery(root, el))
+    },
+    openHtml
+  }), [workspace?.id, wsRoot, cwd, openHtml])
+
   const openPlan = useCallback((requestId: string, text: string) => {
     useTabsStore.getState().open({
       id: planTabId(sid, requestId),
@@ -1255,8 +1312,20 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
       <div ref={bodyRef} className="acp-body">
         <div ref={scrollRef} className="acp-scroll" onScroll={onScroll} onMouseUp={updateSelPop} onKeyUp={updateSelPop}>
           <FileRefContext.Provider value={fileCtx}>
-            <MessageList sid={sid} items={items} working={working} bookmarked={bookmarkedIds} onAnswerPermission={answerPermission} onAnswerElicitation={answerElicitation} onOpenPlan={openPlan} />
+            <ChatMediaContext.Provider value={mediaCtx}>
+              <MessageList sid={sid} items={items} working={working} bookmarked={bookmarkedIds} onAnswerPermission={answerPermission} onAnswerElicitation={answerElicitation} onOpenPlan={openPlan} />
+            </ChatMediaContext.Provider>
           </FileRefContext.Provider>
+          {gallery && (
+            <ImageLightbox
+              images={gallery.images}
+              index={gallery.index}
+              onIndex={(index) => setGallery((g) => (g ? { ...g, index } : g))}
+              onClose={closeGallery}
+              onOpenFile={workspace ? (p) => { closeGallery(); openProjectFile(p) } : undefined}
+              onReveal={workspace?.kind === 'local' ? (p) => { void window.studio.revealInFileManager(p) } : undefined}
+            />
+          )}
         </div>
         {selPop && (
           <div

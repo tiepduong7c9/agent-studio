@@ -6,7 +6,8 @@ import { disposeProvider, dismissAllNotifications, registerIpcHandlers } from '.
 import { registerMediaProtocol, registerMediaScheme } from './media-protocol'
 import { registerTerminalIpc } from './terminal-ipc'
 import { openInWindow } from './browsers'
-import { guardPreviewGuest } from './preview-links'
+import { guardPreviewGuest, hardenChatHtmlSession } from './preview-links'
+import { CHAT_HTML_PARTITION } from '../shared/webTypes'
 import icon from '../../resources/icon.png?asset'
 
 // Note: the native-Wayland ozone platform (which avoids GNOME 48+/50's "Allow
@@ -128,6 +129,16 @@ function createWindow(): void {
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
     if (mainWindow) guardPreviewGuest(guest, mainWindow.webContents)
   })
+  // Chat html blocks run whatever the assistant wrote: whatever the <webview>
+  // asked for, their guest gets no preload, no Node and a sandboxed renderer.
+  mainWindow.webContents.on('will-attach-webview', (_event, webPreferences, params) => {
+    if (params.partition !== CHAT_HTML_PARTITION) return
+    delete webPreferences.preload
+    webPreferences.nodeIntegration = false
+    webPreferences.nodeIntegrationInSubFrames = false
+    webPreferences.contextIsolation = true
+    webPreferences.sandbox = true
+  })
 
   // Right-clicking a link offers open/copy. Gated on linkURL so it only shows
   // on actual links — other right-clicks fall through to the app's own custom
@@ -200,6 +211,7 @@ app.whenReady().then(() => {
   const acpHub = registerAcpIpc(() => mainWindow)
   registerIpcHandlers(() => mainWindow, acpHub)
   registerMediaProtocol()
+  hardenChatHtmlSession()
   disposeTerminals = registerTerminalIpc(() => mainWindow)
   disposeAcp = () => acpHub.dispose()
   createWindow()

@@ -29,6 +29,10 @@ export type EditorTab =
   // full editor width instead of the card's cramped scroll box. `text` is the
   // plan markdown, held in memory (there is no file on disk).
   | { id: string; kind: 'plan'; title: string; text: string; wsId: string; ownerSid: string | null }
+  // A ```html block from the chat, previewed full size ("Open in panel"). Like
+  // a plan, `html` is held in memory; it renders in the same isolated guest as
+  // the inline preview (see ChatMedia.tsx).
+  | { id: string; kind: 'html'; title: string; html: string; wsId: string; ownerSid: string | null }
   // An in-app browser showing `url`, opened from a session's links popover.
   | { id: string; kind: 'browser'; title: string; url: string; wsId: string; ownerSid: string | null }
   | {
@@ -87,6 +91,11 @@ export function diffTabId(ownerSid: string | null, wsId: string, change: GitFile
 // plan reuses its tab and each session keeps its own.
 export function planTabId(ownerSid: string | null, requestId: string): string {
   return `plan:${ownerSid ?? ''}:${requestId}`
+}
+
+/** One html tab per (session, block content), so reopening a block reuses its tab. */
+export function htmlTabId(ownerSid: string | null, key: string): string {
+  return `html:${ownerSid ?? ''}:${key}`
 }
 
 /** One git-graph tab per (session, workspace). */
