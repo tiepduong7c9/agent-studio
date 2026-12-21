@@ -17,13 +17,19 @@ import {
   type SshSession
 } from './providers/ssh'
 import type { ProjectProvider } from './providers/types'
+import { ProviderRegistry } from './provider-registry'
 import { loadSavedHosts, removeHost, saveHost } from './remote-hosts'
 import { libraryRoot } from './skills-library'
 
 // Several projects can be open at once — a local folder and one or more SSH
-// remotes — so providers are held in a map keyed by workspace id. File/git IPC
-// calls carry the workspace id so they route to the right provider.
-const providers = new Map<string, ProjectProvider>()
+// remotes — so providers are held in a registry keyed by workspace id. File/git
+// IPC calls carry the workspace id so they route to the right provider. SSH
+// folders are re-rooted on the host's current connection after a reconnect (see
+// provider-registry.ts).
+const providers = new ProviderRegistry<ProjectProvider>((host, rootPath) => {
+  const session = sshHosts.get(host)
+  return session ? SshProjectProvider.shared(session.client, session.sftp, rootPath, host) : undefined
+})
 
 // The ACP engine hub, so opening/closing a project can spin up / tear down the
 // engine for its host. Injected by index.ts (both live in the main process).
@@ -58,25 +64,16 @@ export function dismissAllNotifications(): void {
 }
 
 function addProvider(provider: ProjectProvider): ProjectProvider {
-  const id = provider.info.id
   // Re-opening the same folder returns the existing provider.
-  const existing = providers.get(id)
-  if (existing) {
-    provider.dispose()
-    return existing
-  }
-  providers.set(id, provider)
-  acpHub?.ensureHost(engineHostKey(provider.info))
-  return provider
+  const added = providers.add(provider)
+  acpHub?.ensureHost(engineHostKey(added.info))
+  return added
 }
 
 /** Close one workspace. The ssh host connection stays up (it's owned by the
  *  host, not the folder) — closing a folder just drops its provider. */
 function closeProvider(wsId: string): void {
-  const provider = providers.get(wsId)
-  if (!provider) return
-  providers.delete(wsId)
-  provider.dispose()
+  providers.close(wsId)
 }
 
 /** Establish (or reuse) an SSH host connection and eagerly provision/update its
@@ -94,21 +91,18 @@ async function connectSshHost(opts: SshConnectOptions): Promise<string> {
   try {
     await acpHub?.ensureHostReady(`ssh:${host}`)
   } catch (err) {
-    if (isNew) disconnectHost(host)
+    if (isNew) disconnectHost(host, { keepFolders: true })
     throw err
   }
   return host
 }
 
 /** Disconnect an SSH host: drop its rooted folders, its engine, and end the
- *  ssh client. */
-function disconnectHost(host: string): void {
-  for (const [id, p] of [...providers.entries()]) {
-    if (p.info.kind === 'ssh' && p.info.host === host) {
-      providers.delete(id)
-      p.dispose()
-    }
-  }
+ *  ssh client. `keepFolders` (a reconnect) remembers the folders so they're
+ *  re-rooted on the next connection; an explicit disconnect forgets them, as
+ *  the renderer drops them too. */
+function disconnectHost(host: string, { keepFolders = false } = {}): void {
+  providers.dropHost(host, { keepFolders })
   clearSshEngine(host)
   acpHub?.releaseHost(`ssh:${host}`)
   const session = sshHosts.get(host)
@@ -130,7 +124,7 @@ function requireProvider(wsId: string): ProjectProvider {
   return provider
 }
 
-/** The open provider for a workspace, or undefined. Used by the media protocol. */
+/** The provider for a workspace, or undefined. Used by the media protocol. */
 export function getProvider(wsId: string): ProjectProvider | undefined {
   return providers.get(wsId)
 }
@@ -141,8 +135,7 @@ export function getProvider(wsId: string): ProjectProvider | undefined {
  * id. Few workspaces are ever open, so a scan is cheaper than another index.
  */
 export function getProviderByWsHost(host: string): ProjectProvider | undefined {
-  for (const [id, p] of providers) if (wsHostId(id) === host) return p
-  return undefined
+  return providers.find((id) => wsHostId(id) === host)
 }
 
 function handle<T>(channel: string, fn: (...args: any[]) => Promise<T>): void {
@@ -258,7 +251,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, hub: 
   handle('ssh:reconnect', async (hostKey: string) => {
     const opts = loadSavedHosts().find((o) => `${o.username}@${o.host}` === hostKey)
     if (!opts) throw new Error(`No saved credentials for ${hostKey}`)
-    if (sshHosts.has(hostKey)) disconnectHost(hostKey)
+    if (sshHosts.has(hostKey)) disconnectHost(hostKey, { keepFolders: true })
     return connectSshHost(opts)
   })
 
@@ -591,7 +584,6 @@ function uploadLabel(sources: string[]): string {
 }
 
 export function disposeProvider(): void {
-  for (const provider of providers.values()) provider.dispose()
   providers.clear()
   endSshHosts()
 }
