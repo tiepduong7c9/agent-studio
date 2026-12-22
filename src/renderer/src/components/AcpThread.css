@@ -758,6 +758,22 @@
 .acp-cmd-scope { flex: 0 0 auto; font-size: 10px; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
 .acp-cmd-recent { flex: 0 0 auto; opacity: 0.6; align-self: center; }
 
+/* /resume picker: past conversations, newest first. */
+.acp-resume { max-height: 320px; }
+.acp-resume-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.acp-resume-head span { font-weight: 400; opacity: 0.7; }
+.acp-resume-note { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; opacity: 0.7; }
+.acp-resume-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acp-resume-detail { flex: 0 0 auto; font-size: 11px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+
 .acp-input-box {
   border: 1px solid var(--vscode-input-border, var(--vscode-sideBar-border));
   border-radius: 10px;

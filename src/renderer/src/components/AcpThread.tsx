@@ -7,7 +7,8 @@ import {
   ShieldQuestion, Square, Bookmark, BookmarkCheck, BookmarkPlus, SquareArrowOutUpRight, Terminal, Trash2, Wrench, X, ArrowDown, ArrowUp, Zap
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { SkillRef } from '../../../shared/acp'
+import type { AcpConversation, SkillRef } from '../../../shared/acp'
+import { filterConversations, isSessionId, parseResume, resolveResumeId, resumeDetail } from '../resume-command'
 import { Mermaid, mermaidSource } from './Mermaid'
 import {
   ChatImage, ChatMediaContext, CopyButton, HtmlBlock, ImageLightbox, collectGallery, htmlSource,
@@ -716,6 +717,13 @@ function bookmarkLabel(item: ThreadItem): string {
   }
 }
 
+/** Whether `root` lies at or under `wsRoot`, so the session's own workspace already reads it. */
+function agentRootCovered(root: string, wsRoot: string): boolean {
+  const r = root.replace(/\/+$/, '') || '/'
+  const w = wsRoot.replace(/\/+$/, '') || '/'
+  return r === w || w === '/' || r.startsWith(w + '/')
+}
+
 /** A pasted image staged in the composer, sent as an ACP image block on submit. */
 type Attachment = { id: string; mimeType: string; data: string }
 
@@ -724,8 +732,12 @@ type Attachment = { id: string; mimeType: string; data: string }
 // agent's own advertised commands.
 const BUILTIN_COMMANDS: AcpCommand[] = [
   { name: 'new', description: 'Start a new conversation' },
-  { name: 'clear', description: 'Start a new conversation' }
+  { name: 'clear', description: 'Start a new conversation' },
+  { name: 'resume', description: 'Resume a past conversation in this folder' }
 ]
+
+/** Most rows the /resume picker lists; typing narrows it down. */
+const RESUME_MAX_ROWS = 100
 
 export function AcpThread({ sid, workspace = null, visible = true }: { sid: string; workspace?: ProjectInfo | null; visible?: boolean }) {
   const thread = useAcpStore((s) => s.threads.get(sid))
@@ -762,6 +774,12 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
   const [mentionOpen, setMentionOpen] = useState(false)
   const [mentionHighlight, setMentionHighlight] = useState(0)
   const [skills, setSkills] = useState<SkillRef[]>([])
+  // /resume picker: the session's past conversations (null while loading),
+  // filtered by what follows "/resume " in the draft.
+  const [resumeOpen, setResumeOpen] = useState(false)
+  const [resumeList, setResumeList] = useState<AcpConversation[] | null>(null)
+  const [resumeHighlight, setResumeHighlight] = useState(0)
+  const resumeListRef = useRef<HTMLUListElement>(null)
   // Floating Copy/Mention actions over text selected in the thread, positioned
   // relative to .acp-body: above the selection, or below it when there's no room.
   const [selPop, setSelPop] = useState<{ text: string; top: number; left: number; below: boolean } | null>(null)
@@ -853,16 +871,19 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
 
   // Open a project file the assistant mentioned in the editor, in this session's
   // group, as a transient preview tab (VS Code style — a single click reuses it).
-  const openProjectFile = useCallback((absPath: string) => {
-    if (!workspace) return
+  // `inWsId`: another workspace the file is read through (an image from an
+  // agent's home or allowed folder, see agentRoots below).
+  const openProjectFile = useCallback((absPath: string, inWsId?: string) => {
+    const fileWsId = inWsId ?? workspace?.id
+    if (!fileWsId) return
     useTabsStore.getState().open(
       {
-        id: fileTabId(sid, workspace.id, absPath),
+        id: fileTabId(sid, fileWsId, absPath),
         kind: 'file',
         title: fileBaseName(absPath),
         path: absPath,
         name: fileBaseName(absPath),
-        wsId: workspace.id,
+        wsId: fileWsId,
         ownerSid: sid
       },
       { preview: true }
@@ -959,6 +980,62 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
       .slice(0, 8)
   }, [mentionQuery, skills])
   const showMention = mentionOpen && mentionQuery != null && mentionSuggestions.length > 0
+
+  // /resume picker: open while the draft still reads "/resume …".
+  const resumeQuery = resumeOpen ? parseResume(draft) : null
+  const showResume = resumeQuery != null
+  const resumeMatches = useMemo(
+    () => (resumeQuery == null || !resumeList ? [] : filterConversations(resumeList, resumeQuery).slice(0, RESUME_MAX_ROWS)),
+    [resumeQuery, resumeList]
+  )
+  const currentConversation = thread?.acpSessionId ?? null
+  // Keep the highlighted row in view while arrowing through a long list.
+  useEffect(() => {
+    if (!showResume) return
+    resumeListRef.current
+      ?.querySelector<HTMLElement>(`[data-resume-index="${resumeHighlight}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [showResume, resumeHighlight])
+
+  // The list comes from the session's own engine (local or SSH host) and Claude
+  // config dir (an agent's account), via the transcripts in its folder.
+  const openResume = (fillDraft: boolean) => {
+    setResumeOpen(true)
+    setResumeHighlight(0)
+    setResumeList(null)
+    setCmdOpen(false)
+    if (fillDraft) {
+      setDraft('/resume ')
+      requestAnimationFrame(() => taRef.current?.focus())
+    }
+    acp().listConversations(sid)
+      .then((list) => setResumeList(list))
+      .catch(() => setResumeList([]))
+  }
+  const closeResume = () => { setResumeOpen(false); setResumeList(null) }
+  // Continue a past conversation in this session, the way /new starts a fresh
+  // one here: the thread is replaced by the resumed conversation's history.
+  const resumeInto = (sessionId: string) => {
+    closeResume()
+    setDraft('')
+    recordCommand('resume')
+    navPos.current = 0
+    if (sessionId === currentConversation) return
+    stickRef.current = true
+    acp().resumeConversation(sid, sessionId)
+  }
+  // Enter on "/resume [arg]": an id (or unique id prefix) resumes directly;
+  // otherwise the highlighted row of the picker, opening it first if needed.
+  const submitResume = (arg: string) => {
+    if (arg && resumeList) {
+      const named = resolveResumeId(resumeList, arg)
+      if (named) return resumeInto(named.sessionId)
+    }
+    if (arg && isSessionId(arg)) return resumeInto(arg.trim())
+    if (!showResume) return openResume(!arg)
+    const pick = resumeMatches[Math.min(resumeHighlight, resumeMatches.length - 1)]
+    if (pick) resumeInto(pick.sessionId)
+  }
 
   /** The thread item at the top of the viewport, and how far into it. */
   const readingSpot = (): { itemId: string; offset: number } | null => {
@@ -1131,6 +1208,8 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
     if (!attachments.length && (text === '/new' || text === '/clear')) {
       acp().newConversation(sid); setDraft(''); setCmdOpen(false); return
     }
+    const resumeArg = attachments.length ? null : parseResume(text)
+    if (resumeArg != null) { submitResume(resumeArg); return }
     // Remember the command so it ranks first in the autosuggest next time.
     if (text.startsWith('/')) recordCommand(text.slice(1).split(/\s+/)[0])
     const blocks = [
@@ -1274,16 +1353,40 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
       ownerSid: sid
     })
   }, [sid, workspace?.id, wsId])
+  // An agent's session may also show images from the agent's home (a task's
+  // cwd is a worktree under it) and its allowed folders. Each is read through a
+  // workspace rooted there, so the provider's confinement still applies.
+  const agentId = useSessionsStore((s) => s.sessions.find((x) => x.id === sid)?.agentId ?? null)
+  const [agentRoots, setAgentRoots] = useState<{ wsId: string; root: string }[]>([])
+  useEffect(() => {
+    setAgentRoots([])
+    if (!agentId) return
+    let cancelled = false
+    void (async () => {
+      const agents = await window.studio.agents.list().catch(() => [])
+      const agent = agents.find((a) => a.id === agentId && (a.host ?? null) === (host ?? null))
+      if (!agent) return
+      const out: { wsId: string; root: string }[] = []
+      for (const root of [agent.home, ...(agent.allowedFolders ?? [])]) {
+        if (!root || (wsRoot && agentRootCovered(root, wsRoot))) continue
+        const res = await window.studio.ensureProjectForSession(root, host ?? null).catch(() => null)
+        if (res?.ok) out.push({ wsId: res.data.id, root: res.data.rootPath })
+      }
+      if (!cancelled) setAgentRoots(out)
+    })()
+    return () => { cancelled = true }
+  }, [agentId, host, wsRoot])
   const mediaCtx = useMemo<ChatMediaCtx>(() => ({
     wsId: workspace?.id ?? null,
     root: wsRoot,
     cwd,
+    extraRoots: agentRoots,
     openGallery: (el) => {
       const root = scrollRef.current
       if (root) setGallery(collectGallery(root, el))
     },
     openHtml
-  }), [workspace?.id, wsRoot, cwd, openHtml])
+  }), [workspace?.id, wsRoot, cwd, agentRoots, openHtml])
 
   const openPlan = useCallback((requestId: string, text: string) => {
     useTabsStore.getState().open({
@@ -1322,7 +1425,7 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
               index={gallery.index}
               onIndex={(index) => setGallery((g) => (g ? { ...g, index } : g))}
               onClose={closeGallery}
-              onOpenFile={workspace ? (p) => { closeGallery(); openProjectFile(p) } : undefined}
+              onOpenFile={workspace ? (p, inWsId) => { closeGallery(); openProjectFile(p, inWsId) } : undefined}
               onReveal={workspace?.kind === 'local' ? (p) => { void window.studio.revealInFileManager(p) } : undefined}
             />
           )}
@@ -1428,6 +1531,35 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
               ))}
             </ul>
           )}
+          {showResume && (
+            <ul className="acp-cmd-suggest acp-resume" role="listbox" ref={resumeListRef} aria-label="Resume a conversation">
+              <li className="acp-resume-head">Resume a conversation <span>↑↓ choose · Enter resume · Esc close</span></li>
+              {resumeList == null ? (
+                <li className="acp-resume-note"><Loader2 size={12} className="spin" /> Loading conversations…</li>
+              ) : resumeMatches.length === 0 ? (
+                <li className="acp-resume-note">
+                  {resumeList.length === 0 ? 'No past conversations in this folder.' : 'No conversation matches.'}
+                </li>
+              ) : (
+                resumeMatches.map((c, i) => (
+                  <li
+                    key={c.sessionId}
+                    role="option"
+                    data-resume-index={i}
+                    aria-selected={i === resumeHighlight}
+                    className={`acp-cmd-item acp-resume-item ${i === resumeHighlight ? 'active' : ''}`}
+                    title={c.sessionId}
+                    onMouseDown={(e) => { e.preventDefault(); resumeInto(c.sessionId) }}
+                    onMouseEnter={() => setResumeHighlight(i)}
+                  >
+                    <span className="acp-resume-title">{c.title || 'Untitled conversation'}</span>
+                    {c.sessionId === currentConversation && <span className="acp-cmd-scope">current</span>}
+                    <span className="acp-resume-detail">{resumeDetail(c)}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          )}
           {showCmd && (
             <ul className="acp-cmd-suggest" role="listbox">
               {cmdSuggestions.map((c, i) => (
@@ -1470,10 +1602,22 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
               value={draft}
               placeholder="Reply to Claude…"
               onFocus={() => setFocused(true)}
-              onBlur={() => { setFocused(false); setCmdOpen(false); setMentionOpen(false) }}
+              onBlur={() => { setFocused(false); setCmdOpen(false); setMentionOpen(false); closeResume() }}
               onPaste={onPaste}
-              onChange={(e) => { navPos.current = 0; setDraft(e.target.value); autoGrow(e.target); setCmdOpen(true); setCmdHighlight(0); setMentionOpen(true); setMentionHighlight(0) }}
+              onChange={(e) => {
+                navPos.current = 0; setDraft(e.target.value); autoGrow(e.target); setCmdOpen(true); setCmdHighlight(0); setMentionOpen(true); setMentionHighlight(0)
+                // Typing "/resume " opens the picker; the rest of the line filters it.
+                if (/^\/resume\s/.test(e.target.value)) { if (resumeOpen) setResumeHighlight(0); else openResume(false) }
+                else if (resumeOpen) closeResume()
+              }}
               onKeyDown={(e) => {
+                if (showResume) {
+                  const n = resumeMatches.length
+                  if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setResumeHighlight((h) => (h + 1) % n); return }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); if (n) setResumeHighlight((h) => (h - 1 + n) % n); return }
+                  if (e.key === 'Escape') { e.preventDefault(); closeResume(); setDraft(''); return }
+                  // Enter falls through to send(), which picks via submitResume.
+                }
                 if (showMention) {
                   const pick = () => mentionSuggestions[Math.min(mentionHighlight, mentionSuggestions.length - 1)]
                   if (e.key === 'ArrowDown') { e.preventDefault(); setMentionHighlight((h) => (h + 1) % mentionSuggestions.length); return }

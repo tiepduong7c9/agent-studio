@@ -20,6 +20,9 @@ export type ChatMediaCtx = {
   root: string | null
   /** Session cwd; relative image paths resolve against it. */
   cwd: string | null
+  /** More folders images may come from, each read through its own workspace:
+   *  an agent session's home and allowed folders. */
+  extraRoots: readonly { wsId: string; root: string }[]
   /** Opens the gallery at this image (an element carrying data-gallery-src). */
   openGallery: (el: HTMLElement) => void
   /** Opens an html block full size in an editor tab. */
@@ -66,23 +69,41 @@ export function ChatImage({ src, alt, title, className = 'acp-img' }: {
 }) {
   const ctx = useContext(ChatMediaContext)
   const [failed, setFailed] = useState(false)
+  // Why a file failed, as the media protocol answered (e.g. "Project is not open").
+  const [failReason, setFailReason] = useState<string | null>(null)
+  const extraRoots = ctx?.extraRoots
   const resolved = useMemo(
-    () => classifyImageSrc(src, { root: ctx?.root ?? null, cwd: ctx?.cwd ?? null }),
-    [src, ctx?.root, ctx?.cwd]
+    () => classifyImageSrc(src, { root: ctx?.root ?? null, cwd: ctx?.cwd ?? null, extraRoots: extraRoots?.map((r) => r.root) }),
+    [src, ctx?.root, ctx?.cwd, extraRoots]
   )
-  const wsId = ctx?.wsId ?? null
+  const wsId = resolved.kind === 'file' ? fileWsId(ctx, resolved.root) : null
   const url =
     resolved.kind === 'file' ? (wsId ? mediaStreamUrl(wsId, resolved.abs) : null)
     : resolved.kind === 'blocked' ? null
     : resolved.url
-  useEffect(() => setFailed(false), [url])
+  useEffect(() => {
+    setFailed(false)
+    setFailReason(null)
+  }, [url])
+  const onError = () => {
+    setFailed(true)
+    // An <img> error says nothing; ask the protocol for its answer (one byte).
+    if (!url?.startsWith('studio-media:')) return
+    fetch(url, { headers: { Range: 'bytes=0-0' } })
+      .then(async (r) => (r.ok ? null : `${r.status} ${(await r.text()).slice(0, 200)}`.trim()))
+      .then((why) => setFailReason(why))
+      .catch(() => {})
+  }
   const abs = resolved.kind === 'file' ? resolved.abs : undefined
   // Data URIs are long and say nothing; name them by their caption only.
   const shownSrc = resolved.kind === 'data' ? '' : (abs ?? src ?? '')
   const caption = alt || title || shownSrc || 'Image'
 
   if (!url || failed) {
-    const why = resolved.kind === 'blocked' ? resolved.reason : !url ? 'No project folder is open' : "Couldn't load the image"
+    const why =
+      resolved.kind === 'blocked' ? resolved.reason
+      : !url ? 'No project folder is open'
+      : `Couldn't load the image${failReason ? ` (${failReason})` : ''}`
     return (
       <span className="acp-img-missing" title={shownSrc || undefined}>
         <ImageOff size={14} />
@@ -104,7 +125,8 @@ export function ChatImage({ src, alt, title, className = 'acp-img' }: {
       data-gallery-src={url}
       data-gallery-caption={caption}
       data-gallery-path={abs}
-      onError={() => setFailed(true)}
+      data-gallery-ws={abs ? (wsId ?? undefined) : undefined}
+      onError={onError}
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -114,7 +136,16 @@ export function ChatImage({ src, alt, title, className = 'acp-img' }: {
   )
 }
 
-export type GalleryImage = { src: string; caption: string; path?: string }
+/** The workspace a file under `root` is read through (see classifyImageSrc). */
+function fileWsId(ctx: ChatMediaCtx | null, root: string): string | null {
+  if (!ctx) return null
+  const trim = (r: string) => r.replace(/\/+$/, '') || '/'
+  if (ctx.root && trim(ctx.root) === root) return ctx.wsId
+  return ctx.extraRoots.find((r) => trim(r.root) === root)?.wsId ?? null
+}
+
+/** `wsId`: the workspace a file image (`path`) is read through. */
+export type GalleryImage = { src: string; caption: string; path?: string; wsId?: string }
 
 /** The images loaded in a thread, in DOM (chat) order, and where `el` sits among them. */
 export function collectGallery(root: HTMLElement, el: HTMLElement): { images: GalleryImage[]; index: number } {
@@ -122,7 +153,8 @@ export function collectGallery(root: HTMLElement, el: HTMLElement): { images: Ga
   const images = els.map((e) => ({
     src: e.dataset.gallerySrc!,
     caption: e.dataset.galleryCaption ?? '',
-    path: e.dataset.galleryPath || undefined
+    path: e.dataset.galleryPath || undefined,
+    wsId: e.dataset.galleryWs || undefined
   }))
   return { images, index: Math.max(0, els.indexOf(el)) }
 }
@@ -137,7 +169,7 @@ export function ImageLightbox({ images, index, onIndex, onClose, onOpenFile, onR
   index: number
   onIndex: (i: number) => void
   onClose: () => void
-  onOpenFile?: (path: string) => void
+  onOpenFile?: (path: string, wsId?: string) => void
   onReveal?: (path: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -188,7 +220,7 @@ export function ImageLightbox({ images, index, onIndex, onClose, onOpenFile, onR
           {cur.path && cur.path !== cur.caption ? <span className="acp-lightbox-path">{cur.path}</span> : null}
         </span>
         {cur.path && onOpenFile && (
-          <button type="button" className="acp-lightbox-action" onClick={() => onOpenFile(cur.path!)}>
+          <button type="button" className="acp-lightbox-action" onClick={() => onOpenFile(cur.path!, cur.wsId)}>
             <SquareArrowOutUpRight size={13} /> Open file
           </button>
         )}
