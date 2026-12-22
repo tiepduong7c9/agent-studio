@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { stampViewed } from './recent-sessions'
 
 // Per-machine view preferences for the sessions sidebar: which sessions are
 // pinned, which sessions/projects are hidden, and the focus/show-hidden toggles.
@@ -48,6 +49,10 @@ interface ViewPrefsState {
   activeBarVisible: boolean
   /** Width of the active-sessions roster, in px (dragged by its sash). */
   rosterWidth: number
+  /** When each session's chat was last on screen (ms), for the strip's Recent
+   *  cards. Stamped on switching to and away from a session, so flipping
+   *  between open tabs counts (the engine's lastAttachedAt doesn't). */
+  lastViewed: Record<string, number>
 
   togglePin: (sid: string) => void
   /** Flag/unflag a session as unread (follow-up-later). */
@@ -70,6 +75,8 @@ interface ViewPrefsState {
   setChangesViewMode: (mode: 'list' | 'tree') => void
   setActiveBarVisible: (on: boolean) => void
   setRosterWidth: (px: number) => void
+  /** Record that the session's chat is (or just was) on screen. */
+  stampViewed: (sid: string) => void
   /** Drop pin/hide keys and cached pin metadata for sessions that no longer
    *  exist, so stale keys can't accumulate (mirrors how dead sessions' chat tabs
    *  are pruned). Only safe to call once every host is connected — see the
@@ -112,6 +119,7 @@ export const useViewPrefsStore = create<ViewPrefsState>()(
       changesViewMode: 'list',
       activeBarVisible: true,
       rosterWidth: 220,
+      lastViewed: {},
 
       // Unpinning also drops the cached metadata (nothing to render offline).
       togglePin: (sid) =>
@@ -170,6 +178,7 @@ export const useViewPrefsStore = create<ViewPrefsState>()(
       setChangesViewMode: (mode) => set({ changesViewMode: mode }),
       setActiveBarVisible: (on) => set({ activeBarVisible: on }),
       setRosterWidth: (rosterWidth) => set({ rosterWidth }),
+      stampViewed: (sid) => set((s) => ({ lastViewed: stampViewed(s.lastViewed, sid, Date.now()) })),
 
       pruneSessions: (liveIds) =>
         set((s) => {
@@ -201,12 +210,19 @@ export const useViewPrefsStore = create<ViewPrefsState>()(
             if (liveIds.has(id)) pinnedMeta[id] = s.pinnedMeta[id]
             else metaChanged = true
           }
+          let viewedChanged = false
+          const lastViewed: Record<string, number> = {}
+          for (const id of Object.keys(s.lastViewed)) {
+            if (liveIds.has(id)) lastViewed[id] = s.lastViewed[id]
+            else viewedChanged = true
+          }
           if (
             pinnedSessions === s.pinnedSessions &&
             hiddenSessions === s.hiddenSessions &&
             unreadSessions === s.unreadSessions &&
             !metaChanged &&
-            !tagChanged
+            !tagChanged &&
+            !viewedChanged
           )
             return {}
           return {
@@ -214,7 +230,8 @@ export const useViewPrefsStore = create<ViewPrefsState>()(
             hiddenSessions,
             unreadSessions,
             pinnedMeta: metaChanged ? pinnedMeta : s.pinnedMeta,
-            sessionTag: tagChanged ? sessionTag : s.sessionTag
+            sessionTag: tagChanged ? sessionTag : s.sessionTag,
+            lastViewed: viewedChanged ? lastViewed : s.lastViewed
           }
         })
     }),

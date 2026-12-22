@@ -3,7 +3,10 @@
    running ones, as small cards in the old active sessions bar's style: 6px
    corners, a lane-tinted border and background, a status dot, a small
    portrait and a one-line name. Amber needs you, blue running; the whole strip
-   turns amber while anything needs you. Scrolls sideways when it overflows. */
+   turns amber while anything needs you. At the right end, grey "Recent" cards
+   for the sessions last looked at; with nothing else on the strip it goes
+   neutral. The lanes (needs you, running) get their full width first and
+   scroll sideways when even that overflows; Recent only takes what's left. */
 .running-bar {
   --rb-running: var(--vscode-charts-blue, #3794ff);
   --rb-needs: var(--vscode-charts-orange, #d18616);
@@ -11,13 +14,10 @@
   --rb-border: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
   display: flex;
   align-items: center;
-  gap: 6px;
   height: 44px;
   padding: 0 8px 0 12px;
   flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
+  overflow: hidden;
   background: color-mix(in srgb, var(--rb-running) 8%, var(--vscode-titleBar-activeBackground));
   border-top: 1px solid var(--rb-border);
   border-bottom: 1px solid color-mix(in srgb, var(--rb-running) 35%, var(--rb-border));
@@ -27,8 +27,25 @@
   border-bottom-color: color-mix(in srgb, var(--rb-needs) 55%, transparent);
   box-shadow: inset 3px 0 0 var(--rb-needs);
 }
-.running-bar::-webkit-scrollbar { height: 4px; }
-.running-bar::-webkit-scrollbar-thumb {
+.running-bar.only-recent {
+  background: var(--vscode-titleBar-activeBackground);
+  border-bottom-color: var(--rb-border);
+}
+/* Needs you + running: never squeezed by Recent (whose basis is 0); they only
+   shrink, and then scroll, once they alone are wider than the strip. */
+.running-bar-lanes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.running-bar-lanes::-webkit-scrollbar { height: 4px; }
+.running-bar-lanes::-webkit-scrollbar-thumb {
   border-radius: 2px;
   background: color-mix(in srgb, var(--vscode-foreground) 25%, transparent);
 }
@@ -43,6 +60,7 @@
 }
 .running-bar-label.needs { color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
 .running-bar-label.running { color: color-mix(in srgb, var(--rb-running) 85%, var(--vscode-foreground)); }
+.running-bar-label.recent { color: var(--vscode-descriptionForeground); }
 .running-bar-label-count { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .running-bar-sep {
   flex-shrink: 0;
@@ -99,6 +117,49 @@
 .running-bar-char { font-weight: 600; }
 .running-bar-sub { font-weight: 400; color: var(--vscode-descriptionForeground); }
 .running-bar-reason { font-weight: 600; color: color-mix(in srgb, var(--rb-needs) 72%, var(--vscode-foreground)); }
+
+/* ── Recent ─────────────────────────────────────────────
+   The room the lanes leave, cards pushed to the right end. The cards share it
+   (120–200px each); when it can't hold them at 120px the oldest drops off,
+   3 → 2 → 1 → none (label too). Breakpoints = label (~54px) + n × (120px card
+   + 6px gap). */
+.running-bar-recent {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  margin-left: 12px;
+  container: rb-recent / inline-size;
+}
+.running-bar-lanes:empty + .running-bar-recent { margin-left: 0; }
+.running-bar-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+}
+.running-bar-card.recent {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 200px;
+  border-color: var(--rb-border);
+  background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+  color: var(--vscode-descriptionForeground);
+}
+.running-bar-card.recent .running-bar-char { font-weight: 500; }
+.running-bar-card.recent .char-avatar { opacity: 0.6; filter: grayscale(0.6); }
+.running-bar-card.recent:hover { color: var(--vscode-foreground); }
+.running-bar-card.recent:hover .char-avatar { opacity: 1; filter: none; }
+@container rb-recent (width < 432px) {
+  .running-bar-card.recent:nth-of-type(3) { display: none; }
+}
+@container rb-recent (width < 306px) {
+  .running-bar-card.recent:nth-of-type(2) { display: none; }
+}
+@container rb-recent (width < 180px) {
+  .running-bar-recent-row { display: none; }
+}
+
 .running-bar-rename {
   flex: 1;
   min-width: 0;
