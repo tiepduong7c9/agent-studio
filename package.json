@@ -20,6 +20,7 @@
     "check:needs-you": "node scripts/check-needs-you.mjs",
     "check:preview-links": "node scripts/check-preview-links.mjs",
     "check:provider-registry": "node scripts/check-provider-registry.mjs",
+    "check:recent-sessions": "node scripts/check-recent-sessions.mjs",
     "check:resume-command": "node scripts/check-resume-command.mjs",
     "check:roster-groups": "node scripts/check-roster-groups.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",

@@ -215,6 +215,16 @@ export function App() {
     if (viewedSid && windowFocused) useSessionsStore.getState().markViewed(viewedSid)
   }, [viewedSid, windowFocused, viewedNeedsMark])
 
+  // "Last viewed" for the strip's Recent cards: stamped when a chat comes on
+  // screen and again when it leaves, so the one you just switched away from is
+  // the newest recent.
+  useEffect(() => {
+    if (!viewedSid) return
+    const { stampViewed } = useViewPrefsStore.getState()
+    stampViewed(viewedSid)
+    return () => stampViewed(viewedSid)
+  }, [viewedSid])
+
   // Watch the session list for a working → idle transition (a finished turn).
   // The engine mirrors claudeStatus onto every session's meta and broadcasts it
   // regardless of which session the UI is attached to, so this catches
