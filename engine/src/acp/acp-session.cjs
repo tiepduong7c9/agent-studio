@@ -1338,8 +1338,8 @@ class AcpSession {
     // fall back to the opening prompt.
     const { files, titles } = await readProjectTitles(this._projectDir());
     const out = [];
-    for (const { sessionId, full, mtime } of files) {
-      out.push({ sessionId, title: titles.get(sessionId) || await this._readTitle(full), mtime });
+    for (const { sessionId, full, mtime, size, prompts } of files) {
+      out.push({ sessionId, title: titles.get(sessionId) || await this._readTitle(full), mtime, size, prompts });
     }
     out.sort((a, b) => b.mtime - a.mtime);
     return out;
