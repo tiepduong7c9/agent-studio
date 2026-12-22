@@ -4,7 +4,7 @@
 
 import assert from 'assert/strict';
 import {
-  NO_ATTENTION, applySessions, markViewed, needsYouList, pruneAttention,
+  NO_ATTENTION, applySessions, laneFor, markViewed, needsYouList, pruneAttention,
 } from '../src/renderer/src/needs-you.ts';
 
 const meta = (id, extra = {}) => ({ id, name: id, mode: 'acp', status: 'running', cwd: '/w', ...extra });
@@ -142,6 +142,39 @@ function world() {
   const p = pruneAttention(a, new Set(['a', 'b']));
   assert.deepEqual(p, { done: { a: 1 }, seenExited: {}, snoozed: { b: true } });
   assert.equal(pruneAttention(p, new Set(['a', 'b'])), p);
+}
+
+// An agent's task: done or exited doesn't need you (its agent reports back),
+// though the done marker is kept for a quiet "done" in its row; waiting does.
+{
+  const task = (extra) => meta('t', { agentId: 'ag', agentTask: 'task-1', ...extra });
+  const w = world();
+  w.push([task({ claudeStatus: 'working' })]);
+  w.push([task({ claudeStatus: 'idle' })]);
+  assert.deepEqual(w.needs(), [], 'done task not listed');
+  assert.ok(w.a.done.t, 'done marker kept for the row');
+  assert.equal(laneFor(task({ claudeStatus: 'idle' }), w.a), 'idle');
+  w.push([task({ status: 'exited' })]);
+  assert.deepEqual(w.needs(), [], 'exited task not listed');
+  w.push([task({ claudeStatus: 'waiting' })]);
+  assert.deepEqual(w.needs(), ['t'], 'waiting task needs you');
+}
+
+// A stale done marker stored for a task before this rule: not counted.
+{
+  const a = { ...NO_ATTENTION, done: { t: 5 } };
+  const s = [meta('t', { agentId: 'ag', agentTask: 'task-1', claudeStatus: 'idle' })];
+  assert.deepEqual(needsYouList(s, a), []);
+}
+
+// An agent's front chat keeps the usual rule: done needs you until viewed.
+{
+  const w = world();
+  w.push([meta('f', { agentId: 'ag', claudeStatus: 'working' })]);
+  w.push([meta('f', { agentId: 'ag', claudeStatus: 'idle' })]);
+  assert.deepEqual(w.needs(), ['f']);
+  w.view('f');
+  assert.deepEqual(w.needs(), []);
 }
 
 // Same definition everywhere: list order is session order, idle/running/

@@ -2,6 +2,7 @@ import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useMem
 import { AlarmClock, Hash, Info, Network, Tag } from 'lucide-react'
 import type { AcpConversation, ProjectConversations, SessionMeta } from '../../../shared/acp'
 import { useSessionsStore } from '../acp/sessions-store'
+import { isAgentTask } from '../needs-you'
 import { useViewPrefsStore } from '../view-prefs-store'
 import { useCaptureStore, type Capture } from '../capture-store'
 import { gitInfoKey, useGitInfoStore } from '../git-info-store'
@@ -567,12 +568,14 @@ export function SessionsPanel({
         pinned.push(s)
         continue
       }
-      // An exited session needs you until you've looked at it (needs-you.ts).
-      if (s.status === 'exited') (seenExited[s.id] ? idle : needs).push(s)
+      // An exited session needs you until you've looked at it, and a finished
+      // turn until you view it, except an agent's task (needs-you.ts).
+      const task = isAgentTask(s)
+      if (s.status === 'exited') (seenExited[s.id] || task ? idle : needs).push(s)
       else if (s.status === 'suspended') parked.push(s)
       else if (s.claudeStatus === 'working') working.push(s)
       else if (s.claudeStatus === 'waiting') needs.push(s)
-      else if (doneSessions[s.id]) needs.push(s)
+      else if (doneSessions[s.id] && !task) needs.push(s)
       // Manually flagged "follow up later" — an otherwise-idle session you
       // bookmarked. Live/urgent states above keep their more-specific section.
       else if (unreadSessions[s.id]) later.push(s)

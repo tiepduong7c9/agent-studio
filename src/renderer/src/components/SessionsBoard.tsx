@@ -3,7 +3,7 @@ import { AlarmClock, Ellipsis, Mail, Pin } from 'lucide-react'
 import { create } from 'zustand'
 import type { SessionMeta } from '../../../shared/acp'
 import { useAttention, useNeedsYou, useSessionsStore } from '../acp/sessions-store'
-import { isSnoozed, laneFor, type Lane } from '../needs-you'
+import { isAgentTask, isSnoozed, laneFor, type Lane } from '../needs-you'
 import { useCaptureStore, type Capture } from '../capture-store'
 import { hostLabel, projectLabel, relTime, scheduleLabel, sessionActivity } from '../session-format'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -178,7 +178,8 @@ function countsLabel(c: Record<Lane, number>): string {
 /** The card's status line: what it's doing and, where it matters, since when. */
 function cardStatus(c: Card): { cls: string; text: string } | null {
   const { s } = c
-  if (s.status === 'exited') return { cls: 'needs', text: 'Exited — needs a restart' }
+  if (s.status === 'exited')
+    return isAgentTask(s) ? { cls: 'idle', text: 'Exited' } : { cls: 'needs', text: 'Exited — needs a restart' }
   if (s.claudeStatus === 'waiting')
     return { cls: c.snoozed ? 'snoozed' : 'needs', text: c.snoozed ? 'Waiting — snoozed' : 'Waiting for your approval' }
   if (s.claudeStatus === 'working') return { cls: 'running', text: 'Running · turn in progress' }
@@ -190,7 +191,7 @@ function cardStatus(c: Card): { cls: string; text: string } | null {
 /** The pinned tile's one-word status. */
 function pinStatus(c: Card): { cls: string; text: string } {
   const { s } = c
-  if (s.status === 'exited') return { cls: 'needs', text: 'Exited' }
+  if (s.status === 'exited') return { cls: isAgentTask(s) ? 'idle' : 'needs', text: 'Exited' }
   if (s.claudeStatus === 'waiting') return c.snoozed ? { cls: 'snoozed', text: 'Snoozed' } : { cls: 'needs', text: 'Needs you' }
   if (s.claudeStatus === 'working') return { cls: 'running', text: 'Running' }
   if (c.done) return { cls: 'done', text: 'Done' }
