@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ClaudeAccount } from '../../../shared/acp'
 import { TerminalView } from './TerminalView'
+import { loginCodeInput, looksLikeLoginCode } from '../login-code'
 
 // Which Claude account an agent runs on: the host user's own login, or one of
 // the extra accounts on that host (each its own Claude config folder, signed
@@ -19,6 +20,20 @@ function LoginDialog({ host, account, onClose }: { host: string | null; account:
       .then(setCommand)
       .catch((err) => setError(errText(err)))
   }, [host, account.id])
+  // The sign-in code goes in through a field, not a paste into the terminal:
+  // Claude's login turns echo off while it waits, so a pasted code never shows.
+  const [ptyId, setPtyId] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  // A rejected code ends the login; "Start again" remounts the terminal to rerun it.
+  const [run, setRun] = useState(0)
+  const sendCode = (): void => {
+    const input = loginCodeInput(code)
+    if (!input || !ptyId) return
+    window.studio.terminal.input(ptyId, input)
+    setCode('')
+    setSent(true)
+  }
   return (
     // Nested in the settings dialog: keep keys typed into the terminal (Escape…) from reaching it.
     <div className="modal-overlay account-login-overlay" onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
@@ -26,16 +41,63 @@ function LoginDialog({ host, account, onClose }: { host: string | null; account:
         <h2 className="modal-title">Sign in: {account.name}</h2>
         <div className="modal-detail">
           Claude's login runs below{host ? ` on ${host}` : ''}. Sign in with the Claude account this should use — it
-          opens your browser{host ? ', or gives you a link and asks you to paste the code back here' : ''}. When it
-          says you're logged in, close this.
+          opens your browser{host ? ', or gives you a link to open' : ''}. If the page shows a code, paste it in
+          the box below the terminal and press Send. When it says you're logged in, close this.
         </div>
         {error && <div className="new-agent-error">{error}</div>}
         <div className="account-login-terminal">
           {command && (
-            <TerminalView wsId="" cwd={account.configDir} host={host} active initialInput={`${command}\r`} />
+            <TerminalView
+              key={run}
+              wsId=""
+              cwd={account.configDir}
+              host={host}
+              active
+              initialInput={`${command}\r`}
+              onStart={setPtyId}
+            />
           )}
         </div>
+        <div className="account-login-code">
+          <input
+            className="dialog-input"
+            placeholder="Paste the code from the sign-in page"
+            spellCheck={false}
+            autoComplete="off"
+            value={code}
+            disabled={!ptyId}
+            onChange={(e) => {
+              setCode(e.target.value)
+              setSent(false)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') sendCode()
+            }}
+          />
+          <button className="btn" disabled={!ptyId || !loginCodeInput(code)} onClick={sendCode}>
+            Send code
+          </button>
+        </div>
+        {code.trim() && !looksLikeLoginCode(code) ? (
+          <div className="agent-settings-help">
+            That doesn't look like the whole code — copy all of it (it has a # in the middle).
+          </div>
+        ) : sent ? (
+          <div className="agent-settings-help">Sent. The terminal says whether it worked.</div>
+        ) : null}
         <div className="modal-actions">
+          <button
+            className="btn"
+            disabled={!command}
+            onClick={() => {
+              setPtyId(null)
+              setCode('')
+              setSent(false)
+              setRun((n) => n + 1)
+            }}
+          >
+            Start again
+          </button>
           <button className="btn btn-primary" onClick={onClose}>
             Done
           </button>

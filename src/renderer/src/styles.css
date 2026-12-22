@@ -4096,6 +4096,8 @@ body {
 .account-login-overlay { z-index: 1100; }
 .account-login-dialog { width: 720px; max-width: 92vw; }
 .account-login-terminal { height: 360px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: #1e1e1e; }
+.account-login-code { display: flex; gap: 8px; margin-top: 10px; }
+.account-login-code .dialog-input { flex: 1; font-family: var(--vscode-editor-font-family, monospace); }
 .agent-folder-pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
 
 /* MCP tab: the active session's MCP servers, one status dot per row. */
