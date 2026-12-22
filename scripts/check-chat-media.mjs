@@ -9,22 +9,23 @@ import {
 const ROOT = '/home/u/proj';
 const CWD = '/home/u/proj/work/task';
 const img = (src, opts = {}) => classifyImageSrc(src, { root: ROOT, cwd: CWD, ...opts });
+const file = (abs, root = ROOT) => ({ kind: 'file', abs, root });
 
 // Files: absolute under root, relative to the cwd (or the root without one).
-assert.deepEqual(img('/home/u/proj/shots/a.png'), { kind: 'file', abs: '/home/u/proj/shots/a.png' });
-assert.deepEqual(img('out/chart.png'), { kind: 'file', abs: '/home/u/proj/work/task/out/chart.png' });
-assert.deepEqual(img('./out/chart.png'), { kind: 'file', abs: '/home/u/proj/work/task/out/chart.png' });
-assert.deepEqual(img('../../docs/x.svg'), { kind: 'file', abs: '/home/u/proj/docs/x.svg' });
-assert.deepEqual(img('docs/x.png', { cwd: null }), { kind: 'file', abs: '/home/u/proj/docs/x.png' });
+assert.deepEqual(img('/home/u/proj/shots/a.png'), file('/home/u/proj/shots/a.png'));
+assert.deepEqual(img('out/chart.png'), file('/home/u/proj/work/task/out/chart.png'));
+assert.deepEqual(img('./out/chart.png'), file('/home/u/proj/work/task/out/chart.png'));
+assert.deepEqual(img('../../docs/x.svg'), file('/home/u/proj/docs/x.svg'));
+assert.deepEqual(img('docs/x.png', { cwd: null }), file('/home/u/proj/docs/x.png'));
 assert.deepEqual(img('/home/u/proj/', { root: '/home/u/proj/' }).kind, 'blocked');
-assert.deepEqual(img('a.png', { root: '/home/u/proj/' }), { kind: 'file', abs: '/home/u/proj/work/task/a.png' });
+assert.deepEqual(img('a.png', { root: '/home/u/proj/' }), file('/home/u/proj/work/task/a.png'));
 // Percent-encoded names decode; query/fragment are dropped.
-assert.deepEqual(img('my%20shot.png'), { kind: 'file', abs: '/home/u/proj/work/task/my shot.png' });
-assert.deepEqual(img('a.png?v=2#x'), { kind: 'file', abs: '/home/u/proj/work/task/a.png' });
-assert.deepEqual(img('100%.png'), { kind: 'file', abs: '/home/u/proj/work/task/100%.png' });
+assert.deepEqual(img('my%20shot.png'), file('/home/u/proj/work/task/my shot.png'));
+assert.deepEqual(img('a.png?v=2#x'), file('/home/u/proj/work/task/a.png'));
+assert.deepEqual(img('100%.png'), file('/home/u/proj/work/task/100%.png'));
 // file:// URLs.
-assert.deepEqual(img('file:///home/u/proj/a%20b.png'), { kind: 'file', abs: '/home/u/proj/a b.png' });
-assert.deepEqual(img('file://localhost/home/u/proj/a.png'), { kind: 'file', abs: '/home/u/proj/a.png' });
+assert.deepEqual(img('file:///home/u/proj/a%20b.png'), file('/home/u/proj/a b.png'));
+assert.deepEqual(img('file://localhost/home/u/proj/a.png'), file('/home/u/proj/a.png'));
 assert.equal(img('file://otherhost/home/u/proj/a.png').kind, 'blocked');
 
 // Never outside the project root (same confinement as file links).
@@ -33,6 +34,30 @@ for (const s of ['/etc/passwd', '/home/u/project-other/a.png', '../../../x.png',
 }
 assert.deepEqual(img('a.png', { root: null }), { kind: 'blocked', reason: 'No project folder is open' });
 assert.equal(img('~/a.png').kind, 'blocked');
+
+// An agent's front chat on a remote host: cwd = root = the agent home (the bug
+// report's shape). Absolute and relative paths into state/ resolve to the home.
+const HOME = '/home/tiepduong/.agent-studio/agents/caredocs-developer-vz6jma';
+const SHOT = `${HOME}/state/demo-1605/01-rules-list-deliver-to-column.png`;
+const front = (src) => classifyImageSrc(src, { root: HOME, cwd: HOME });
+assert.deepEqual(front(SHOT), file(SHOT, HOME));
+assert.deepEqual(front('state/demo-1605/01-rules-list-deliver-to-column.png'), file(SHOT, HOME));
+assert.deepEqual(front(`${HOME}/../other-agent/state/a.png`).kind, 'blocked');
+
+// A task session: cwd = root = its worktree under the home. The home and the
+// agent's allowed folders are extra roots; the most specific one wins.
+const TASK = `${HOME}/work/fix-x`;
+const task = (src, extra = [HOME, '/srv/data/']) => classifyImageSrc(src, { root: TASK, cwd: TASK, extraRoots: extra });
+assert.deepEqual(task('shot.png'), file(`${TASK}/shot.png`, TASK));
+assert.deepEqual(task(SHOT), file(SHOT, HOME));
+assert.deepEqual(task('../../state/demo-1605/01-rules-list-deliver-to-column.png'), file(SHOT, HOME));
+assert.deepEqual(task('/srv/data/charts/a.png'), file('/srv/data/charts/a.png', '/srv/data'));
+assert.deepEqual(task(SHOT, []), { kind: 'blocked', reason: 'Outside the project folder' });
+for (const s of ['/srv/database/a.png', `${HOME}-evil/a.png`, '/etc/passwd', '../../../../x.png']) {
+  assert.deepEqual(task(s), { kind: 'blocked', reason: 'Outside the project folder' }, s);
+}
+// A root at "/" covers everything under it (but not "/" itself).
+assert.deepEqual(img('/etc/a.png', { root: '/' }), file('/etc/a.png', '/'));
 
 // Data URIs: images only.
 const png = 'data:image/png;base64,iVBORw0KGgo=';

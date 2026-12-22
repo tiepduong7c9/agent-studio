@@ -8,8 +8,9 @@ export type ImageSrc =
   | { kind: 'data'; url: string }
   /** An https URL, loaded from the web. */
   | { kind: 'remote'; url: string }
-  /** A file on the project host (absolute, posix), loaded through the provider. */
-  | { kind: 'file'; abs: string }
+  /** A file on the project host (absolute, posix), loaded through the provider
+   *  of `root` — the most specific allowed folder it lies under. */
+  | { kind: 'file'; abs: string; root: string }
   /** Not shown: `reason` says why, for the placeholder. */
   | { kind: 'blocked'; reason: string }
 
@@ -18,7 +19,14 @@ export type ImageSrcOptions = {
   root: string | null
   /** Session cwd; relative paths resolve against it (else against the root). */
   cwd: string | null
+  /** More folders on the same host files may lie under — an agent session's
+   *  home and allowed folders. */
+  extraRoots?: readonly string[]
 }
+
+const trimRoot = (r: string): string => r.replace(/\/+$/, '') || '/'
+const under = (abs: string, root: string): boolean =>
+  root === '/' ? abs.startsWith('/') : abs === root || abs.startsWith(root + '/')
 
 // Raster and SVG images only — never data:text/html and friends. SVG is safe
 // here: an <img> never runs a document's scripts.
@@ -49,8 +57,9 @@ function decode(p: string): string {
 /**
  * Classifies a markdown image src. Files resolve the way chat file links do:
  * absolute, or relative to the session cwd, and only when they lie under the
- * project root — the same folder every other file read is confined to, so this
- * never reaches further than file links and previews already do.
+ * project root (or, for an agent's session, its home or allowed folders) — the
+ * folders the session's provider reads are confined to, so this never reaches
+ * further than file links and previews already do.
  */
 export function classifyImageSrc(src: string | null | undefined, opts: ImageSrcOptions): ImageSrc {
   const s = (src ?? '').trim()
@@ -75,12 +84,17 @@ export function classifyImageSrc(src: string | null | undefined, opts: ImageSrcO
     path = decode(s.replace(/[?#].*$/, ''))
   }
   if (path.startsWith('~')) return { kind: 'blocked', reason: 'Home-relative paths are not supported' }
-  const root = opts.root ? opts.root.replace(/\/+$/, '') : null
+  const root = opts.root ? trimRoot(opts.root) : null
   if (!root) return { kind: 'blocked', reason: 'No project folder is open' }
   const base = opts.cwd || root
   const abs = normalizePosix(path.startsWith('/') ? path : `${base}/${path}`)
-  if (!abs.startsWith(root + '/')) return { kind: 'blocked', reason: 'Outside the project folder' }
-  return { kind: 'file', abs }
+  // The most specific folder holding it, so it's read through that folder's provider.
+  let match: string | null = null
+  for (const r of [root, ...(opts.extraRoots ?? []).filter(Boolean).map(trimRoot)]) {
+    if (abs !== r && under(abs, r) && (!match || r.length > match.length)) match = r
+  }
+  if (!match) return { kind: 'blocked', reason: 'Outside the project folder' }
+  return { kind: 'file', abs, root: match }
 }
 
 // A fence line: up to 3 spaces of indent, then 3+ backticks or tildes. Lines

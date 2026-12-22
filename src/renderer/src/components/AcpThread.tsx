@@ -717,6 +717,13 @@ function bookmarkLabel(item: ThreadItem): string {
   }
 }
 
+/** Whether `root` lies at or under `wsRoot`, so the session's own workspace already reads it. */
+function agentRootCovered(root: string, wsRoot: string): boolean {
+  const r = root.replace(/\/+$/, '') || '/'
+  const w = wsRoot.replace(/\/+$/, '') || '/'
+  return r === w || w === '/' || r.startsWith(w + '/')
+}
+
 /** A pasted image staged in the composer, sent as an ACP image block on submit. */
 type Attachment = { id: string; mimeType: string; data: string }
 
@@ -864,16 +871,19 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
 
   // Open a project file the assistant mentioned in the editor, in this session's
   // group, as a transient preview tab (VS Code style — a single click reuses it).
-  const openProjectFile = useCallback((absPath: string) => {
-    if (!workspace) return
+  // `inWsId`: another workspace the file is read through (an image from an
+  // agent's home or allowed folder, see agentRoots below).
+  const openProjectFile = useCallback((absPath: string, inWsId?: string) => {
+    const fileWsId = inWsId ?? workspace?.id
+    if (!fileWsId) return
     useTabsStore.getState().open(
       {
-        id: fileTabId(sid, workspace.id, absPath),
+        id: fileTabId(sid, fileWsId, absPath),
         kind: 'file',
         title: fileBaseName(absPath),
         path: absPath,
         name: fileBaseName(absPath),
-        wsId: workspace.id,
+        wsId: fileWsId,
         ownerSid: sid
       },
       { preview: true }
@@ -1343,16 +1353,40 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
       ownerSid: sid
     })
   }, [sid, workspace?.id, wsId])
+  // An agent's session may also show images from the agent's home (a task's
+  // cwd is a worktree under it) and its allowed folders. Each is read through a
+  // workspace rooted there, so the provider's confinement still applies.
+  const agentId = useSessionsStore((s) => s.sessions.find((x) => x.id === sid)?.agentId ?? null)
+  const [agentRoots, setAgentRoots] = useState<{ wsId: string; root: string }[]>([])
+  useEffect(() => {
+    setAgentRoots([])
+    if (!agentId) return
+    let cancelled = false
+    void (async () => {
+      const agents = await window.studio.agents.list().catch(() => [])
+      const agent = agents.find((a) => a.id === agentId && (a.host ?? null) === (host ?? null))
+      if (!agent) return
+      const out: { wsId: string; root: string }[] = []
+      for (const root of [agent.home, ...(agent.allowedFolders ?? [])]) {
+        if (!root || (wsRoot && agentRootCovered(root, wsRoot))) continue
+        const res = await window.studio.ensureProjectForSession(root, host ?? null).catch(() => null)
+        if (res?.ok) out.push({ wsId: res.data.id, root: res.data.rootPath })
+      }
+      if (!cancelled) setAgentRoots(out)
+    })()
+    return () => { cancelled = true }
+  }, [agentId, host, wsRoot])
   const mediaCtx = useMemo<ChatMediaCtx>(() => ({
     wsId: workspace?.id ?? null,
     root: wsRoot,
     cwd,
+    extraRoots: agentRoots,
     openGallery: (el) => {
       const root = scrollRef.current
       if (root) setGallery(collectGallery(root, el))
     },
     openHtml
-  }), [workspace?.id, wsRoot, cwd, openHtml])
+  }), [workspace?.id, wsRoot, cwd, agentRoots, openHtml])
 
   const openPlan = useCallback((requestId: string, text: string) => {
     useTabsStore.getState().open({
@@ -1391,7 +1425,7 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
               index={gallery.index}
               onIndex={(index) => setGallery((g) => (g ? { ...g, index } : g))}
               onClose={closeGallery}
-              onOpenFile={workspace ? (p) => { closeGallery(); openProjectFile(p) } : undefined}
+              onOpenFile={workspace ? (p, inWsId) => { closeGallery(); openProjectFile(p, inWsId) } : undefined}
               onReveal={workspace?.kind === 'local' ? (p) => { void window.studio.revealInFileManager(p) } : undefined}
             />
           )}
