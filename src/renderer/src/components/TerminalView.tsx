@@ -49,7 +49,8 @@ export function TerminalView({
   cwd,
   host,
   active,
-  initialInput
+  initialInput,
+  onStart
 }: {
   wsId: string
   cwd: string
@@ -57,7 +58,12 @@ export function TerminalView({
   active: boolean
   /** Typed into the shell once it starts (e.g. a command and a newline). */
   initialInput?: string
+  /** Called with the PTY id once the shell is up (null again when it exits),
+   *  for a parent that types into it (window.studio.terminal.input). */
+  onStart?: (ptyId: string | null) => void
 }) {
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -167,6 +173,7 @@ export function TerminalView({
       if (id !== idRef.current) return
       term.write(`\r\n\x1b[90m[process exited${exitCode ? ` with code ${exitCode}` : ''}]\x1b[0m\r\n`)
       idRef.current = null
+      onStartRef.current?.(null)
     })
 
     let disposed = false
@@ -184,6 +191,7 @@ export function TerminalView({
         }
         idRef.current = res.data.id
         if (initialInput) window.studio.terminal.input(res.data.id, initialInput)
+        onStartRef.current?.(res.data.id)
       })
 
     // Keep the PTY's window size in sync with the rendered grid. Fires when the
