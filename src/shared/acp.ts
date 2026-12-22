@@ -181,6 +181,10 @@ export interface AcpConversation {
   sessionId: string
   title: string | null
   mtime: number
+  /** Log size in bytes. From a session's listConversations; older engines omit it. */
+  size?: number
+  /** Prompts the user typed in it. From a session's listConversations; older engines omit it. */
+  prompts?: number
 }
 
 /** A project folder discovered on a host with its resumable conversations. */

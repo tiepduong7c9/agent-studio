@@ -119,6 +119,10 @@ export interface AcpConversation {
   sessionId: string;
   title: string | null;
   mtime: number;
+  /** Log size in bytes (listConversations only). */
+  size?: number;
+  /** Prompts the user typed in it (listConversations only). */
+  prompts?: number;
 }
 
 /** A project folder discovered on disk with its resumable conversations. */

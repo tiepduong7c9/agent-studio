@@ -24,10 +24,26 @@ const CHUNK_BYTES = 1024 * 1024;
 // its bytes aren't buffered while we wait for the line to end.
 const MAX_TITLE_LINE = 16 * 1024;
 
-// full path -> { ino, offset, carry: Buffer|null, skipping, titles: Map<sessionId, title> }
+// The same pass counts the prompts a log holds (for the /resume picker). Only a
+// line's head is looked at: Claude Code writes the record's own "type" (and
+// isSidechain/isMeta) before its message, and a tool result's content block
+// starts right after the message role — all within the first couple of KB.
+const HEAD_BYTES = 2048;
+const USER_TYPE = Buffer.from('"type":"user"');
+const NOT_A_PROMPT = [Buffer.from('"tool_result"'), Buffer.from('"isSidechain":true'), Buffer.from('"isMeta":true')];
+
+// full path -> { ino, offset, carry: Buffer|null, skipping, prompts, titles: Map<sessionId, title> }
 const fileCache = new Map();
 // dir -> { running: Promise|null, queued: Promise|null }
 const dirState = new Map();
+
+// Whether a log line (or its head) is a prompt the user typed: a main-chain user
+// record that isn't a tool result or harness-injected.
+function isPrompt(line) {
+  const head = line.length > HEAD_BYTES ? line.subarray(0, HEAD_BYTES) : line;
+  if (head.indexOf(USER_TYPE) === -1) return false;
+  return !NOT_A_PROMPT.some((m) => head.indexOf(m) !== -1);
+}
 
 function scanLine(line, titles) {
   if (line.length > MAX_TITLE_LINE || line.indexOf(MARKER) === -1) return;
@@ -41,7 +57,7 @@ async function scanFile(full, stat) {
   let entry = fileCache.get(full);
   // New file, or replaced/truncated since we last looked: start over.
   if (!entry || entry.ino !== stat.ino || stat.size < entry.offset) {
-    entry = { ino: stat.ino, offset: 0, carry: null, skipping: false, titles: new Map() };
+    entry = { ino: stat.ino, offset: 0, carry: null, skipping: false, prompts: 0, titles: new Map() };
     fileCache.set(full, entry);
   }
   if (entry.offset >= stat.size) return entry;
@@ -61,21 +77,27 @@ async function scanFile(full, stat) {
         const nl = view.indexOf(NEWLINE, start);
         if (nl === -1) break;
         if (entry.skipping) {
-          entry.skipping = false;
+          entry.skipping = false;     // its head was counted when it started skipping
         } else {
           const piece = view.subarray(start, nl);
-          scanLine(entry.carry ? Buffer.concat([entry.carry, piece]) : piece, entry.titles);
+          const line = entry.carry ? Buffer.concat([entry.carry, piece]) : piece;
+          if (isPrompt(line)) entry.prompts++;
+          scanLine(line, entry.titles);
         }
         entry.carry = null;
         start = nl + 1;
       }
       // Keep the unterminated tail for the next chunk / next scan — unless the
-      // line is already too long to be a title, in which case drop it.
+      // line is already too long to be a title, in which case drop it (counting
+      // it now, while its head is still at hand).
       if (start < bytesRead && !entry.skipping) {
         const rest = view.subarray(start);
         const len = (entry.carry ? entry.carry.length : 0) + rest.length;
-        if (len > MAX_TITLE_LINE) { entry.carry = null; entry.skipping = true; }
-        else entry.carry = entry.carry ? Buffer.concat([entry.carry, rest]) : Buffer.from(rest);
+        if (len > MAX_TITLE_LINE) {
+          if (isPrompt(entry.carry ? Buffer.concat([entry.carry, rest]) : rest)) entry.prompts++;
+          entry.carry = null;
+          entry.skipping = true;
+        } else entry.carry = entry.carry ? Buffer.concat([entry.carry, rest]) : Buffer.from(rest);
       }
     }
   } finally {
@@ -101,7 +123,7 @@ async function scanDir(dir) {
     seen.add(full);
     let entry;
     try { entry = await scanFile(full, stat); } catch (_) { continue; }
-    files.push({ sessionId: f.replace(/\.jsonl$/, ''), full, mtime: stat.mtimeMs, titles: entry.titles });
+    files.push({ sessionId: f.replace(/\.jsonl$/, ''), full, mtime: stat.mtimeMs, size: stat.size, prompts: entry.prompts, titles: entry.titles });
   }
   // Forget logs that were deleted.
   const prefix = dir + path.sep;
@@ -113,7 +135,7 @@ async function scanDir(dir) {
   for (const f of [...files].sort((a, b) => a.mtime - b.mtime)) {
     for (const [sid, t] of f.titles) titles.set(sid, t);
   }
-  return { files: files.map(({ sessionId, full, mtime }) => ({ sessionId, full, mtime })), titles };
+  return { files: files.map(({ sessionId, full, mtime, size, prompts }) => ({ sessionId, full, mtime, size, prompts })), titles };
 }
 
 // The project's non-empty logs and its sessionId → ai-title map. Concurrent
