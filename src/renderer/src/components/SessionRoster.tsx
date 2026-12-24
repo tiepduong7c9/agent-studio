@@ -48,6 +48,9 @@ export function useActiveSessions(sessions: SessionMeta[], excludeSid: string | 
 function statusOf(s: SessionMeta, done: boolean, active: boolean): { cls: string; text: string; motion?: AvatarMotion } {
   // Recent (inactive) rows: when they were last used, and a still portrait.
   if (!active) {
+    // A finished agent task you haven't opened: its agent has the result, so
+    // just a quiet marker, not "Needs you" (needs-you.ts).
+    if (done) return { cls: 'done', text: 'Done · not viewed' }
     const when = relTime(sessionActivity(s))
     return { cls: 'idle', text: `${s.status === 'suspended' ? 'Suspended' : 'Idle'}${when ? ` · ${when}` : ''}` }
   }

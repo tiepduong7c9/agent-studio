@@ -9,8 +9,19 @@ import type { ClaudeStatus, SessionMeta } from '../../shared/acp'
 //    that prompt was put off with "Later" on the board;
 //  - done, i.e. it finished a turn you didn't watch, until you look at it;
 //  - exited, until you look at it (it stays listed as exited elsewhere).
+//
+// An agent's task sessions only need you while waiting. When a task finishes or
+// exits, the engine tells its agent, which reports back in its front chat; the
+// task itself keeps a quiet "done" marker under its agent but isn't listed or
+// counted. Decided here at read time, so markers stored before this rule stop
+// counting too.
 
 export type Lane = 'needs' | 'running' | 'scheduled' | 'idle'
+
+/** An agent's task session: its result goes to the agent, not to you. */
+export function isAgentTask(s: SessionMeta): boolean {
+  return !!s.agentTask
+}
 
 /** Per-window "has the user seen it" state. Kept out of the engine's shared
  *  session meta, which can't know which session this window is showing. */
@@ -34,7 +45,8 @@ export interface Viewing {
 }
 
 export function laneOf(s: SessionMeta, done: boolean, seenExited = false): Lane {
-  if (s.claudeStatus === 'waiting' || done || (s.status === 'exited' && !seenExited)) return 'needs'
+  if (s.claudeStatus === 'waiting') return 'needs'
+  if (!isAgentTask(s) && (done || (s.status === 'exited' && !seenExited))) return 'needs'
   if (s.claudeStatus === 'working') return 'running'
   if (s.schedule) return 'scheduled'
   return 'idle'
