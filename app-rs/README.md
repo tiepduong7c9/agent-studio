@@ -44,6 +44,26 @@ AGENT_STUDIO_SCREENSHOT=docs/screenshot.png ./target/debug/agent-studio-gpui --s
 
 `AGENT_STUDIO_DEBUG=1` logs every engine message the UI receives.
 
+The sandbox (daemon + `/tmp/ase-rs-*`) is removed when the app quits normally
+(Cmd-Q / closing the window). Killing the process with a signal skips that:
+stop the daemon (`kill $(cat /tmp/ase-rs-*/h/.agent-studio/daemon.pid)`) and
+delete the folder by hand.
+
+## Measurements (MacBook, Apple Silicon, this spike)
+
+| | |
+|---|---|
+| cold debug build (gpui + deps) | ~53 s |
+| cold release build | ~88 s |
+| incremental debug build | a few seconds |
+| release binary | 12.5 MB (single executable, not stripped further) |
+| idle RSS, release, 3 sessions, one thread open | ~41 MB, 0 % CPU |
+| connect (connect-info + handshake, daemon already up) | ~230 ms |
+
+For comparison the installed Electron app was at ~1.45 GB RSS over 12
+processes at the time — not like for like (it had many real sessions, panels
+and webviews open), but the order of magnitude is the point.
+
 ## Tests
 
 ```bash
