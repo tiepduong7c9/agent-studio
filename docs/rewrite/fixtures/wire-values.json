@@ -1,0 +1,29 @@
+{
+  "description": "Engine IPC value encoding (VS Code IPC serialize/deserialize). Each case: a JSON value and its exact bytes as hex. Special forms: {\"$undefined\":true} = JS undefined, {\"$buffer\":\"<hex>\"} = raw bytes (DataType.Buffer). Integers that fit a signed 32-bit int use the Int tag (VQL, negatives as 32-bit two's complement); every other number, null, booleans and objects are JSON (Object tag). Decoding the Int tag: accumulate 7-bit groups little-endian into a u32, then reinterpret as i32. See ENGINE-PROTOCOL.md §2.2.",
+  "frameExample": {
+    "description": "A complete Regular frame carrying the request [100, 0, 'sessionManager', 'list'] with an undefined body: 13-byte header (type=1, id=0, ack=0, length=29) + payload.",
+    "hex": "0100000000000000000000001d040406640600010e73657373696f6e4d616e6167657201046c69737400"
+  },
+  "cases": [
+    { "name": "undefined", "value": { "$undefined": true }, "hex": "00" },
+    { "name": "empty string", "value": "", "hex": "0100" },
+    { "name": "ascii string", "value": "pong", "hex": "0104706f6e67" },
+    { "name": "utf8 string (length is in bytes)", "value": "héllo ✓", "hex": "010a68c3a96c6c6f20e29c93" },
+    { "name": "zero", "value": 0, "hex": "0600" },
+    { "name": "small int", "value": 5, "hex": "0605" },
+    { "name": "int 127", "value": 127, "hex": "067f" },
+    { "name": "int 128", "value": 128, "hex": "068001" },
+    { "name": "int 300", "value": 300, "hex": "06ac02" },
+    { "name": "negative int", "value": -1, "hex": "06ffffffff0f" },
+    { "name": "int 2^31-1", "value": 2147483647, "hex": "06ffffffff07" },
+    { "name": "int 2^31 goes as JSON", "value": 2147483648, "hex": "050a32313437343833363438" },
+    { "name": "float goes as JSON", "value": 1.5, "hex": "0503312e35" },
+    { "name": "null goes as JSON", "value": null, "hex": "05046e756c6c" },
+    { "name": "boolean goes as JSON", "value": true, "hex": "050474727565" },
+    { "name": "object", "value": { "sid": "abc", "n": 1 }, "hex": "05137b22736964223a22616263222c226e223a317d" },
+    { "name": "array (elements encoded individually)", "value": [1, "a", null], "hex": "0403060101016105046e756c6c" },
+    { "name": "nested array", "value": [[200]], "hex": "0401040106c801" },
+    { "name": "request header", "value": [100, 0, "sessionManager", "list"], "hex": "040406640600010e73657373696f6e4d616e6167657201046c697374" },
+    { "name": "buffer", "value": { "$buffer": "010203" }, "hex": "0203010203" }
+  ]
+}
