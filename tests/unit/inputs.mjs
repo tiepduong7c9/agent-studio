@@ -1,0 +1,393 @@
+// Inputs for the shared fixtures. `npm run fixtures` runs each case through the
+// current code (tests/unit/subjects.mjs) and writes docs/rewrite/fixtures/*.json
+// with the result as `expected` — pinning today's behaviour. `npm test` then
+// checks the code still produces exactly those results. Only regenerate after
+// a deliberate behaviour change, and review the fixture diff.
+
+import { makeTaskNotice, noticesBlock, taskNoticeText } from '../../engine/src/acp/task-notice.ts';
+
+export const NOW = Date.UTC(2026, 11, 25, 12, 0, 0); // 2026-12-25T12:00:00Z
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const iso = (ms) => new Date(ms).toISOString();
+
+const meta = (id, extra = {}) => ({ id, name: id, mode: 'acp', status: 'running', cwd: '/w', createdAt: iso(NOW - DAY), ...extra });
+const A0 = { done: {}, seenExited: {}, snoozed: {} };
+const sched = { crons: [{ id: 'c1', schedule: '*/5 * * * *', recurring: true }] };
+
+// ── needs-you ────────────────────────────────────────────────────────────────
+const needsYou = {
+  description: 'Needs-you lanes (src/renderer/src/needs-you.ts). Lanes: needs | running | scheduled | idle. A session needs you when it waits on a prompt, finished a turn you have not seen (done), or exited unseen — except agent task sessions (agentTask set), which only count while waiting. Snoozed applies only while waiting.',
+  cases: [
+    ['laneOf', 'waiting → needs', [meta('a', { claudeStatus: 'waiting' }), false, false]],
+    ['laneOf', 'working → running', [meta('a', { claudeStatus: 'working' }), false, false]],
+    ['laneOf', 'idle + done → needs', [meta('a', { claudeStatus: 'idle' }), true, false]],
+    ['laneOf', 'exited unseen → needs', [meta('a', { status: 'exited' }), false, false]],
+    ['laneOf', 'exited seen → idle', [meta('a', { status: 'exited' }), false, true]],
+    ['laneOf', 'agent task done → idle (not needs)', [meta('t', { claudeStatus: 'idle', agentId: 'ag', agentTask: 'task1' }), true, false]],
+    ['laneOf', 'agent task exited → idle', [meta('t', { status: 'exited', agentId: 'ag', agentTask: 'task1' }), false, false]],
+    ['laneOf', 'agent task waiting → needs', [meta('t', { claudeStatus: 'waiting', agentId: 'ag', agentTask: 'task1' }), false, false]],
+    ['laneOf', 'scheduled idle → scheduled', [meta('a', { schedule: sched }), false, false]],
+    ['laneOf', 'working beats scheduled', [meta('a', { claudeStatus: 'working', schedule: sched }), false, false]],
+    ['laneOf', 'plain idle → idle', [meta('a'), false, false]],
+    ['needsYouList', 'filters, keeps order, honours snooze while waiting', [[
+      meta('w', { claudeStatus: 'waiting' }), meta('s', { claudeStatus: 'waiting' }), meta('d', { claudeStatus: 'idle' }),
+      meta('r', { claudeStatus: 'working' }), meta('x', { status: 'exited' }),
+    ], { done: { d: NOW }, seenExited: {}, snoozed: { s: true, d: true } }]],
+    ['markViewed', 'clears done; marks an exited session seen', [{ done: { a: 1, b: 2 }, seenExited: {}, snoozed: {} }, 'a', [meta('a', { status: 'exited' })]]],
+    ['markViewed', 'unknown sid leaves it as is', [{ done: { a: 1 }, seenExited: {}, snoozed: {} }, 'zz', []]],
+    ['pruneAttention', 'drops ids of sessions that are gone', [{ done: { a: 1, gone: 2 }, seenExited: { gone: true }, snoozed: { a: true } }, ['a']]],
+    ['applySessions', 'finished while unwatched → done stamped once; new turn clears it', [[
+      { sessions: [meta('a', { claudeStatus: 'working' })], viewing: { sid: null, focused: true }, now: NOW },
+      { sessions: [meta('a', { claudeStatus: 'idle' })], viewing: { sid: null, focused: true }, now: NOW + 1 },
+      { sessions: [meta('a', { claudeStatus: 'idle' })], viewing: { sid: null, focused: true }, now: NOW + 2 },
+      { sessions: [meta('a', { claudeStatus: 'working' })], viewing: { sid: null, focused: true }, now: NOW + 3 },
+    ]]],
+    ['applySessions', 'finished while on screen and focused → never done', [[
+      { sessions: [meta('a', { claudeStatus: 'working' })], viewing: { sid: 'a', focused: true }, now: NOW },
+      { sessions: [meta('a', { claudeStatus: 'idle' })], viewing: { sid: 'a', focused: true }, now: NOW + 1 },
+    ]]],
+    ['applySessions', 'finished while on screen but window unfocused → done, cleared on focus', [[
+      { sessions: [meta('a', { claudeStatus: 'working' })], viewing: { sid: 'a', focused: false }, now: NOW },
+      { sessions: [meta('a', { claudeStatus: 'idle' })], viewing: { sid: 'a', focused: false }, now: NOW + 1 },
+      { sessions: [meta('a', { claudeStatus: 'idle' })], viewing: { sid: 'a', focused: true }, now: NOW + 2 },
+    ]]],
+    ['applySessions', 'idle without a working → idle edge is not done', [[
+      { sessions: [meta('a', { claudeStatus: 'idle' }), meta('b')], viewing: { sid: null, focused: true }, now: NOW },
+    ]]],
+  ],
+};
+
+// ── roster groups ────────────────────────────────────────────────────────────
+const t = (h) => iso(NOW - h * HOUR);
+const rosterSessions = [
+  meta('mia-front', { agentId: 'mia', createdAt: t(10), lastAttachedAt: t(1) }),
+  meta('mia-task1', { agentId: 'mia', agentTask: 'k1', createdAt: t(5) }),
+  meta('mia-task2', { agentId: 'mia', agentTask: 'k2', createdAt: t(3) }),
+  meta('bo-front', { agentId: 'bo', createdAt: t(2) }),
+  meta('bo-task', { agentId: 'bo', agentTask: 'k3', createdAt: t(4) }),
+  meta('cy-task', { agentId: 'cy', agentTask: 'k4', createdAt: t(6) }),
+  meta('plain', { createdAt: t(0.5) }),
+];
+const rosterAssign = { 'mia-front': 'c-mia', 'mia-task1': 'c-mia', 'mia-task2': 'c-mia', 'bo-front': 'c-bo', 'bo-task': 'c-bo', 'cy-task': 'c-cy', plain: 'c-plain' };
+const rosterChars = [{ id: 'c-mia', agent: { id: 'mia' } }, { id: 'c-bo', agent: { id: 'bo' } }, { id: 'c-cy', agent: null }, { id: 'c-dee', agent: { id: 'dee' } }, { id: 'c-plain' }, { id: 'c-empty' }];
+const roster = {
+  description: 'Team section grouping (src/renderer/src/roster-groups.ts). Input: sessions, active ([[sid, "needs"|"scheduled"]] — sessions shown in the active strip, not in Team), characters, assignments (sid → characterId). activity(s) = Date.parse(s.lastAttachedAt || s.createdAt). Output: groups newest first with head kind sessions | elsewhere | agent | label, plus teamCount.',
+  cases: [
+    ['buildTeamGroups', 'nothing active', [{ sessions: rosterSessions, active: [], characters: rosterChars, assignments: rosterAssign }]],
+    ['buildTeamGroups', 'front chat in the active strip → elsewhere head over its tasks', [{ sessions: rosterSessions, active: [['mia-front', 'needs'], ['bo-front', 'scheduled']], characters: rosterChars, assignments: rosterAssign }]],
+    ['buildTeamGroups', 'front active and no tasks → group omitted', [{ sessions: rosterSessions, active: [['bo-front', 'needs'], ['bo-task', 'needs']], characters: rosterChars, assignments: rosterAssign }]],
+  ],
+};
+
+// ── recent sessions ──────────────────────────────────────────────────────────
+const manyViewed = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`s${i}`, NOW - (i + 1) * MIN]));
+const recent = {
+  description: 'Top-bar recent sessions (src/renderer/src/recent-sessions.ts). stampViewed keeps the 30 most recent. pickRecent: viewed sessions by last viewed, then the rest by activity (Date.parse(lastAttachedAt || createdAt)), excluding given ids, up to limit (default 3).',
+  cases: [
+    ['stampViewed', 'adds a stamp', [{ a: 1 }, 'b', 2]],
+    ['stampViewed', 'caps at 30, dropping the oldest', [manyViewed, 'new', NOW]],
+    ['pickRecent', 'viewed first, then by activity, excluding current/running', [[
+      meta('a', { createdAt: t(9) }), meta('b', { createdAt: t(1) }), meta('c', { createdAt: t(2) }), meta('d', { createdAt: t(3) }), meta('e', { createdAt: t(0) }),
+    ], { a: NOW - 5 * MIN, d: NOW - MIN }, ['e'], 3]],
+    ['pickRecent', 'limit 1', [[meta('a'), meta('b')], { b: NOW }, [], 1]],
+  ],
+};
+
+// ── /resume ──────────────────────────────────────────────────────────────────
+const convs = [
+  { sessionId: '11111111-aaaa-4bbb-8ccc-000000000001', title: 'Fix login bug', mtime: NOW - 2 * HOUR, size: 2048, prompts: 3 },
+  { sessionId: '22222222-aaaa-4bbb-8ccc-000000000002', title: 'Refactor roster', mtime: NOW - MIN * 5, size: 5 * 1024 * 1024, prompts: 1 },
+  { sessionId: '23333333-aaaa-4bbb-8ccc-000000000003', title: null, mtime: NOW - 3 * DAY },
+];
+const resume = {
+  description: '/resume command helpers (src/renderer/src/resume-command.ts).',
+  cases: [
+    ['parseResume', 'bare', ['/resume']],
+    ['parseResume', 'with arg and spaces', ['  /resume  abc def ']],
+    ['parseResume', 'not resume', ['/resumes']],
+    ['parseResume', 'plain text', ['resume']],
+    ['filterConversations', 'all words must match title or id; newest first', [convs, 'r']],
+    ['filterConversations', 'multi-word', [convs, 'fix BUG']],
+    ['filterConversations', 'by id fragment', [convs, '2333']],
+    ['resolveResumeId', 'exact id', [convs, '11111111-AAAA-4bbb-8ccc-000000000001']],
+    ['resolveResumeId', 'unique prefix', [convs, '22']],
+    ['resolveResumeId', 'ambiguous prefix → null', [convs, '2']],
+    ['resolveResumeId', 'empty → null', [convs, ' ']],
+    ['isSessionId', 'uuid', ['11111111-aaaa-4bbb-8ccc-000000000001']],
+    ['isSessionId', 'not uuid', ['abc']],
+    ['timeAgo', 'just now', [NOW - 30_000, NOW]],
+    ['timeAgo', 'minutes', [NOW - 5 * MIN, NOW]],
+    ['timeAgo', 'hours', [NOW - 3 * HOUR, NOW]],
+    ['timeAgo', 'days', [NOW - 3 * DAY, NOW]],
+    ['timeAgo', 'future clamps to just now', [NOW + HOUR, NOW]],
+    ['resumeDetail', 'all parts', [convs[0], NOW]],
+    ['resumeDetail', 'one prompt, MB', [convs[1], NOW]],
+    ['resumeDetail', 'time only', [convs[2], NOW]],
+    ['formatSize', 'bytes', [512]],
+    ['formatSize', 'KB', [1536]],
+    ['formatSize', 'MB', [3.25 * 1024 * 1024]],
+  ],
+};
+
+// ── login code ───────────────────────────────────────────────────────────────
+const login = {
+  description: 'Account sign-in code field (src/renderer/src/login-code.ts): strips bracketed-paste markers, whitespace and control chars; appends CR. A Claude login code looks like <code>#<state>.',
+  cases: [
+    ['loginCodeInput', 'plain', ['abc#def']],
+    ['loginCodeInput', 'pasted with markers and newline', ['\u001b[200~ab c#d\nef\u001b[201~']],
+    ['loginCodeInput', 'empty', ['  \n ']],
+    ['looksLikeLoginCode', 'code#state', ['abc#def']],
+    ['looksLikeLoginCode', 'no state', ['abc']],
+    ['looksLikeLoginCode', 'two hashes', ['a#b#c']],
+    ['looksLikeLoginCode', 'empty code', ['#b']],
+  ],
+};
+
+// ── chat media ───────────────────────────────────────────────────────────────
+const proj = { root: '/home/u/proj', cwd: '/home/u/proj/sub' };
+const media = {
+  description: 'Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason.',
+  cases: [
+    ['classifyImageSrc', 'relative to cwd', ['img/a.png', proj]],
+    ['classifyImageSrc', 'absolute inside root', ['/home/u/proj/a.png', proj]],
+    ['classifyImageSrc', 'dot-dot escapes root', ['../../x.png', proj]],
+    ['classifyImageSrc', 'file URL with encoding', ['file:///home/u/proj/my%20pic.png', proj]],
+    ['classifyImageSrc', 'file://localhost', ['file://localhost/home/u/proj/a.png', proj]],
+    ['classifyImageSrc', 'query/hash stripped', ['a.png?x=1#y', proj]],
+    ['classifyImageSrc', 'https', ['https://example.com/a.png', proj]],
+    ['classifyImageSrc', 'http blocked', ['http://example.com/a.png', proj]],
+    ['classifyImageSrc', 'protocol-relative blocked', ['//example.com/a.png', proj]],
+    ['classifyImageSrc', 'data image', ['data:image/png;base64,AAAA', proj]],
+    ['classifyImageSrc', 'data non-image', ['data:text/html,hi', proj]],
+    ['classifyImageSrc', 'other scheme', ['ftp://x/a.png', proj]],
+    ['classifyImageSrc', 'home-relative', ['~/a.png', proj]],
+    ['classifyImageSrc', 'no project open', ['a.png', { root: null, cwd: null }]],
+    ['classifyImageSrc', 'empty', ['  ', proj]],
+    ['classifyImageSrc', 'extra root (agent home) wins when longer', ['/home/u/.agent-studio/agents/x/state/a.png', { root: '/home/u', cwd: null, extraRoots: ['/home/u/.agent-studio/agents/x/'] }]],
+    ['classifyImageSrc', 'the root itself is not a file', ['/home/u/proj', proj]],
+    ['isFenceClosed', 'closed backticks', ['```html\n<p>x</p>\n```']],
+    ['isFenceClosed', 'still streaming', ['```html\n<p>x</p>']],
+    ['isFenceClosed', 'closing fence shorter than opening', ['````\nx\n```']],
+    ['isFenceClosed', 'tilde vs backtick mismatch', ['~~~\nx\n```']],
+    ['isFenceClosed', 'inside a blockquote', ['> ```\n> x\n> ```']],
+    ['htmlDocument', 'fragment gets wrapped', ['<b>hi</b>']],
+    ['htmlDocument', 'full document kept', ['<!DOCTYPE html><html><body>x</body></html>']],
+    ['toolImageUrls', 'image blocks to data URLs, junk skipped', [[
+      { type: 'content', content: { type: 'image', data: 'AAA', mimeType: 'image/png' } },
+      { type: 'image', data: 'BBB', mimeType: 'image/jpeg' },
+      { type: 'content', content: { type: 'text', text: 'x' } },
+      { type: 'image', data: 'CCC', mimeType: 'text/plain' },
+      { type: 'image', data: '', mimeType: 'image/png' },
+    ]]],
+    ['textKey', 'empty', ['']],
+    ['textKey', 'ascii', ['<p>hello</p>']],
+    ['textKey', 'non-ascii (UTF-16 code units)', ['héllo ✓']],
+  ],
+};
+
+// ── file refs ────────────────────────────────────────────────────────────────
+const files = ['src/main.ts', 'src/util/x.ts', 'README.md', 'docs/README.md', 'sub/only.go'];
+const refs = {
+  description: 'Clickable file paths in chat (src/renderer/src/acp/file-refs.ts). makeMatcher resolves a token relative to cwd, then root, absolute under root, or a unique basename; strips :line[:col]; an unindexed file-shaped path links only if exists() confirms it, else probe() is asked.',
+  cases: [
+    ['normalizePosix', 'dots', ['/a/./b/../c//d']],
+    ['normalizePosix', 'above root', ['/../x']],
+    ['pathTokens', 'mixed text', ['See src/main.ts:12, README.md and https://x.com/a/b.ts (or docs/README.md).']],
+    ['pathTokens', 'no paths', ['and/or is fine? maybe 1/2']],
+    ['isFileShaped', 'relative file', ['src/a.ts']],
+    ['isFileShaped', 'bare name', ['a.ts']],
+    ['isFileShaped', 'and/or', ['and/or']],
+    ['isFileShaped', 'home', ['~/a/b.ts']],
+    ['isFileShaped', 'double slash', ['a//b.ts']],
+    ['isFileShaped', 'dotfile', ['a/.env']],
+    ['makeMatcher', 'resolution order', [{ files, root: '/p/', cwd: '/p/src', existing: ['/p/build/out.js'] }, [
+      'main.ts', 'src/main.ts', 'util/x.ts', '/p/README.md', 'README.md', 'only.go', 'src/main.ts:10:2', 'build/out.js', 'gen/new.ts', '/elsewhere/a.ts', 'notes',
+    ]]],
+  ],
+};
+
+// ── app messages (task-update cards) ─────────────────────────────────────────
+const turn = (reply, extra = {}) => ({ reply, steps: [], pending: [], ...extra });
+const nA = makeTaskNotice({ taskId: 'team-rrss', title: 'Team: sort by recent', status: 'done', turn: turn('Done. **All checks pass.**\n\n- one\n- two', { steps: [{ title: 'Read a.ts', status: 'completed' }, { title: 'Run tests', status: 'failed' }] }) });
+const nB = makeTaskNotice({ taskId: 'pub-1x2y', title: 'Publish', status: 'waiting', turn: turn('', { pending: ['Waiting for the user to approve: Bash npm publish'] }) });
+const nC = makeTaskNotice({ taskId: 'bad-9', title: 'Bad', status: 'done', turn: turn('x'.repeat(5000), { error: 'Internal error', interrupted: true }) });
+const block = noticesBlock([nA, nB, nC]);
+const app = {
+  description: 'Prompts the app/engine sends into a chat (src/renderer/src/acp/app-messages.ts). Text starting "[Agent Studio]" is an app message: task notices parse into task-update cards (from _meta.agentStudio.notices when present, else from the text), anything else is a system note. Inputs were produced by engine/src/acp/task-notice.ts.',
+  cases: [
+    ['parseAppMessage', 'a user prompt', ['Please sort the team section']],
+    ['parseAppMessage', 'system note', ['[Agent Studio] This conversation is getting long, so it will be restarted after this turn.']],
+    ['parseAppMessage', 'notices via _meta', [block.text, block._meta]],
+    ['parseAppMessage', 'notices via text only', [block.text]],
+    ['parseAppMessage', 'single notice text (wait_for_task result form)', [`[Agent Studio] ${taskNoticeText(nA)}`]],
+  ],
+};
+
+// ── buildThread ──────────────────────────────────────────────────────────────
+const up = (seq, update, extra = {}) => ({ type: 'acp_update', seq, update, ...extra });
+const threadEvents = [
+  { type: 'acp_user', seq: 0, blocks: [{ type: 'text', text: 'Fix the ' }, { type: 'text', text: 'bug' }, { type: 'image', mimeType: 'image/png', data: 'AAAA' }] },
+  up(3, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking…' } }, { rxAt: 1000 }),
+  up(4, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: ' more' } }, { rxAt: 1500 }),
+  up(6, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Looking at it.' } }, { firstSeq: 5 }),
+  up(7, { sessionUpdate: 'plan', entries: [{ content: 'Read code', status: 'in_progress', priority: 'high' }] }),
+  up(8, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Read src/a.ts', kind: 'read', status: 'pending' }),
+  up(9, { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'file body' } }] }),
+  up(10, { sessionUpdate: 'plan', entries: [{ content: 'Read code', status: 'completed', priority: 'high' }, { content: 'Edit', status: 'pending', priority: 'medium' }] }),
+  up(11, { sessionUpdate: 'tool_call', toolCallId: 't2', title: 'Edit src/a.ts', kind: 'edit', status: 'in_progress', content: [{ type: 'diff', path: '/p/src/a.ts', oldText: 'a', newText: 'b' }] }),
+  { type: 'acp_permission', seq: 12, requestId: 'r1', request: { toolCall: { toolCallId: 't2', title: 'Edit src/a.ts' }, options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }] }, resolved: 'allow' },
+  up(13, { sessionUpdate: 'tool_call_update', toolCallId: 'orphan', title: 'Bash', status: 'failed' }),
+  { type: 'acp_stop', seq: 14, stopReason: 'cancelled' },
+  { type: 'acp_notice', seq: 15, notice: 'model', text: 'Switched to Opus' },
+  up(16, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'replayed ' } }),
+  up(17, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'prompt' } }),
+  { type: 'acp_elicitation', seq: 18, requestId: 'e1', request: { mode: 'form', message: 'Pick one', requestedSchema: { type: 'object', properties: {} } } },
+  up(19, { sessionUpdate: 'tool_call', toolCallId: 't3', title: 'Bash', kind: 'execute', status: 'in_progress' }),
+  { type: 'acp_error', seq: 20, message: 'Internal error' },
+  { type: 'acp_stop', seq: 21, stopReason: 'end_turn' },
+  up(undefined, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'no seq' } }),
+];
+const thread = {
+  description: 'Thread model built from engine events (src/renderer/src/acp/buildThread.ts). Item ids derive from firstSeq ?? seq (else the array index). Consecutive chunks of one kind merge; tool_call_update patches its tool card; plan is one card updated in place; a cancelled stop or an error marks still-running tools cancelled.',
+  cases: [
+    ['buildThread', 'a full turn with tools, plan, permission, cancel, notice, replay, form, error', [threadEvents]],
+    ['buildThread', 'empty', [[]]],
+    ['recapOf', 'first human text, collapsed', [[{ type: 'acp_user', blocks: [{ type: 'text', text: '<system-reminder>x</system-reminder>' }, { type: 'text', text: '  Fix\n the   bug ' }] }]]],
+    ['recapOf', 'none', [[{ type: 'acp_stop', stopReason: 'end_turn' }]]],
+    ['modelLabel', 'opus', ['claude-opus-4-5-20251101']],
+    ['modelLabel', 'sonnet no version', ['sonnet']],
+    ['modelLabel', 'unknown kept', ['fake-model']],
+    ['modelLabel', 'null', [null]],
+  ],
+};
+
+// ── preview links ────────────────────────────────────────────────────────────
+const cur = 'studio-media://ws0123456789abcdef/docs/index.html';
+const preview = {
+  description: 'Where a click inside an HTML preview goes (src/shared/previewLinks.ts): external (http/https/mailto → system browser), in-page (#anchor on the same page), project (another file of the same workspace → file viewer), ignore.',
+  cases: [
+    ['classifyPreviewNav', 'https', ['https://example.com/x', cur]],
+    ['classifyPreviewNav', 'mailto', ['mailto:a@b.c', cur]],
+    ['classifyPreviewNav', 'anchor', ['#part', cur]],
+    ['classifyPreviewNav', 'same page, no hash', ['index.html', cur]],
+    ['classifyPreviewNav', 'relative sibling', ['other.html?x=1', cur]],
+    ['classifyPreviewNav', 'other workspace host', ['studio-media://wsffff/x.html', cur]],
+    ['classifyPreviewNav', 'javascript', ['javascript:alert(1)', cur]],
+    ['classifyPreviewNav', 'file URL', ['file:///etc/passwd', cur]],
+    ['classifyPreviewNav', 'from a non-studio page', ['other.html', 'data:text/html,x']],
+    ['classifyPreviewNav', 'garbage', ['http://[', '']],
+  ],
+};
+
+// ── media URLs ───────────────────────────────────────────────────────────────
+const mediaUrl = {
+  description: 'studio-media: URLs (src/shared/mediaUrl.ts). Workspace ids are `kind:host:/root`. wsHostId = "ws" + two FNV-1a-32 hashes (seeds 0x811c9dc5 and 0x01000193) in hex.',
+  cases: [
+    ['wsHostId', 'local', ['local:local:/home/u/proj']],
+    ['wsHostId', 'ssh', ['ssh:me@box:/srv/app']],
+    ['mediaStreamUrl', 'encodes ws and path', ['ssh:me@box:/srv/app', '/srv/app/a b.png']],
+    ['mediaSiteUrl', 'encodes segments', ['local:local:/home/u/proj', 'docs/my page.html']],
+  ],
+};
+
+// ── fuzzy ────────────────────────────────────────────────────────────────────
+const fuzzy = {
+  description: 'Quick Open fuzzy matching (src/renderer/src/fuzzy.ts). A slash-free query is tried on the basename first (+1000); positions index into the full path (lower-cased).',
+  cases: [
+    ['fuzzyMatch', 'basename hit', ['app', 'src/renderer/src/App.tsx']],
+    ['fuzzyMatch', 'path query', ['rend/app', 'src/renderer/src/App.tsx']],
+    ['fuzzyMatch', 'no match', ['xyz', 'src/App.tsx']],
+    ['fuzzyMatch', 'empty query', ['', 'a.ts']],
+    ['fuzzyMatch', 'subsequence across dirs', ['srcmain', 'src/main/index.ts']],
+    ['rank', 'basename hits first', ['index', ['src/main/index.ts', 'docs/inde-x.md', 'index.html', 'src/renderer/index.html', 'lib/indexer/a.ts']]],
+  ],
+};
+
+// ── git parsing ──────────────────────────────────────────────────────────────
+const NUL = '\0';
+const statusOut = [
+  '# branch.oid 1234567890abcdef', '# branch.head main', '# branch.upstream origin/main', '# branch.ab +2 -1',
+  '1 .M N... 100644 100644 100644 aaa bbb src/a.ts',
+  '1 M. N... 100644 100644 100644 aaa bbb src/staged.ts',
+  '1 A. N... 000000 100644 100644 000 bbb new.ts',
+  '1 .D N... 100644 100644 000000 aaa aaa gone.ts',
+  '2 R. N... 100644 100644 100644 aaa bbb R100 renamed.ts', 'old name.ts',
+  'u UU N... 100644 100644 100644 100644 aaa bbb ccc conflict.ts',
+  '? untracked file.txt',
+  '! ignored.log',
+].join(NUL) + NUL;
+const US = '\x1f', RS = '\x1e';
+const logOut = [
+  ['a1', 'b1', 'Ann', 'ann@x', '1766000000', 'HEAD -> main, origin/main, tag: v1.0', 'Fix: subject | with pipes'],
+  ['b1', 'c1 d1', 'Bob', 'bob@x', '1765000000', '', 'Merge branch \'feat\''],
+  ['c1', '', 'Cy', 'cy@x', 'x', '', 'root'],
+].map((f) => f.join(US)).join(`${RS}\n`) + RS + '\n';
+const git = {
+  description: 'git output parsers (src/main/git/parseStatus.ts for `git status --porcelain=v2 --branch -z --untracked-files=all`, parseLog.ts for `git log --format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e`). Strings hold the real NUL / \\x1f / \\x1e separators.',
+  cases: [
+    ['parseGitStatus', 'branch, ahead/behind, all change kinds', [statusOut]],
+    ['parseGitStatus', 'detached, nothing changed', [`# branch.oid abc${NUL}# branch.head (detached)${NUL}`]],
+    ['parseGitLog', 'three commits', [logOut]],
+    ['parseGitLog', 'empty', ['']],
+  ],
+};
+
+// ── session format ───────────────────────────────────────────────────────────
+const format = {
+  description: 'Session labels (src/renderer/src/session-format.ts). Cases with `now` run with the clock pinned to it.',
+  cases: [
+    ['sessionActivity', 'lastAttachedAt wins', [meta('a', { createdAt: iso(NOW - DAY), lastAttachedAt: iso(NOW - HOUR) })]],
+    ['sessionActivity', 'falls back to createdAt', [meta('a', { createdAt: iso(NOW - DAY), lastAttachedAt: null })]],
+    ['relTime', 'now', [NOW - 10_000], NOW],
+    ['relTime', 'minutes', [NOW - 7 * MIN], NOW],
+    ['relTime', 'hours', [NOW - 5 * HOUR], NOW],
+    ['relTime', 'days', [NOW - 3 * DAY], NOW],
+    ['relTime', 'zero → empty', [0], NOW],
+    ['projectLabel', 'basename', ['/home/u/proj/']],
+    ['projectLabel', 'root', ['/']],
+    ['hostLabel', 'user@host → host', ['me@box.example']],
+    ['hostLabel', 'null → local', [null]],
+    ['scheduleLabel', 'loop + recurring + reminder', [{ loop: { at: NOW + 10 * MIN, reason: 'check CI' }, crons: [{ id: 'c1', schedule: '0 9 * * 1', recurring: true, prompt: 'standup' }, { id: 'c2', schedule: '30 15 25 12 *', recurring: false, at: NOW + 3 * HOUR }] }], NOW],
+    ['scheduleLabel', 'loop without time', [{ loop: {}, crons: [] }], NOW],
+    ['scheduleShort', 'earliest time', [{ crons: [{ id: 'c', schedule: 'x', recurring: false, at: NOW + 2 * DAY }, { id: 'd', schedule: 'y', recurring: false, at: NOW + 90 * MIN }] }], NOW],
+    ['scheduleShort', 'loop no time', [{ loop: {}, crons: [] }], NOW],
+  ],
+};
+
+// ── display title ────────────────────────────────────────────────────────────
+const display = {
+  description: "Session title next to its character's name (src/renderer/src/characters/display-title.ts). offset = where the shown part starts in the full title.",
+  cases: [
+    ['displayTitle', 'title is the name', [{ name: 'Mia' }, 'mia ']],
+    ['displayTitle', 'name · task', [{ name: 'Mia' }, 'Mia · Fix the build']],
+    ['displayTitle', 'name - task', [{ name: 'Mia' }, 'Mia - Fix']],
+    ['displayTitle', 'name — task', [{ name: 'Mia' }, 'Mia — Fix']],
+    ['displayTitle', 'name: task', [{ name: 'Mia' }, 'Mia: Fix']],
+    ['displayTitle', 'multi-word name, flexible spaces', [{ name: 'Agent  Studio' }, 'agent studio · Feature spec']],
+    ['displayTitle', 'name without separator stays', [{ name: 'Mia' }, 'Miami trip']],
+    ['displayTitle', 'separator but nothing after', [{ name: 'Mia' }, 'Mia · ']],
+    ['displayTitle', 'other title', [{ name: 'Mia' }, 'Fix the build']],
+    ['displayTitle', 'no name', [{ name: ' ' }, 'Fix']],
+    ['displayTitle', 'regex chars in name', [{ name: 'C++ (dev)' }, 'C++ (dev) · build']],
+  ],
+};
+
+export const INPUTS = {
+  'needs-you.json': needsYou,
+  'roster-groups.json': roster,
+  'recent-sessions.json': recent,
+  'resume-command.json': resume,
+  'login-code.json': login,
+  'chat-media.json': media,
+  'file-refs.json': refs,
+  'app-messages.json': app,
+  'build-thread.json': thread,
+  'preview-links.json': preview,
+  'media-url.json': mediaUrl,
+  'fuzzy.json': fuzzy,
+  'git-parse.json': git,
+  'session-format.json': format,
+  'display-title.json': display,
+};
