@@ -1,0 +1,119 @@
+{
+  "description": "Where a click inside an HTML preview goes (src/shared/previewLinks.ts): external (http/https/mailto → system browser), in-page (#anchor on the same page), project (another file of the same workspace → file viewer), ignore.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "classifyPreviewNav",
+      "name": "https",
+      "args": [
+        "https://example.com/x",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "external",
+        "url": "https://example.com/x"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "mailto",
+      "args": [
+        "mailto:a@b.c",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "external",
+        "url": "mailto:a@b.c"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "anchor",
+      "args": [
+        "#part",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "in-page"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "same page, no hash",
+      "args": [
+        "index.html",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "relative sibling",
+      "args": [
+        "other.html?x=1",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "project",
+        "url": "studio-media://ws0123456789abcdef/docs/other.html?x=1"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "other workspace host",
+      "args": [
+        "studio-media://wsffff/x.html",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "javascript",
+      "args": [
+        "javascript:alert(1)",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "file URL",
+      "args": [
+        "file:///etc/passwd",
+        "studio-media://ws0123456789abcdef/docs/index.html"
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "from a non-studio page",
+      "args": [
+        "other.html",
+        "data:text/html,x"
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    },
+    {
+      "fn": "classifyPreviewNav",
+      "name": "garbage",
+      "args": [
+        "http://[",
+        ""
+      ],
+      "expected": {
+        "kind": "ignore"
+      }
+    }
+  ]
+}

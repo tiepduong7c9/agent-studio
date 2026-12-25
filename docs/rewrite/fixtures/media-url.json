@@ -1,0 +1,40 @@
+{
+  "description": "studio-media: URLs (src/shared/mediaUrl.ts). Workspace ids are `kind:host:/root`. wsHostId = \"ws\" + two FNV-1a-32 hashes (seeds 0x811c9dc5 and 0x01000193) in hex.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "wsHostId",
+      "name": "local",
+      "args": [
+        "local:local:/home/u/proj"
+      ],
+      "expected": "ws8b6519d52b9b9b07"
+    },
+    {
+      "fn": "wsHostId",
+      "name": "ssh",
+      "args": [
+        "ssh:me@box:/srv/app"
+      ],
+      "expected": "wsf9c10916d4c49c64"
+    },
+    {
+      "fn": "mediaStreamUrl",
+      "name": "encodes ws and path",
+      "args": [
+        "ssh:me@box:/srv/app",
+        "/srv/app/a b.png"
+      ],
+      "expected": "studio-media://stream/?ws=ssh%3Ame%40box%3A%2Fsrv%2Fapp&p=%2Fsrv%2Fapp%2Fa%20b.png"
+    },
+    {
+      "fn": "mediaSiteUrl",
+      "name": "encodes segments",
+      "args": [
+        "local:local:/home/u/proj",
+        "docs/my page.html"
+      ],
+      "expected": "studio-media://ws8b6519d52b9b9b07/docs/my%20page.html"
+    }
+  ]
+}

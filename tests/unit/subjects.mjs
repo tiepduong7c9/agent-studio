@@ -1,0 +1,144 @@
+// The pure functions the shared fixtures exercise, keyed by fixture file and
+// function name. Each subject takes the case's `args` array (plain JSON) and
+// returns a JSON-serializable result. Where a function takes a callback or a
+// Map/Set, the adapter here says how the JSON args become those — the Rust
+// port must adapt the same way (also written in each fixture's description).
+
+import { applySessions, laneOf, markViewed, needsYouList, pruneAttention } from '../../src/renderer/src/needs-you.ts';
+import { buildTeamGroups, teamCount } from '../../src/renderer/src/roster-groups.ts';
+import { pickRecent, stampViewed } from '../../src/renderer/src/recent-sessions.ts';
+import { filterConversations, formatSize, isSessionId, parseResume, resolveResumeId, resumeDetail, timeAgo } from '../../src/renderer/src/resume-command.ts';
+import { loginCodeInput, looksLikeLoginCode } from '../../src/renderer/src/login-code.ts';
+import { classifyImageSrc, htmlDocument, isFenceClosed, textKey, toolImageUrls } from '../../src/renderer/src/acp/chat-media.ts';
+import { isFileShaped, makeMatcher, normalizePosix, pathTokens } from '../../src/renderer/src/acp/file-refs.ts';
+import { parseAppMessage } from '../../src/renderer/src/acp/app-messages.ts';
+import { buildThread, modelLabel, recapOf } from '../../src/renderer/src/acp/buildThread.ts';
+import { classifyPreviewNav } from '../../src/shared/previewLinks.ts';
+import { mediaSiteUrl, mediaStreamUrl, wsHostId } from '../../src/shared/mediaUrl.ts';
+import { fuzzyMatch } from '../../src/renderer/src/fuzzy.ts';
+import { parseGitStatus } from '../../src/main/git/parseStatus.ts';
+import { parseGitLog } from '../../src/main/git/parseLog.ts';
+import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../../src/renderer/src/session-format.ts';
+import { displayTitle } from '../../src/renderer/src/characters/display-title.ts';
+
+export const SUBJECTS = {
+  'needs-you.json': {
+    laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
+    needsYouList: ([sessions, a]) => needsYouList(sessions, a).map((s) => s.id),
+    markViewed: ([a, sid, sessions]) => markViewed(a, sid, sessions),
+    pruneAttention: ([a, live]) => pruneAttention(a, new Set(live)),
+    // steps: [{ sessions, viewing, now }] fed in order; prev statuses are remembered
+    // between steps exactly as App.tsx does. Returns the Attention after each step.
+    applySessions: ([steps]) => {
+      let a = { done: {}, seenExited: {}, snoozed: {} };
+      const prev = new Map();
+      return steps.map((st) => {
+        a = applySessions(a, prev, st.sessions, st.viewing, st.now);
+        for (const s of st.sessions) prev.set(s.id, s.claudeStatus);
+        return a;
+      });
+    },
+  },
+  'roster-groups.json': {
+    // active: [[sid, lane]]; activity(s) = sessionActivity(s) (Date.parse(lastAttachedAt || createdAt)).
+    buildTeamGroups: ([input]) => {
+      const groups = buildTeamGroups({ ...input, active: new Map(input.active), activity: sessionActivity });
+      return {
+        count: teamCount(groups),
+        groups: groups.map((g) => ({
+          characterId: g.characterId,
+          head: g.head.kind === 'sessions' ? { kind: 'sessions', sessions: g.head.sessions.map((s) => s.id) }
+            : g.head.kind === 'elsewhere' ? { kind: 'elsewhere', session: g.head.session.id, lane: g.head.lane }
+              : { kind: g.head.kind },
+          tasks: g.tasks.map((s) => s.id),
+        })),
+      };
+    },
+  },
+  'recent-sessions.json': {
+    stampViewed: ([lastViewed, sid, now]) => stampViewed(lastViewed, sid, now),
+    // exclude: [sid]; activity = sessionActivity.
+    pickRecent: ([sessions, lastViewed, exclude, limit]) => pickRecent(sessions, lastViewed, new Set(exclude), sessionActivity, limit).map((s) => s.id),
+  },
+  'resume-command.json': {
+    parseResume: ([t]) => parseResume(t),
+    filterConversations: ([list, q]) => filterConversations(list, q).map((c) => c.sessionId),
+    resolveResumeId: ([list, arg]) => resolveResumeId(list, arg)?.sessionId ?? null,
+    isSessionId: ([a]) => isSessionId(a),
+    timeAgo: ([ms, now]) => timeAgo(ms, now),
+    resumeDetail: ([c, now]) => resumeDetail(c, now),
+    formatSize: ([b]) => formatSize(b),
+  },
+  'login-code.json': {
+    loginCodeInput: ([raw]) => loginCodeInput(raw),
+    looksLikeLoginCode: ([raw]) => looksLikeLoginCode(raw),
+  },
+  'chat-media.json': {
+    classifyImageSrc: ([src, opts]) => classifyImageSrc(src, opts),
+    isFenceClosed: ([block]) => isFenceClosed(block),
+    htmlDocument: ([code]) => htmlDocument(code),
+    toolImageUrls: ([content]) => toolImageUrls(content),
+    textKey: ([t]) => textKey(t),
+  },
+  'file-refs.json': {
+    normalizePosix: ([p]) => normalizePosix(p),
+    pathTokens: ([v]) => pathTokens(v),
+    isFileShaped: ([p]) => isFileShaped(p),
+    // opts.files: [rel]; opts.existing: [abs] stands in for exists(); tokens are resolved in order.
+    // Result per token: { match, probed } where probed lists abs paths passed to probe().
+    makeMatcher: ([opts, tokens]) => {
+      const existing = new Set(opts.existing ?? []);
+      const m = makeMatcher({ files: new Set(opts.files), root: opts.root, cwd: opts.cwd, exists: (a) => existing.has(a), probe: (a) => probed.push(a) });
+      let probed = [];
+      return tokens.map((t) => { probed = []; const match = m(t); return { match, probed }; });
+    },
+  },
+  'app-messages.json': {
+    parseAppMessage: ([text, meta]) => parseAppMessage(text, meta),
+  },
+  'build-thread.json': {
+    buildThread: ([events]) => buildThread(events),
+    recapOf: ([events]) => recapOf(events),
+    modelLabel: ([id]) => modelLabel(id),
+  },
+  'preview-links.json': {
+    classifyPreviewNav: ([target, current]) => classifyPreviewNav(target, current),
+  },
+  'media-url.json': {
+    wsHostId: ([ws]) => wsHostId(ws),
+    mediaStreamUrl: ([ws, abs]) => mediaStreamUrl(ws, abs),
+    mediaSiteUrl: ([ws, rel]) => mediaSiteUrl(ws, rel),
+  },
+  'fuzzy.json': {
+    fuzzyMatch: ([q, p]) => fuzzyMatch(q, p),
+    // Ranking as QuickOpen uses it: matches sorted by score, best first.
+    rank: ([q, paths]) => paths.map((p) => ({ p, m: fuzzyMatch(q, p) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score).map((x) => x.p),
+  },
+  'git-parse.json': {
+    // Inputs use the real separators: NUL for status (-z), \x1f/\x1e for log.
+    parseGitStatus: ([out]) => parseGitStatus(out),
+    parseGitLog: ([out]) => parseGitLog(out),
+  },
+  'session-format.json': {
+    sessionActivity: ([s]) => sessionActivity(s),
+    relTime: ([ms]) => relTime(ms),
+    projectLabel: ([cwd]) => projectLabel(cwd),
+    hostLabel: ([h]) => hostLabel(h),
+    scheduleLabel: ([s]) => scheduleLabel(s),
+    scheduleShort: ([s]) => scheduleShort(s),
+  },
+  'display-title.json': {
+    displayTitle: ([c, title]) => displayTitle(c, title),
+  },
+};
+
+/** Runs `fn` with Date.now() pinned to `now` (cases that read the clock carry it). */
+export function withNow(now, fn) {
+  if (now == null) return fn();
+  const real = Date.now;
+  Date.now = () => now;
+  try { return fn(); } finally { Date.now = real; }
+}
+
+/** JSON round-trip: what a fixture can hold (undefined fields drop out). */
+export const asJson = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));

@@ -1,0 +1,105 @@
+{
+  "description": "Quick Open fuzzy matching (src/renderer/src/fuzzy.ts). A slash-free query is tried on the basename first (+1000); positions index into the full path (lower-cased).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "fuzzyMatch",
+      "name": "basename hit",
+      "args": [
+        "app",
+        "src/renderer/src/App.tsx"
+      ],
+      "expected": {
+        "score": 1025,
+        "positions": [
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "fn": "fuzzyMatch",
+      "name": "path query",
+      "args": [
+        "rend/app",
+        "src/renderer/src/App.tsx"
+      ],
+      "expected": {
+        "score": 62,
+        "positions": [
+          4,
+          5,
+          6,
+          7,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    {
+      "fn": "fuzzyMatch",
+      "name": "no match",
+      "args": [
+        "xyz",
+        "src/App.tsx"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "fuzzyMatch",
+      "name": "empty query",
+      "args": [
+        "",
+        "a.ts"
+      ],
+      "expected": {
+        "score": 0,
+        "positions": []
+      }
+    },
+    {
+      "fn": "fuzzyMatch",
+      "name": "subsequence across dirs",
+      "args": [
+        "srcmain",
+        "src/main/index.ts"
+      ],
+      "expected": {
+        "score": 59,
+        "positions": [
+          0,
+          1,
+          2,
+          4,
+          5,
+          9,
+          10
+        ]
+      }
+    },
+    {
+      "fn": "rank",
+      "name": "basename hits first",
+      "args": [
+        "index",
+        [
+          "src/main/index.ts",
+          "docs/inde-x.md",
+          "index.html",
+          "src/renderer/index.html",
+          "lib/indexer/a.ts"
+        ]
+      ],
+      "expected": [
+        "docs/inde-x.md",
+        "src/main/index.ts",
+        "index.html",
+        "src/renderer/index.html",
+        "lib/indexer/a.ts"
+      ]
+    }
+  ]
+}

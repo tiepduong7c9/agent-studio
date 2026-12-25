@@ -1,0 +1,216 @@
+{
+  "description": "Clickable file paths in chat (src/renderer/src/acp/file-refs.ts). makeMatcher resolves a token relative to cwd, then root, absolute under root, or a unique basename; strips :line[:col]; an unindexed file-shaped path links only if exists() confirms it, else probe() is asked.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "normalizePosix",
+      "name": "dots",
+      "args": [
+        "/a/./b/../c//d"
+      ],
+      "expected": "/a/c/d"
+    },
+    {
+      "fn": "normalizePosix",
+      "name": "above root",
+      "args": [
+        "/../x"
+      ],
+      "expected": "/x"
+    },
+    {
+      "fn": "pathTokens",
+      "name": "mixed text",
+      "args": [
+        "See src/main.ts:12, README.md and https://x.com/a/b.ts (or docs/README.md)."
+      ],
+      "expected": [
+        {
+          "index": 4,
+          "text": "src/main.ts"
+        },
+        {
+          "index": 20,
+          "text": "README.md"
+        },
+        {
+          "index": 59,
+          "text": "docs/README.md"
+        }
+      ]
+    },
+    {
+      "fn": "pathTokens",
+      "name": "no paths",
+      "args": [
+        "and/or is fine? maybe 1/2"
+      ],
+      "expected": [
+        {
+          "index": 0,
+          "text": "and/or"
+        },
+        {
+          "index": 22,
+          "text": "1/2"
+        }
+      ]
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "relative file",
+      "args": [
+        "src/a.ts"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "bare name",
+      "args": [
+        "a.ts"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "and/or",
+      "args": [
+        "and/or"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "home",
+      "args": [
+        "~/a/b.ts"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "double slash",
+      "args": [
+        "a//b.ts"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFileShaped",
+      "name": "dotfile",
+      "args": [
+        "a/.env"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "makeMatcher",
+      "name": "resolution order",
+      "args": [
+        {
+          "files": [
+            "src/main.ts",
+            "src/util/x.ts",
+            "README.md",
+            "docs/README.md",
+            "sub/only.go"
+          ],
+          "root": "/p/",
+          "cwd": "/p/src",
+          "existing": [
+            "/p/build/out.js"
+          ]
+        },
+        [
+          "main.ts",
+          "src/main.ts",
+          "util/x.ts",
+          "/p/README.md",
+          "README.md",
+          "only.go",
+          "src/main.ts:10:2",
+          "build/out.js",
+          "gen/new.ts",
+          "/elsewhere/a.ts",
+          "notes"
+        ]
+      ],
+      "expected": [
+        {
+          "match": {
+            "rel": "src/main.ts",
+            "abs": "/p/src/main.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "src/main.ts",
+            "abs": "/p/src/main.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "src/util/x.ts",
+            "abs": "/p/src/util/x.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "README.md",
+            "abs": "/p/README.md"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "README.md",
+            "abs": "/p/README.md"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "sub/only.go",
+            "abs": "/p/sub/only.go"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "src/main.ts",
+            "abs": "/p/src/main.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "build/out.js",
+            "abs": "/p/build/out.js"
+          },
+          "probed": [
+            "/p/src/build/out.js"
+          ]
+        },
+        {
+          "match": null,
+          "probed": [
+            "/p/src/gen/new.ts",
+            "/p/gen/new.ts"
+          ]
+        },
+        {
+          "match": null,
+          "probed": []
+        },
+        {
+          "match": null,
+          "probed": []
+        }
+      ]
+    }
+  ]
+}

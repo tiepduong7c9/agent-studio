@@ -1,0 +1,375 @@
+{
+  "description": "/resume command helpers (src/renderer/src/resume-command.ts).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "parseResume",
+      "name": "bare",
+      "args": [
+        "/resume"
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "parseResume",
+      "name": "with arg and spaces",
+      "args": [
+        "  /resume  abc def "
+      ],
+      "expected": "abc def"
+    },
+    {
+      "fn": "parseResume",
+      "name": "not resume",
+      "args": [
+        "/resumes"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "parseResume",
+      "name": "plain text",
+      "args": [
+        "resume"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "filterConversations",
+      "name": "all words must match title or id; newest first",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "r"
+      ],
+      "expected": [
+        "22222222-aaaa-4bbb-8ccc-000000000002"
+      ]
+    },
+    {
+      "fn": "filterConversations",
+      "name": "multi-word",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "fix BUG"
+      ],
+      "expected": [
+        "11111111-aaaa-4bbb-8ccc-000000000001"
+      ]
+    },
+    {
+      "fn": "filterConversations",
+      "name": "by id fragment",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "2333"
+      ],
+      "expected": [
+        "23333333-aaaa-4bbb-8ccc-000000000003"
+      ]
+    },
+    {
+      "fn": "resolveResumeId",
+      "name": "exact id",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "11111111-AAAA-4bbb-8ccc-000000000001"
+      ],
+      "expected": "11111111-aaaa-4bbb-8ccc-000000000001"
+    },
+    {
+      "fn": "resolveResumeId",
+      "name": "unique prefix",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "22"
+      ],
+      "expected": "22222222-aaaa-4bbb-8ccc-000000000002"
+    },
+    {
+      "fn": "resolveResumeId",
+      "name": "ambiguous prefix → null",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        "2"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "resolveResumeId",
+      "name": "empty → null",
+      "args": [
+        [
+          {
+            "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+            "title": "Fix login bug",
+            "mtime": 1798192800000,
+            "size": 2048,
+            "prompts": 3
+          },
+          {
+            "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+            "title": "Refactor roster",
+            "mtime": 1798199700000,
+            "size": 5242880,
+            "prompts": 1
+          },
+          {
+            "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+            "title": null,
+            "mtime": 1797940800000
+          }
+        ],
+        " "
+      ],
+      "expected": null
+    },
+    {
+      "fn": "isSessionId",
+      "name": "uuid",
+      "args": [
+        "11111111-aaaa-4bbb-8ccc-000000000001"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "isSessionId",
+      "name": "not uuid",
+      "args": [
+        "abc"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "timeAgo",
+      "name": "just now",
+      "args": [
+        1798199970000,
+        1798200000000
+      ],
+      "expected": "just now"
+    },
+    {
+      "fn": "timeAgo",
+      "name": "minutes",
+      "args": [
+        1798199700000,
+        1798200000000
+      ],
+      "expected": "5m ago"
+    },
+    {
+      "fn": "timeAgo",
+      "name": "hours",
+      "args": [
+        1798189200000,
+        1798200000000
+      ],
+      "expected": "3h ago"
+    },
+    {
+      "fn": "timeAgo",
+      "name": "days",
+      "args": [
+        1797940800000,
+        1798200000000
+      ],
+      "expected": "3d ago"
+    },
+    {
+      "fn": "timeAgo",
+      "name": "future clamps to just now",
+      "args": [
+        1798203600000,
+        1798200000000
+      ],
+      "expected": "just now"
+    },
+    {
+      "fn": "resumeDetail",
+      "name": "all parts",
+      "args": [
+        {
+          "sessionId": "11111111-aaaa-4bbb-8ccc-000000000001",
+          "title": "Fix login bug",
+          "mtime": 1798192800000,
+          "size": 2048,
+          "prompts": 3
+        },
+        1798200000000
+      ],
+      "expected": "2h ago · 3 prompts · 2 KB"
+    },
+    {
+      "fn": "resumeDetail",
+      "name": "one prompt, MB",
+      "args": [
+        {
+          "sessionId": "22222222-aaaa-4bbb-8ccc-000000000002",
+          "title": "Refactor roster",
+          "mtime": 1798199700000,
+          "size": 5242880,
+          "prompts": 1
+        },
+        1798200000000
+      ],
+      "expected": "5m ago · 1 prompt · 5.0 MB"
+    },
+    {
+      "fn": "resumeDetail",
+      "name": "time only",
+      "args": [
+        {
+          "sessionId": "23333333-aaaa-4bbb-8ccc-000000000003",
+          "title": null,
+          "mtime": 1797940800000
+        },
+        1798200000000
+      ],
+      "expected": "3d ago"
+    },
+    {
+      "fn": "formatSize",
+      "name": "bytes",
+      "args": [
+        512
+      ],
+      "expected": "512 B"
+    },
+    {
+      "fn": "formatSize",
+      "name": "KB",
+      "args": [
+        1536
+      ],
+      "expected": "2 KB"
+    },
+    {
+      "fn": "formatSize",
+      "name": "MB",
+      "args": [
+        3407872
+      ],
+      "expected": "3.3 MB"
+    }
+  ]
+}

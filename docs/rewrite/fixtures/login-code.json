@@ -1,0 +1,62 @@
+{
+  "description": "Account sign-in code field (src/renderer/src/login-code.ts): strips bracketed-paste markers, whitespace and control chars; appends CR. A Claude login code looks like <code>#<state>.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "loginCodeInput",
+      "name": "plain",
+      "args": [
+        "abc#def"
+      ],
+      "expected": "abc#def\r"
+    },
+    {
+      "fn": "loginCodeInput",
+      "name": "pasted with markers and newline",
+      "args": [
+        "\u001b[200~ab c#d\nef\u001b[201~"
+      ],
+      "expected": "abc#def\r"
+    },
+    {
+      "fn": "loginCodeInput",
+      "name": "empty",
+      "args": [
+        "  \n "
+      ],
+      "expected": null
+    },
+    {
+      "fn": "looksLikeLoginCode",
+      "name": "code#state",
+      "args": [
+        "abc#def"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "looksLikeLoginCode",
+      "name": "no state",
+      "args": [
+        "abc"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "looksLikeLoginCode",
+      "name": "two hashes",
+      "args": [
+        "a#b#c"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "looksLikeLoginCode",
+      "name": "empty code",
+      "args": [
+        "#b"
+      ],
+      "expected": false
+    }
+  ]
+}

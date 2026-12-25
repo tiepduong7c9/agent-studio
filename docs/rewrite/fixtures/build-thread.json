@@ -1,0 +1,479 @@
+{
+  "description": "Thread model built from engine events (src/renderer/src/acp/buildThread.ts). Item ids derive from firstSeq ?? seq (else the array index). Consecutive chunks of one kind merge; tool_call_update patches its tool card; plan is one card updated in place; a cancelled stop or an error marks still-running tools cancelled.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "buildThread",
+      "name": "a full turn with tools, plan, permission, cancel, notice, replay, form, error",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 0,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Fix the "
+              },
+              {
+                "type": "text",
+                "text": "bug"
+              },
+              {
+                "type": "image",
+                "mimeType": "image/png",
+                "data": "AAAA"
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "Thinking…"
+              }
+            },
+            "rxAt": 1000
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": " more"
+              }
+            },
+            "rxAt": 1500
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Looking at it."
+              }
+            },
+            "firstSeq": 5
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "plan",
+              "entries": [
+                {
+                  "content": "Read code",
+                  "status": "in_progress",
+                  "priority": "high"
+                }
+              ]
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Read src/a.ts",
+              "kind": "read",
+              "status": "pending"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "tool_call_update",
+              "toolCallId": "t1",
+              "status": "completed",
+              "content": [
+                {
+                  "type": "content",
+                  "content": {
+                    "type": "text",
+                    "text": "file body"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 10,
+            "update": {
+              "sessionUpdate": "plan",
+              "entries": [
+                {
+                  "content": "Read code",
+                  "status": "completed",
+                  "priority": "high"
+                },
+                {
+                  "content": "Edit",
+                  "status": "pending",
+                  "priority": "medium"
+                }
+              ]
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 11,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t2",
+              "title": "Edit src/a.ts",
+              "kind": "edit",
+              "status": "in_progress",
+              "content": [
+                {
+                  "type": "diff",
+                  "path": "/p/src/a.ts",
+                  "oldText": "a",
+                  "newText": "b"
+                }
+              ]
+            }
+          },
+          {
+            "type": "acp_permission",
+            "seq": 12,
+            "requestId": "r1",
+            "request": {
+              "toolCall": {
+                "toolCallId": "t2",
+                "title": "Edit src/a.ts"
+              },
+              "options": [
+                {
+                  "optionId": "allow",
+                  "name": "Allow",
+                  "kind": "allow_once"
+                }
+              ]
+            },
+            "resolved": "allow"
+          },
+          {
+            "type": "acp_update",
+            "seq": 13,
+            "update": {
+              "sessionUpdate": "tool_call_update",
+              "toolCallId": "orphan",
+              "title": "Bash",
+              "status": "failed"
+            }
+          },
+          {
+            "type": "acp_stop",
+            "seq": 14,
+            "stopReason": "cancelled"
+          },
+          {
+            "type": "acp_notice",
+            "seq": 15,
+            "notice": "model",
+            "text": "Switched to Opus"
+          },
+          {
+            "type": "acp_update",
+            "seq": 16,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed "
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 17,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "prompt"
+              }
+            }
+          },
+          {
+            "type": "acp_elicitation",
+            "seq": 18,
+            "requestId": "e1",
+            "request": {
+              "mode": "form",
+              "message": "Pick one",
+              "requestedSchema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 19,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t3",
+              "title": "Bash",
+              "kind": "execute",
+              "status": "in_progress"
+            }
+          },
+          {
+            "type": "acp_error",
+            "seq": 20,
+            "message": "Internal error"
+          },
+          {
+            "type": "acp_stop",
+            "seq": 21,
+            "stopReason": "end_turn"
+          },
+          {
+            "type": "acp_update",
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "no seq"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "kind": "user",
+          "id": "us0",
+          "text": "Fix the bug",
+          "images": [
+            {
+              "mimeType": "image/png",
+              "data": "AAAA"
+            }
+          ]
+        },
+        {
+          "kind": "thought",
+          "id": "ts3",
+          "text": "Thinking… more",
+          "startedAt": 1000,
+          "endedAt": 1500
+        },
+        {
+          "kind": "assistant",
+          "id": "as5",
+          "text": "Looking at it."
+        },
+        {
+          "kind": "plan",
+          "id": "plans7",
+          "entries": [
+            {
+              "content": "Read code",
+              "status": "completed",
+              "priority": "high"
+            },
+            {
+              "content": "Edit",
+              "status": "pending",
+              "priority": "medium"
+            }
+          ]
+        },
+        {
+          "kind": "tool",
+          "id": "tools8",
+          "toolCallId": "t1",
+          "title": "Read src/a.ts",
+          "status": "completed",
+          "toolKind": "read",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "file body"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "tool",
+          "id": "tools11",
+          "toolCallId": "t2",
+          "title": "Edit src/a.ts",
+          "status": "cancelled",
+          "toolKind": "edit",
+          "content": [
+            {
+              "type": "diff",
+              "path": "/p/src/a.ts",
+              "oldText": "a",
+              "newText": "b"
+            }
+          ]
+        },
+        {
+          "kind": "permission",
+          "id": "perms12",
+          "requestId": "r1",
+          "request": {
+            "toolCall": {
+              "toolCallId": "t2",
+              "title": "Edit src/a.ts"
+            },
+            "options": [
+              {
+                "optionId": "allow",
+                "name": "Allow",
+                "kind": "allow_once"
+              }
+            ]
+          },
+          "resolved": "allow"
+        },
+        {
+          "kind": "tool",
+          "id": "tools13",
+          "toolCallId": "orphan",
+          "title": "Bash",
+          "status": "failed",
+          "content": []
+        },
+        {
+          "kind": "interrupted",
+          "id": "stops14"
+        },
+        {
+          "kind": "notice",
+          "id": "notices15",
+          "text": "Switched to Opus",
+          "notice": "model"
+        },
+        {
+          "kind": "user",
+          "id": "ucs16",
+          "text": "replayed prompt"
+        },
+        {
+          "kind": "elicitation",
+          "id": "elicits18",
+          "requestId": "e1",
+          "request": {
+            "mode": "form",
+            "message": "Pick one",
+            "requestedSchema": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        },
+        {
+          "kind": "tool",
+          "id": "tools19",
+          "toolCallId": "t3",
+          "title": "Bash",
+          "status": "cancelled",
+          "toolKind": "execute",
+          "content": []
+        },
+        {
+          "kind": "error",
+          "id": "errs20",
+          "message": "Internal error"
+        },
+        {
+          "kind": "assistant",
+          "id": "a19",
+          "text": "no seq"
+        }
+      ]
+    },
+    {
+      "fn": "buildThread",
+      "name": "empty",
+      "args": [
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "recapOf",
+      "name": "first human text, collapsed",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "blocks": [
+              {
+                "type": "text",
+                "text": "<system-reminder>x</system-reminder>"
+              },
+              {
+                "type": "text",
+                "text": "  Fix\n the   bug "
+              }
+            ]
+          }
+        ]
+      ],
+      "expected": "Fix the bug"
+    },
+    {
+      "fn": "recapOf",
+      "name": "none",
+      "args": [
+        [
+          {
+            "type": "acp_stop",
+            "stopReason": "end_turn"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "modelLabel",
+      "name": "opus",
+      "args": [
+        "claude-opus-4-5-20251101"
+      ],
+      "expected": "Opus 4.5"
+    },
+    {
+      "fn": "modelLabel",
+      "name": "sonnet no version",
+      "args": [
+        "sonnet"
+      ],
+      "expected": "Sonnet"
+    },
+    {
+      "fn": "modelLabel",
+      "name": "unknown kept",
+      "args": [
+        "fake-model"
+      ],
+      "expected": "fake-model"
+    },
+    {
+      "fn": "modelLabel",
+      "name": "null",
+      "args": [
+        null
+      ],
+      "expected": null
+    }
+  ]
+}
