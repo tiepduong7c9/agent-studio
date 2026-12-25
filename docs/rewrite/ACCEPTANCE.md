@@ -16,6 +16,12 @@ by a native one), record the decision next to the ID instead of deleting it.
 - Before a release candidate run `npm test` too (engine contract + logic
   fixtures); the Rust port should run the same fixtures and contract tests.
 
+## Dropped features
+
+SESS-003, SESS-005, ROSTER-015, ROSTER-016 and PROJ-006 are dropped from the
+rewrite (marked "DROPPED (not ported)" below). Skip them and record them as
+"Not-ported".
+
 ## How to record a run
 
 Copy the ID list into a sheet with columns: ID · Electron result · Rust result ·
@@ -606,7 +612,8 @@ connected. "Session menu" = right-click on a roster row or board card.
 3. With a host connected, choose its "Browse folder…" and pick a remote folder.
    - **Expect:** a session starts on that host in that folder.
 
-### SESS-003 New-session pane with first prompt (dormant)
+### SESS-003 New-session pane with first prompt (dormant) — DROPPED (not ported)
+**SKIP — dropped, not ported.** Not run against the Rust app; in the Electron app it is unreachable from the UI. Record it as "Not-ported".
 1. Look for any UI that opens a "New session in … with Agent" pane.
    - **Expect:** none is reachable in the current build (if a future build exposes it: typing text and pressing Enter creates a session, opens its chat, closes the pane and sends the text as first prompt; with no folder the field reads "Open a folder to start" and is disabled).
 
@@ -618,7 +625,8 @@ connected. "Session menu" = right-click on a roster row or board card.
 3. Start a session elsewhere, switch to another app until it finishes, click the OS notification.
    - **Expect:** the window comes forward with that session's chat open.
 
-### SESS-005 Resume a past conversation from disk history
+### SESS-005 Resume a past conversation from disk history — DROPPED (not ported)
+**SKIP — dropped, not ported.** Not run against the Rust app; in the Electron app it is unreachable from the UI. Record it as "Not-ported".
 1. (Only with the legacy sidebar enabled.) Click a history row in Recent.
    - **Expect:** a new live session named after the conversation opens with the old conversation loaded; the history row disappears (now backed by a live session).
 
@@ -788,11 +796,13 @@ connected. "Session menu" = right-click on a roster row or board card.
 2. Snooze one on the board, view the other.
    - **Expect:** both badges clear.
 
-### ROSTER-015 Legacy sessions sidebar (disabled)
+### ROSTER-015 Legacy sessions sidebar (disabled) — DROPPED (not ported)
+**SKIP — dropped, not ported.** Not run against the Rust app; in the Electron app it is unreachable from the UI. Record it as "Not-ported".
 1. Check the left of the window.
    - **Expect:** no sessions sidebar is shown (feature switched off). If re-enabled: sections Needs you / Working / Pinned / Later / Recent each with a count, 4 rows (Recent 10) then "Show N more".
 
-### ROSTER-016 Legacy sidebar search
+### ROSTER-016 Legacy sidebar search — DROPPED (not ported)
+**SKIP — dropped, not ported.** Not run against the Rust app; in the Electron app it is unreachable from the UI. Record it as "Not-ported".
 1. (Legacy sidebar enabled.) Click Search, type a tag name.
    - **Expect:** only sessions with that tag show, all sections expanded; Escape clears, a second Escape closes the box.
 
@@ -1779,7 +1789,8 @@ Fixtures used below:
 3. With no workspace open at all, open the Explorer.
    - **Expect:** "No project open".
 
-### PROJ-006 Close a workspace
+### PROJ-006 Close a workspace — DROPPED (not ported)
+**SKIP — dropped, not ported.** Not run against the Rust app; in the Electron app it is unreachable from the UI. Record it as "Not-ported".
 1. Look for a "close folder" action anywhere in the UI.
    - **Expect (current build):** None exists. In a rewrite that adds one: closing removes the folder's tabs, and the SSH host stays connected.
 
