@@ -60,9 +60,17 @@ impl Sandbox {
         let node = find_node()?;
 
         // Short base path: Unix socket paths are limited to ~104 bytes on macOS.
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let root = PathBuf::from("/tmp").join(format!("ase-rs-{}-{}", std::process::id(), nanos % 1_000_000_000));
-        fs::create_dir_all(&root)?;
+        static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let root = loop {
+            let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+            let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let cand = PathBuf::from("/tmp").join(format!("ase-rs-{}-{n}-{}", std::process::id(), nanos % 1_000_000));
+            match fs::create_dir(&cand) {
+                Ok(()) => break cand,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.into()),
+            }
+        };
         let root = root.canonicalize()?; // /tmp is a symlink on macOS
         let home = root.join("h");
         let state_dir = home.join(".agent-studio");

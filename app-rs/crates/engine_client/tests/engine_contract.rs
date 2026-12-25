@@ -141,7 +141,9 @@ fn prompt_streams_then_attach_replays() {
     std::thread::sleep(Duration::from_millis(50));
     c.prompt_text(&sid, "hello world").unwrap();
     let events = collect(&rx, turn_done);
-    assert_eq!(events[0]["type"], "acp_user");
+    // Transient events from session start (e.g. acp_commands) may still trail in first.
+    let first_stored = events.iter().find(|e| e.get("seq").is_some()).unwrap();
+    assert_eq!(first_stored["type"], "acp_user");
     let chunks: Vec<&str> = events
         .iter()
         .filter(|e| e["type"] == "acp_update" && e["update"]["sessionUpdate"] == "agent_message_chunk")
