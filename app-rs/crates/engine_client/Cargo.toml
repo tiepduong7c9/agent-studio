@@ -1,0 +1,11 @@
+[package]
+name = "engine_client"
+description = "Client for the Agent Studio engine daemon (wire protocol, IPC, thread model). No UI dependency."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true

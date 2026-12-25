@@ -11,3 +11,6 @@ release/
 .DS_Store
 
 icon-draft.png
+
+# Rust GPUI spike
+app-rs/target/
