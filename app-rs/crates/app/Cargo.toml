@@ -9,11 +9,16 @@ license.workspace = true
 name = "agent-studio-gpui"
 path = "src/main.rs"
 
+[features]
+# Renders the window to a PNG via gpui's render_to_image (test-support only).
+screenshot = ["gpui/test-support", "gpui_platform/test-support"]
+
 [dependencies]
 engine_client = { path = "../engine_client" }
 anyhow.workspace = true
 serde_json.workspace = true
 gpui = "=0.3.0"
-gpui_platform = "=0.3.0"
+# font-kit is NOT a default feature, and without it macOS renders no text at all.
+gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
 futures = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false }

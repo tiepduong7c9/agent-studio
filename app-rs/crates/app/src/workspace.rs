@@ -31,6 +31,7 @@ pub enum Msg {
     Snapshot(String, Option<Snapshot>),
     Error(String),
     Disconnected,
+    Select(String),
 }
 
 struct Row {
@@ -80,7 +81,7 @@ impl Workspace {
             bg_spawn(cx, move || {
                 if demo {
                     if let Some(cwd) = cwd {
-                        seed_demo(&c, &cwd);
+                        if let Some(sid) = seed_demo(&c, &cwd) { let _ = t.unbounded_send(Msg::Select(sid)); }
                     }
                 }
                 match c.list_sessions() {
@@ -103,6 +104,13 @@ impl Workspace {
         let composer = cx.new(|cx| TextInput::new("Message Claude…  (Enter to send)", cx));
         cx.subscribe(&composer, |this, _, ev: &Submitted, cx| this.send_prompt(ev.0.clone(), cx)).detach();
         window.focus(&composer.read(cx).focus_handle_clone(), cx);
+
+        // A sandbox (and its daemon) is removed when the app quits.
+        cx.on_app_quit(|this, _| {
+            drop(this._sandbox.take());
+            async {}
+        })
+        .detach();
 
         let list_state = ListState::new(0, ListAlignment::Top, px(800.));
         list_state.set_follow_mode(FollowMode::Tail);
@@ -127,6 +135,16 @@ impl Workspace {
     }
 
     fn handle(&mut self, msg: Msg, cx: &mut Context<Self>) {
+        if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
+            match &msg {
+                Msg::Sessions(l) => eprintln!("[ui] sessions: {}", l.len()),
+                Msg::Event(s, e) => eprintln!("[ui] event {s}: {}", e["type"]),
+                Msg::Snapshot(s, snap) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
+                Msg::Error(e) => eprintln!("[ui] error: {e}"),
+                Msg::Disconnected => eprintln!("[ui] disconnected"),
+                Msg::Select(s) => eprintln!("[ui] select {s}"),
+            }
+        }
         match msg {
             Msg::Sessions(mut list) => {
                 list.sort_by(|a, b| {
@@ -159,6 +177,7 @@ impl Workspace {
             }
             Msg::Error(e) => self.status = Some(e),
             Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect in the spike)".into()),
+            Msg::Select(sid) => self.select(sid, cx),
         }
         cx.notify();
     }
@@ -476,7 +495,7 @@ fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u3
         .child(label.into())
 }
 
-fn seed_demo(c: &Client, cwd: &std::path::Path) {
+fn seed_demo(c: &Client, cwd: &std::path::Path) -> Option<String> {
     let _ = std::fs::create_dir_all(cwd);
     let cwd = cwd.to_str().unwrap_or("~");
     let wait_ready = |sid: &str| {
@@ -509,11 +528,16 @@ fn seed_demo(c: &Client, cwd: &std::path::Path) {
         let _ = c.prompt(&m.id, json!([{ "type": "text", "text": md }]));
         idle(&m.id);
         let _ = c.prompt_text(&m.id, "permission");
+        return Some(m.id);
     }
+    None
 }
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
+            eprintln!("[ui] render: {} sessions, {} rows", self.sessions.len(), self.rows.len());
+        }
         let meta = self.selected_meta().cloned();
         let working = self.thread.is_working();
         let header = div()

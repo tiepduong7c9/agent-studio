@@ -17,7 +17,7 @@ use anyhow::Result;
 use engine_client::engine;
 use engine_client::sandbox::{repo_root, Sandbox};
 use engine_client::Client;
-use gpui::{prelude::*, px, size, App, Bounds, KeyBinding, QuitMode, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui::{prelude::*, px, size, App, Bounds, KeyBinding, QuitMode, TaskExt, TitlebarOptions, WindowBounds, WindowOptions};
 use gpui_platform::application;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -35,7 +35,7 @@ pub struct Startup {
 fn connect(args: &[String]) -> Result<Startup> {
     let sandboxed = args.iter().any(|a| a == "--sandbox");
     let demo = args.iter().any(|a| a == "--demo");
-    let select_first = demo || args.iter().any(|a| a == "--select-first");
+    let select_first = args.iter().any(|a| a == "--select-first");
     if sandboxed {
         let mut sb = Sandbox::new()?;
         let client = sb.connect("agent-studio-gpui")?;
@@ -48,6 +48,37 @@ fn connect(args: &[String]) -> Result<Startup> {
     let info = engine::connect_info(&node, &engine_dir)?;
     let client = Client::connect(&info.socket, "agent-studio-gpui")?;
     Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first })
+}
+
+/// AGENT_STUDIO_SCREENSHOT=<png> [AGENT_STUDIO_SCREENSHOT_DELAY_MS]: save the
+/// window's rendered frame, then quit.
+#[cfg(feature = "screenshot")]
+fn screenshot_after_delay(cx: &mut App) {
+    let Some(path) = std::env::var_os("AGENT_STUDIO_SCREENSHOT") else { return };
+    let delay = std::env::var("AGENT_STUDIO_SCREENSHOT_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(4000u64);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(std::time::Duration::from_millis(delay)).await;
+        cx.update(|cx| {
+            if let Some(w) = cx.windows().first().copied() {
+                // macOS doesn't drive frames for a hidden/occluded window: draw explicitly.
+                let r = w.update(cx, |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                    window.render_to_image()
+                });
+                match r {
+                    Ok(Ok(img)) => match img.save(&path) {
+                        Ok(()) => eprintln!("screenshot saved to {}", std::path::Path::new(&path).display()),
+                        Err(e) => eprintln!("screenshot save failed: {e}"),
+                    },
+                    Ok(Err(e)) => eprintln!("render_to_image failed: {e:#}"),
+                    Err(e) => eprintln!("window gone: {e:#}"),
+                }
+            }
+            cx.quit();
+        });
+    })
+    .detach();
 }
 
 fn main() {
@@ -80,7 +111,9 @@ fn main() {
                 cx.new(|cx| workspace::Workspace::new(s, window, cx))
             },
         )
-        .expect("open window");
+        .detach_and_log_err(cx);
         cx.activate(true);
+        #[cfg(feature = "screenshot")]
+        screenshot_after_delay(cx);
     });
 }

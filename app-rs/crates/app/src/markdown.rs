@@ -45,7 +45,6 @@ pub enum Block {
 pub fn parse(md: &str) -> Vec<Block> {
     let mut out = Vec::new();
     let mut cur: Option<(BlockKind, Inline)> = None;
-    let mut style = Span::default();
     let (mut bold, mut italic, mut link, mut strike) = (0, 0, 0, 0);
     let mut lists: Vec<Option<u64>> = Vec::new();
     let mut quote = 0;
@@ -164,7 +163,7 @@ pub fn parse(md: &str) -> Vec<Block> {
                 if let Some((_, buf)) = code.as_mut() {
                     buf.push_str(&t);
                 } else {
-                    style = Span { bold: bold > 0, italic: italic > 0, code: false, link: link > 0, strike: strike > 0 };
+                    let style = Span { bold: bold > 0, italic: italic > 0, code: false, link: link > 0, strike: strike > 0 };
                     push_text(&mut cur, default_kind, &t, style);
                 }
             }
