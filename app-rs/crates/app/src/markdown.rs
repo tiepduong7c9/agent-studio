@@ -169,7 +169,7 @@ pub fn parse(md: &str) -> Vec<Block> {
                 }
             }
             Event::Code(t) => {
-                let s = Span { code: true, ..style };
+                let s = Span { bold: bold > 0, italic: italic > 0, code: true, link: link > 0, strike: strike > 0 };
                 push_text(&mut cur, default_kind, &t, s);
             }
             Event::SoftBreak => push_text(&mut cur, default_kind, " ", Span::default()),
