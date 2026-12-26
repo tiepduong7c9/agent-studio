@@ -277,7 +277,7 @@ impl Composer {
                 if text.starts_with("/resume") && text["/resume".len()..].starts_with(char::is_whitespace) {
                     match self.resume.as_mut() {
                         Some(p) => p.highlight = 0,
-                        None => self.open_resume(false, cx),
+                        None => self.open_resume(cx),
                     }
                 } else {
                     self.resume = None;
@@ -334,12 +334,11 @@ impl Composer {
         }
     }
 
-    fn open_resume(&mut self, fill: bool, cx: &mut Context<Self>) {
+    fn open_resume(&mut self, cx: &mut Context<Self>) {
         self.resume = Some(ResumePicker { list: None, highlight: 0 });
         self.cmd_open = false;
         cx.emit(ComposerEvent::LoadConversations);
         cx.notify();
-        let _ = fill;
     }
 
     fn record(&mut self, name: &str) {
@@ -436,10 +435,8 @@ impl Composer {
         self.cmd_open = false;
         match choice {
             CommandChoice::Fill(t) => {
+                // Like the Electron app's setDraft: not typing, so no picker yet.
                 self.set_text(&t, window, cx);
-                if t.starts_with("/resume ") && self.resume.is_none() {
-                    self.open_resume(false, cx);
-                }
                 self.focus(window, cx);
             }
             CommandChoice::Run(t) => self.run_text(&t, window, cx),
@@ -493,7 +490,7 @@ impl Composer {
             if arg.is_empty() {
                 self.set_text("/resume ", window, cx);
             }
-            return self.open_resume(arg.is_empty(), cx);
+            return self.open_resume(cx);
         }
         let text = self.text(cx);
         let matches = self.resume_matches(&text).unwrap_or_default();

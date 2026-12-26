@@ -248,8 +248,13 @@ local sessions.
   MODEL-001…MODEL-005; BROW-003.
 - **Key work (in milestone order):**
   1. *M1* selectable rich text + markdown block model + incremental thread (§6).
+     **Done 2026-12-26** (`feat/app-rs-m1`; `app-rs/docs/m1-acceptance.md`).
   2. *M2* multi-line composer: undo/redo, word motion, IME, paste images (COMP-004), drafts,
-     history, `@skill` and `/` autosuggest popovers.
+     history, `@skill` and `/` autosuggest popovers. **Done 2026-12-26** (`feat/app-rs-m2`;
+     `app-rs/docs/m2-acceptance.md`): built on gpui-component's `Textarea`; also brought
+     forward the selection popover's Mention (CHAT-021), the `/resume` picker (CMD-005/006,
+     `resume-command.json` passes in Rust), `/new` (CMD-004), the context meter (COMP-009) and
+     the permission hint (PERM-004); new shared fixture `composer.json`.
   3. *M3* full GFM: tables, task lists, links (web + file paths, CHAT-010/011/012), code blocks
      with Copy and tree-sitter highlighting (an improvement: Electron has none), thinking
      blocks, tool cards with inline diffs (TOOL-004 LCS in `core`), plan/todo cards, forms.
