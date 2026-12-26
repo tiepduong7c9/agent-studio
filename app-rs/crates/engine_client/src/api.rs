@@ -126,6 +126,12 @@ impl Client {
     }
 
     /// CMD-004: a fresh conversation in the same session (`acp_reset` follows).
+    /// Answer a question form (PERM-005): `response` = `{action:'accept',content}`
+    /// / `{action:'decline'}` / `{action:'cancel'}`.
+    pub fn elicitation_response(&self, sid: &str, request_id: &str, response: Value) -> Result<(), EngineError> {
+        self.call(SM, "elicitationResponse", Some(json!({ "sid": sid, "requestId": request_id, "response": response }))).map(|_| ())
+    }
+
     pub fn new_conversation(&self, sid: &str) -> Result<(), EngineError> {
         self.call(SM, "newConversation", Some(json!(sid))).map(|_| ())
     }

@@ -415,13 +415,36 @@ impl ThreadModel {
         ch.delta(n, n)
     }
 
-    /// Settle every still-open permission as cancelled (a turn ended).
+    /// Mark question form `request_id` answered with `response` (PERM-005).
+    pub fn resolve_elicitation(&mut self, request_id: &str, response: &Value) -> Delta {
+        let mut ch = Change::default();
+        for (ix, it) in self.items.iter_mut().enumerate() {
+            if let ThreadItem::Elicitation { request_id: r, resolved, .. } = it {
+                if r == request_id {
+                    *resolved = Some(response.clone());
+                    ch.touch(ix);
+                }
+            }
+        }
+        let n = self.items.len();
+        ch.delta(n, n)
+    }
+
+    /// Settle every still-open permission and question form as cancelled (a
+    /// turn ended; the engine does the same in its history).
     pub fn cancel_open_permissions(&mut self) -> Delta {
         let mut ch = Change::default();
         for (ix, it) in self.items.iter_mut().enumerate() {
-            if let ThreadItem::Permission { resolved: resolved @ None, .. } = it {
-                *resolved = Some("__cancelled__".into());
-                ch.touch(ix);
+            match it {
+                ThreadItem::Permission { resolved: resolved @ None, .. } => {
+                    *resolved = Some("__cancelled__".into());
+                    ch.touch(ix);
+                }
+                ThreadItem::Elicitation { resolved: resolved @ None, .. } => {
+                    *resolved = Some(serde_json::json!({ "action": "cancel" }));
+                    ch.touch(ix);
+                }
+                _ => {}
             }
         }
         let n = self.items.len();

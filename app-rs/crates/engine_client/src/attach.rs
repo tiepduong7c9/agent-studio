@@ -113,10 +113,11 @@ impl SessionThread {
             // The engine answers still-open prompts as cancelled when a turn ends
             // (in its history only; no live event says so).
             for p in self.events.iter_mut() {
-                let open =
-                    matches!(p.get("type").and_then(Value::as_str), Some("acp_permission")) && p.get("resolved").is_none_or(Value::is_null);
-                if open {
-                    p["resolved"] = Value::from("__cancelled__");
+                let open = p.get("resolved").is_none_or(Value::is_null);
+                match p.get("type").and_then(Value::as_str) {
+                    Some("acp_permission") if open => p["resolved"] = Value::from("__cancelled__"),
+                    Some("acp_elicitation") if open => p["resolved"] = serde_json::json!({ "action": "cancel" }),
+                    _ => {}
                 }
             }
             delta = self.model.cancel_open_permissions();
@@ -136,6 +137,19 @@ impl SessionThread {
             }
         }
         self.model.resolve_permission(request_id, option_id)
+    }
+
+    /// Same for a question form (PERM-005): `response` is the
+    /// `CreateElicitationResponse` sent to the engine.
+    pub fn resolve_elicitation(&mut self, request_id: &str, response: &Value) -> Delta {
+        for e in self.events.iter_mut() {
+            if e.get("type").and_then(Value::as_str) == Some("acp_elicitation")
+                && e.get("requestId").and_then(Value::as_str) == Some(request_id)
+            {
+                e["resolved"] = response.clone();
+            }
+        }
+        self.model.resolve_elicitation(request_id, response)
     }
 
     /// The current items (borrowed; see [`SessionThread::items`] for a copy).
