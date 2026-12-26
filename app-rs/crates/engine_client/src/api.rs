@@ -5,6 +5,7 @@
 use crate::client::{Client, EngineError, Subscription};
 use serde::Deserialize;
 use serde_json::{json, Value};
+pub use studio_core::composer::{Command, SkillRef};
 
 pub const SM: &str = "sessionManager";
 
@@ -47,6 +48,42 @@ pub struct Snapshot {
     pub loading: Option<bool>,
     #[serde(default)]
     pub seq_base: Option<i64>,
+    /// Slash commands the agent advertises (`acp_commands`).
+    #[serde(default)]
+    pub available_commands: Option<Vec<Command>>,
+    /// Context-window occupancy (`acp_usage`).
+    #[serde(default)]
+    pub usage: Option<Usage>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+pub struct Usage {
+    #[serde(default)]
+    pub used: f64,
+    #[serde(default)]
+    pub size: f64,
+}
+
+impl Usage {
+    /// COMP-009: "N% context" (rounded, capped at 100); None without a size.
+    pub fn percent(&self) -> Option<u32> {
+        (self.size > 0.0).then(|| ((self.used / self.size) * 100.0).round().min(100.0) as u32)
+    }
+}
+
+/// A past Claude conversation in the session's folder (`listConversations`).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Conversation {
+    pub session_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub mtime: f64,
+    #[serde(default)]
+    pub size: Option<f64>,
+    #[serde(default)]
+    pub prompts: Option<f64>,
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, EngineError> {
@@ -99,6 +136,28 @@ impl Client {
     /// `option_id` None = cancelled.
     pub fn permission_response(&self, sid: &str, request_id: &str, option_id: Option<&str>) -> Result<(), EngineError> {
         self.call(SM, "permissionResponse", Some(json!({ "sid": sid, "requestId": request_id, "optionId": option_id }))).map(|_| ())
+    }
+
+    /// CMD-004: a fresh conversation in the same session (`acp_reset` follows).
+    pub fn new_conversation(&self, sid: &str) -> Result<(), EngineError> {
+        self.call(SM, "newConversation", Some(json!(sid))).map(|_| ())
+    }
+
+    /// CMD-005: past conversations in the session's folder, newest first.
+    pub fn list_conversations(&self, sid: &str) -> Result<Vec<Conversation>, EngineError> {
+        decode(self.call(SM, "listConversations", Some(json!(sid)))?)
+    }
+
+    /// CMD-005/006: switch to another conversation (`acp_reset`, then replay).
+    pub fn resume_conversation(&self, sid: &str, session_id: &str) -> Result<(), EngineError> {
+        self.call(SM, "resumeConversation", Some(json!({ "sid": sid, "sessionId": session_id }))).map(|_| ())
+    }
+
+    /// Personal skills + every known project's (`extra_cwd` is scanned even
+    /// without conversations). The app keeps the ones for its cwd
+    /// (`studio_core::composer::skills_for_project`).
+    pub fn list_skills(&self, extra_cwd: Option<&str>) -> Result<Vec<SkillRef>, EngineError> {
+        decode(self.call(SM, "listSkills", extra_cwd.map(|c| json!(c)))?)
     }
 
     pub fn kill(&self, sid: &str) -> Result<bool, EngineError> {

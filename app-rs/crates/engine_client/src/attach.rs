@@ -6,7 +6,7 @@
 //! The thread items are kept incrementally ([`ThreadModel`]): every change
 //! returns a [`Delta`] for the list view instead of a full rebuild.
 
-use crate::api::Snapshot;
+use crate::api::{Command, Snapshot, Usage};
 use serde_json::Value;
 use studio_core::thread::{Delta, ThreadItem, ThreadModel};
 
@@ -18,6 +18,11 @@ pub struct SessionThread {
     pub claude_status: Option<String>,
     pub loading: bool,
     pub has_snapshot: bool,
+    /// The Claude conversation id (`acp_reset` changes it).
+    pub acp_session_id: Option<String>,
+    /// Slash commands the agent advertises.
+    pub commands: Vec<Command>,
+    pub usage: Option<Usage>,
     pending: Vec<Value>,
     model: ThreadModel,
 }
@@ -45,6 +50,9 @@ impl SessionThread {
         self.max_seq = self.events.iter().filter_map(seq_of).max();
         self.claude_status = snap.claude_status;
         self.loading = snap.loading.unwrap_or(false);
+        self.acp_session_id = snap.acp_session_id;
+        self.commands = snap.available_commands.unwrap_or_default();
+        self.usage = snap.usage;
         self.has_snapshot = true;
         self.model = ThreadModel::from_events(&self.events);
         for e in std::mem::take(&mut self.pending) {
@@ -71,7 +79,16 @@ impl SessionThread {
                 self.claude_status = e.get("claudeStatus").and_then(Value::as_str).map(str::to_string);
                 return None;
             }
+            "acp_commands" => {
+                self.commands = e.get("commands").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                return None;
+            }
+            "acp_usage" => {
+                self.usage = e.get("usage").cloned().and_then(|v| serde_json::from_value(v).ok());
+                return None;
+            }
             "acp_reset" => {
+                self.acp_session_id = e.get("acpSessionId").and_then(Value::as_str).map(str::to_string);
                 let old = self.model.len();
                 self.events.clear();
                 self.model = ThreadModel::new();

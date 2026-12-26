@@ -294,3 +294,56 @@ fn connection_drop_fails_pending_and_fires_on_close() {
     assert!(c.is_closed());
     assert!(c.ping().is_err());
 }
+
+/// What the M2 composer uses: advertised commands, /new, /resume, skills.
+#[test]
+fn composer_calls_commands_conversations_skills() {
+    let (sb, c) = setup();
+    let sid = new_session(&sb, &c);
+    let cwd = sb.root.join("proj");
+
+    // acp_commands → snapshot.availableCommands and SessionThread::commands.
+    let snap = until("commands", || c.snapshot(&sid).unwrap().filter(|s| s.available_commands.as_ref().is_some_and(|l| !l.is_empty())));
+    let mut th = SessionThread::new();
+    th.apply_snapshot(snap);
+    let names: Vec<&str> = th.commands.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["compact", "review"]);
+    assert!(th.commands[1].takes_input() && !th.commands[0].takes_input());
+    let old_id = th.acp_session_id.clone().expect("conversation id");
+
+    c.prompt_text(&sid, "hello world").unwrap();
+    until("idle", || (status(&c, &sid).as_deref() == Some("idle")).then_some(()));
+    let convs = c.list_conversations(&sid).unwrap();
+    assert_eq!(convs[0].session_id, old_id);
+    assert!(c.list_conversations("nosuchid").unwrap().is_empty());
+
+    // /new: acp_reset with a new id clears the thread.
+    let (_sub, rx) = c.listen_channel("sessionManager", "onSessionEvent", Some(json!(sid)));
+    std::thread::sleep(Duration::from_millis(50));
+    c.new_conversation(&sid).unwrap();
+    let ev = collect(&rx, |e, _| e["type"] == "acp_reset");
+    th.apply_snapshot(Snapshot::default());
+    let d = th.apply_event(ev.last().unwrap().clone()).unwrap();
+    assert_eq!(d.inserted, 0);
+    assert!(th.thread_items().is_empty());
+    assert_ne!(th.acp_session_id.as_deref(), Some(old_id.as_str()));
+
+    // /resume <id>: switches back; the old conversation replays.
+    c.resume_conversation(&sid, &old_id).unwrap();
+    let events = collect(&rx, |_, all| all.iter().filter(|x| x["type"] == "acp_update").count() >= 2);
+    let reset = events.iter().find(|e| e["type"] == "acp_reset").unwrap();
+    assert_eq!(reset["acpSessionId"], json!(old_id));
+
+    // Skills: personal + this project's.
+    let host = sb.claude_dir.join("skills/host-skill");
+    std::fs::create_dir_all(&host).unwrap();
+    std::fs::write(host.join("SKILL.md"), "---\nname: host-skill\ndescription: A personal skill\n---\nDo things.\n").unwrap();
+    let proj = cwd.join(".claude/skills/proj-skill");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::write(proj.join("SKILL.md"), "---\nname: proj-skill\ndescription: A project skill\n---\nBody\n").unwrap();
+    let all = c.list_skills(Some(cwd.to_str().unwrap())).unwrap();
+    let mine = studio_core::composer::skills_for_project(&all, cwd.to_str().unwrap());
+    let mut names: Vec<(String, String)> = mine.into_iter().map(|s| (s.name, s.scope)).collect();
+    names.sort();
+    assert_eq!(names, [("host-skill".into(), "host".into()), ("proj-skill".into(), "project".into())]);
+}
