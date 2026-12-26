@@ -152,7 +152,8 @@ own prefs (no sync); the import command re-copies on demand.
 `THEME-003` resolves VS Code colour JSONs into ~400 colours. Port `theme/resolve.ts` +
 registry defaults into `core::theme` (pure, fixture-tested: generate a fixture from the TS
 resolver for both built-in themes and assert equality), then map to a typed `Theme` struct
-used by `ui`. Token colours map TextMate scopes → tree-sitter highlight names.
+used by `ui`. Token colours map TextMate scopes → tree-sitter highlight names (the chat's
+syntect highlighter already maps scopes → `highlight::Token`, see §4.4).
 
 ### 2.6 Packaging, signing, auto-update
 
@@ -258,6 +259,16 @@ local sessions.
   3. *M3* full GFM: tables, task lists, links (web + file paths, CHAT-010/011/012), code blocks
      with Copy and tree-sitter highlighting (an improvement: Electron has none), thinking
      blocks, tool cards with inline diffs (TOOL-004 LCS in `core`), plan/todo cards, forms.
+     **Done 2026-12-26** (`feat/app-rs-m3`; `app-rs/docs/m3-acceptance.md`): highlighting uses
+     **syntect** (MIT, pure Rust, bundled Sublime syntaxes, fancy-regex) instead of
+     tree-sitter — no C toolchain for the Linux cross-builds, one crate for ~45 languages,
+     +1.2 MB release binary; TypeScript uses the JavaScript grammar (no TS syntax in the
+     bundled set). New `studio_core::{cards, highlight, html}`, shared fixture
+     `tool-cards.json` (55 cases, transcribed in `tests/unit/tool-cards.mjs`), GFM footnotes,
+     question forms answer through `elicitationResponse`, CHAT-018 timeline dots, Lucide icons
+     embedded in `ui::assets`. Also the agreed CHAT-022 fix (history skips `[Agent Studio]`
+     notices). Left for later: PERM-003 "Open in tab" (needs editor tabs, Phase 4; a Copy
+     button stands in), the link right-click menu (CHAT-010 step 2, M5), images (M4).
   4. *M4* images: markdown/tool images, placeholders with reasons, lightbox gallery
      (GPUI `img()` with file/`data:`/https sources, decoded off-thread).
   5. *M5* Hub with reconnect + resync (CHAT-003/005), loading overlay, auto-scroll + jump,
@@ -461,6 +472,9 @@ B (the spike already has the pulldown-cmark half). Either way the **parsing/bloc
 `core`** so `file-refs.json`/`chat-media.json` rules are applied before rendering and stay
 fixture-tested. Code highlighting: tree-sitter-highlight with a small grammar set (rust, ts/js,
 json, python, bash, go, toml, yaml, md, html, css) — an improvement over Electron (none).
+**Changed in M3:** the chat uses syntect (`studio_core::highlight`; pure Rust, no per-grammar C
+builds, +1.2 MB); TextMate scopes map straight to a small token set coloured by `ui::theme`.
+The Phase 4 code editor still gets its highlighting from gpui-component (tree-sitter).
 
 ### 4.5 Mermaid (MEDIA-010, EDIT-014 diagrams)
 

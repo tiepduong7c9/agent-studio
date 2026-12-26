@@ -134,7 +134,10 @@ impl ThreadView {
             _ => spinner(SharedString::from(format!("spin-{id}")), px(13.), DIM),
         };
         let key = id.clone();
+        let full_title = tc.full_title.clone();
         let header = clickable(SharedString::from(format!("tool-{id}")))
+            // TOOL-001: the full title (paths) on hover.
+            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(full_title.clone()).build(window, cx))
             .flex()
             .items_center()
             .gap(px(7.))
@@ -552,7 +555,8 @@ impl ThreadView {
         cx.notify();
     }
 
-    /// The text field `key` of an open form (created when the form is drawn).
+    /// The text field `key` of an open form (created when the form is drawn; probe).
+    #[cfg(feature = "screenshot")]
     pub fn form_input(&self, request_id: &str, key: &str) -> Option<Entity<TextareaState>> {
         self.forms.get(request_id)?.inputs.get(key).cloned()
     }

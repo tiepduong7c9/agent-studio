@@ -41,9 +41,21 @@ fn syntaxes() -> &'static SyntaxSet {
     SET.get_or_init(SyntaxSet::load_defaults_newlines)
 }
 
-/// Load the syntax definitions now (they are decompressed on first use, ~10–30 ms).
+/// Load the syntax definitions and compile the common languages' regexes now
+/// (call it off the UI thread at startup): the first block of a language
+/// otherwise pays ~50 ms of regex compilation.
 pub fn warm_up() {
     let _ = syntaxes();
+    for (lang, sample) in [
+        ("rust", "/// d\npub fn f(x: &str) -> Option<u8> { let s = \"a\"; x.parse().ok() } // c\n"),
+        ("ts", "export async function f(a: string) { const b = `x${a}`; return JSON.parse(b) } // c\n"),
+        ("python", "def f(x: int) -> int:\n    \"\"\"d\"\"\"\n    return x + 1  # c\n"),
+        ("bash", "for f in *.rs; do echo \"$f\" | grep -n x; done # c\n"),
+        ("json", "{\"a\": [1, true, null, \"s\"]}\n"),
+        ("diff", "@@ -1 +1 @@\n-a\n+b\n"),
+    ] {
+        let _ = highlight(lang, sample, None);
+    }
 }
 
 /// Fence info string → syntax. The bundled set has no TypeScript/TSX/TOML
@@ -175,7 +187,10 @@ pub fn highlight(lang: &str, text: &str, prev: Option<&Highlight>) -> Option<Hig
         None => (Vec::new(), ParseState::new(syntax), ScopeStack::new(), 0),
     };
     let mut cache = HashMap::new();
-    let mut resume = None;
+    // The resume point is the end of the last complete line: snapshot the state
+    // only there. With no new complete line, the old resume point still holds.
+    let resume_at = text.rfind('\n').map(|i| i + 1).filter(|&e| e > start);
+    let mut resume = if resume_at.is_none() { resumed.map(|(_, r)| r.clone()) } else { None };
     let mut pos = start;
     let push = |spans: &mut Vec<(Range<usize>, Token)>, r: Range<usize>, t: Option<Token>| {
         let Some(t) = t else { return };
@@ -215,7 +230,7 @@ pub fn highlight(lang: &str, text: &str, prev: Option<&Highlight>) -> Option<Hig
         }
         push(&mut spans, pos + last..end, token_of(&stack, &mut cache));
         pos = end;
-        if complete {
+        if complete && Some(pos) == resume_at {
             // The last span may still grow (merge with the next line's): keep its state here.
             resume = Some(Resume {
                 prefix: text[..pos].to_string(),
@@ -288,6 +303,41 @@ mod tests {
             assert_eq!(inc, full, "prefix {part:?}");
             prev = Some(inc);
         }
+    }
+
+    /// `cargo test --release -p studio_core -- --ignored --nocapture bench_highlight`
+    #[test]
+    #[ignore]
+    fn bench_highlight() {
+        let unit = "/// Doc comment.\npub fn parse_line(line: &str) -> Option<(&str, &str)> {\n    let (k, v) = line.split_once('=')?; // split\n    Some((k.trim(), v.trim()))\n}\n\n";
+        let text = unit.repeat(80); // 480 lines, ~13 KB
+        let t0 = std::time::Instant::now();
+        warm_up();
+        eprintln!("load syntaxes: {:?}", t0.elapsed());
+        let t0 = std::time::Instant::now();
+        let full = highlight("rust", &text, None).unwrap();
+        eprintln!("full {} lines ({} B), first use: {:?}, {} spans", text.lines().count(), text.len(), t0.elapsed(), full.spans.len());
+        let t0 = std::time::Instant::now();
+        let _ = highlight("rust", &text, None).unwrap();
+        eprintln!("full again (regexes compiled): {:?}", t0.elapsed());
+        // Streaming: 40-byte chunks, each resumed from the previous result.
+        let mut prev: Option<Highlight> = None;
+        let mut times = Vec::new();
+        let mut end = 0;
+        while end < text.len() {
+            end = (end + 40).min(text.len());
+            let t = std::time::Instant::now();
+            prev = highlight("rust", &text[..end], prev.as_ref());
+            times.push(t.elapsed());
+        }
+        times.sort();
+        eprintln!(
+            "streaming {} chunks: p50 {:?}, p95 {:?}, max {:?}",
+            times.len(),
+            times[times.len() / 2],
+            times[times.len() * 95 / 100],
+            times[times.len() - 1]
+        );
     }
 
     #[test]

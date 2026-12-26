@@ -75,6 +75,7 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `fixtures/display-title.json` | name-stripped titles | CHAR-006 |
 | `fixtures/resume-command.json` | /resume parsing, filtering, details | CMD-005, CMD-006 |
 | `fixtures/composer.json` | drafts store, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, key handling (inline logic of `AcpThread.tsx` transcribed in `tests/unit/composer.mjs`) | COMP-001, COMP-003, COMP-005…COMP-007, CMD-001…CMD-004, CHAT-021 |
+| `fixtures/tool-cards.json` | tool card header/status/sections, LCS line diff and "+N −M" badge, tool output unfencing and system reminders, thinking label and the "Working…" row, plan entries, permission plan text/buttons/answered line, question form fields/values/answered line (inline logic of `AcpThread.tsx` transcribed in `tests/unit/tool-cards.mjs`) | CHAT-013, CHAT-014, TOOL-001…TOOL-006, PERM-001, PERM-002, PERM-003, PERM-005 |
 | `fixtures/login-code.json` | sign-in code field | ACCT-003 |
 | `fixtures/build-thread.json` | thread model from events | CHAT-002, CHAT-007, CHAT-013, CHAT-015, CHAT-016, CHAT-017, TOOL-001, TOOL-002, TOOL-006, PERM-002, PERM-005 |
 | `fixtures/app-messages.json` | app system messages and task-update cards | CHAT-022, CHAT-023 |

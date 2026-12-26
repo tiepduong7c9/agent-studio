@@ -6,12 +6,19 @@ sessions, attaches to one and streams its chat, sends prompts, stops, and
 answers permission requests. The Node `engine/` is unchanged; this app is just
 another client of it (`docs/rewrite/ENGINE-PROTOCOL.md`).
 
-Status: **Milestone 2** (PLAN.md §3 Phase 1) — multi-line composer on
-gpui-component's `Textarea` (drafts, history, `/` and `@skill` suggestions,
-`/new`, `/resume` picker, pasted images, context meter) and Mention in the
-selection popover; results in `docs/m2-acceptance.md`. Milestone 1: crate
-split, incremental thread model, markdown block model, selectable markdown
-thread with copy (`docs/m1-acceptance.md`).
+Status: **Milestone 3** (PLAN.md §3 Phase 1) — syntax-highlighted code blocks
+(syntect), GFM footnotes, tool-call cards with inline diffs and output,
+thinking blocks, the plan card, permission cards with the plan as markdown,
+and question forms; results in `docs/m3-acceptance.md`. Milestone 2:
+multi-line composer on gpui-component's `Textarea` (drafts, history, `/` and
+`@skill` suggestions, `/new`, `/resume` picker, pasted images, context meter)
+and Mention in the selection popover (`docs/m2-acceptance.md`). Milestone 1:
+crate split, incremental thread model, markdown block model, selectable
+markdown thread with copy (`docs/m1-acceptance.md`).
+
+![M3 tool cards: Read output with a dimmed system reminder, an Edit diff with its +2 badge, a failed command, a search](docs/m3-tool-cards.png)
+
+![M3 highlighted code and a table](docs/m3-code-table.png)
 
 ![M2 composer: a Mention quote, two typed lines, "@" with the engine's skills, a pasted image](docs/m2-composer.png)
 
@@ -21,10 +28,10 @@ thread with copy (`docs/m1-acceptance.md`).
 
 | crate | what |
 |---|---|
-| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde + pulldown-cmark only). `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. |
+| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. |
 | `crates/engine_client` | Engine client, **no GPUI**: wire codec (`wire.rs`), blocking IPC client over the Unix socket with a reader thread (`client.rs`), typed `sessionManager` calls (`api.rs`), `connect-info` / daemon start (`engine.rs`), attach/seq-dedupe state that keeps the `ThreadModel` and returns deltas (`attach.rs`), and a throwaway fake-adapter daemon (`sandbox.rs`). Re-exports `studio_core::thread` as `engine_client::thread`. |
-| `crates/ui` | Reusable GPUI widgets, never talks to the engine: `selectable_text.rs` (a `StyledText` wrapper that paints the selection, link cursors, and registers its layout for hit-testing), `markdown_view.rs` (blocks → elements: headings, lists, task lists, tables, quotes, rules, code blocks with Copy), `theme.rs`, `probe.rs` (scripted selection/copy checks + frame timing used by the bench and the bake-off). |
-| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, selection, copy, Copy/Mention popover, auto-scroll), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
+| `crates/ui` | Reusable GPUI widgets, never talks to the engine: `selectable_text.rs` (a `StyledText` wrapper that paints the selection, link cursors, and registers its layout for hit-testing), `markdown_view.rs` (blocks → elements: headings, lists, task lists, tables, quotes, rules, highlighted code blocks with Copy, "Open in browser" for html fences), `code.rs` (token colours + highlight cache), `assets.rs` (embedded Lucide icons served as `icons/<name>.svg`), `theme.rs`, `probe.rs` (scripted selection/copy checks + frame timing used by the bench and the bake-off). |
+| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
 | `crates/bakeoff` | Only for the M1 bake-off: the same thread with gpui-component's `TextView` (see `docs/m1-bakeoff.md`). |
 
 ## Run
@@ -70,18 +77,38 @@ screen-recording permission needed):
 
 ```bash
 cargo build -p agent-studio-gpui --features screenshot
-AGENT_STUDIO_SCREENSHOT_SELECT=1 AGENT_STUDIO_SCREENSHOT=docs/m2-popover.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=9000 \
+AGENT_STUDIO_SCREENSHOT_SELECT=1 AGENT_STUDIO_SCREENSHOT=docs/m2-popover.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=15000 \
   ./target/debug/agent-studio-gpui --sandbox --demo
-AGENT_STUDIO_SCREENSHOT_COMPOSER=1 AGENT_STUDIO_SCREENSHOT=docs/m2-composer.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=9000 \
+AGENT_STUDIO_SCREENSHOT_COMPOSER=1 AGENT_STUDIO_SCREENSHOT=docs/m2-composer.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=15000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+# M3: AGENT_STUDIO_SESSION=<name> opens that demo session; _EXPAND=1 expands every tool card.
+AGENT_STUDIO_SESSION="M3 code & tables" AGENT_STUDIO_SCREENSHOT=docs/m3-code-table.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 tool cards" AGENT_STUDIO_SCREENSHOT_EXPAND=1 AGENT_STUDIO_SCREENSHOT=docs/m3-tool-cards.png \
+  AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 tool cards" AGENT_STUDIO_SCREENSHOT=docs/m3-plan-todo.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 plan approval" AGENT_STUDIO_SCREENSHOT=docs/m3-plan-approval.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 question form" AGENT_STUDIO_SCREENSHOT=docs/m3-form.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
   ./target/debug/agent-studio-gpui --sandbox --demo
 ```
 
-Composer probe (same build; keystrokes through the real key dispatch, 46
-checks against the sandbox engine, exit code 1 on failure):
+Window probes (same build; exit code 1 on failure): the composer probe sends
+keystrokes through the real key dispatch (47 checks); the cards probe answers
+a form (submit and skip) and a plan permission, expands tool cards and checks
+what's selectable, thinking timing and the highlight cache (29 checks). Both
+run against the sandbox engine:
 
 ```bash
 AGENT_STUDIO_PROBE=composer ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=cards ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 ```
+
+The demo's fake adapter answers a few special prompts (see the header of
+`tests/engine/fake-adapter.mjs`): `demo-tools` (thinking, tool calls with
+output, a diff and a failure, plan updates), `demo-plan` (a plan-approval
+permission), `form` (a question form), `permission`, `slow`, `error`, `usage`.
 
 `AGENT_STUDIO_DEBUG=1` logs every engine message the UI receives and every
 thread delta (`[thread] delta 7..8 +1 → 8 rows (1 markdown re-parsed) in 41µs`),
@@ -98,7 +125,8 @@ delete the folder by hand.
 |---|---|
 | cold debug build (gpui + deps) | ~53 s |
 | cold release build | ~90 s (+ gpui-component for `bakeoff`) |
-| release binary | 27.5 MB (M1: 13.2 MB; gpui-component added in M2) |
+| release binary | 28.7 MB (M1: 13.2 MB; M2: 27.5 MB with gpui-component; M3: +1.2 MB syntect, syntaxes, icons) |
+| code highlighting (release) | ~57 µs/line warm; streaming chunk resume p50 0.20 ms, p95 0.30 ms; common grammars warmed up off-thread at start (~120 ms) |
 | idle RSS, release, 3 sessions, one thread open (spike) | ~41 MB, 0 % CPU |
 | connect (connect-info + handshake, daemon already up) | ~230 ms |
 
@@ -137,6 +165,13 @@ cargo test --release -p agent-studio-gpui -- --ignored --nocapture bench_model  
   text), `reparse_tail` equals a full `parse` for **every prefix** of 20
   streamed samples, file links (prose, inline code, `:line`, whole-block
   paths), `Delta::then` composition, selection text across rows/fragments.
+- `core/tests/cards.rs` — `tool-cards.json` (55 cases: tool meta/titles,
+  LCS diff and stat, tool output, thinking label, working row, plan,
+  permission and form logic) and the `htmlDocument` cases of
+  `chat-media.json`; `core` unit tests for highlighting (tokens, aliases,
+  streaming resume = full for every prefix, limits) and footnotes;
+  `cargo test --release -p studio_core -- --ignored --nocapture bench_highlight`
+  prints highlight timings.
 - `core/tests/composer.rs` — `composer.json` (drafts, recent commands, `/`
   and `@` suggestions, history walk, Mention quote, submit, key actions) and
   `resume-command.json`.
@@ -160,13 +195,15 @@ uses its `Textarea` for the composer and its `Root` as the window root; the
 `bakeoff` crate uses its `TextView`). Other crates: `serde`, `serde_json`
 (`preserve_order`, so JSON objects go out with JS key order), `anyhow`,
 `futures` (channel from the reader thread to the UI), `pulldown-cmark` 0.13
-(now in `core`).
+(now in `core`), `syntect` 5.3 (MIT; `default-features = false`,
+`default-syntaxes` + `regex-fancy` — pure Rust, no themes; M3). Icons: 29
+Lucide SVGs (ISC, `crates/ui/assets/icons/LICENSE`) copied from the
+gpui-kit-assets crate gpui-component already depends on.
 
 ## Known gaps
 
 - No reconnect after the daemon drops (shows a banner); no SSH hosts, agents,
-  tasks, settings, editors, terminal, HTML preview, forms (elicitations render
-  as a one-line note).
+  tasks, settings, editors, terminal, HTML preview.
 - Composer: IME composition goes through gpui-component's input handler and
   our keys step aside while composing, but no real IME was tested; no model /
   mode / effort pickers yet (M5); the "follow up" flag (COMP-008) waits for
@@ -174,7 +211,12 @@ uses its `Textarea` for the composer and its `Root` as the window root; the
 - Images: pasted images show as thumbnails in the composer; in the thread,
   user-message images show as "🖼 n image(s) attached", markdown images as a
   linked alt text; thumbnails and the lightbox come in M4.
-- No syntax highlighting in code blocks (M3, tree-sitter).
+- Highlighting: TypeScript/TSX use the JavaScript grammar; TOML, Dockerfile
+  and Mermaid stay plain. Big blocks are highlighted on the UI thread (~27 ms
+  for 500 lines in release, once; then cached).
+- PERM-003 "Open in tab" waits for editor tabs (Phase 4): the plan card has a
+  Copy button instead. ```html fences show their source with "Open in
+  browser" until the in-app preview (Phase 5).
 - Copy is plain text only (GPUI's clipboard has no rich-text flavour yet);
   table cells are tab-separated.
 - File links are found against a walk of the session folder (local only, capped
