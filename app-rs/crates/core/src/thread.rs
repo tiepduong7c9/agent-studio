@@ -379,10 +379,7 @@ impl ThreadModel {
                 resolved: e.get("resolved").filter(|v| !v.is_null()).cloned(),
             }),
             "acp_stop" => {
-                let cancelled = e
-                    .get("stopReason")
-                    .and_then(Value::as_str)
-                    .is_some_and(|r| r.to_ascii_lowercase().contains("cancel"));
+                let cancelled = e.get("stopReason").and_then(Value::as_str).is_some_and(|r| r.to_ascii_lowercase().contains("cancel"));
                 if cancelled {
                     self.settle_open_tools(&mut ch);
                     self.items.push(ThreadItem::Interrupted { id: format!("stop{i}") });
@@ -497,10 +494,12 @@ mod tests {
 
     /// Apply `d` to `mirror` using the model's current items.
     fn splice(mirror: &mut Vec<usize>, d: &Delta, next_id: &mut usize) {
-        let new: Vec<usize> = (0..d.inserted).map(|_| {
-            *next_id += 1;
-            *next_id
-        }).collect();
+        let new: Vec<usize> = (0..d.inserted)
+            .map(|_| {
+                *next_id += 1;
+                *next_id
+            })
+            .collect();
         mirror.splice(d.removed.clone(), new);
     }
 

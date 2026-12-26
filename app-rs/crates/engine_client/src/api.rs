@@ -98,8 +98,7 @@ impl Client {
 
     /// `option_id` None = cancelled.
     pub fn permission_response(&self, sid: &str, request_id: &str, option_id: Option<&str>) -> Result<(), EngineError> {
-        self.call(SM, "permissionResponse", Some(json!({ "sid": sid, "requestId": request_id, "optionId": option_id })))
-            .map(|_| ())
+        self.call(SM, "permissionResponse", Some(json!({ "sid": sid, "requestId": request_id, "optionId": option_id }))).map(|_| ())
     }
 
     pub fn kill(&self, sid: &str) -> Result<bool, EngineError> {

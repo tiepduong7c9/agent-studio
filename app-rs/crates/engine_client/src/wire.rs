@@ -98,9 +98,7 @@ impl Wire {
         *pos += 1;
         Ok(match t {
             tag::UNDEFINED => Wire::Undefined,
-            tag::STRING => Wire::String(
-                String::from_utf8(take(buf, pos)?.to_vec()).map_err(|_| DecodeError("invalid utf-8"))?,
-            ),
+            tag::STRING => Wire::String(String::from_utf8(take(buf, pos)?.to_vec()).map_err(|_| DecodeError("invalid utf-8"))?),
             tag::BUFFER | tag::VS_BUFFER => Wire::Buffer(take(buf, pos)?.to_vec()),
             tag::ARRAY => {
                 let n = read_vql(buf, pos)?;
@@ -110,9 +108,7 @@ impl Wire {
                 }
                 Wire::Array(a)
             }
-            tag::OBJECT => Wire::Json(
-                serde_json::from_slice(take(buf, pos)?).map_err(|_| DecodeError("invalid json"))?,
-            ),
+            tag::OBJECT => Wire::Json(serde_json::from_slice(take(buf, pos)?).map_err(|_| DecodeError("invalid json"))?),
             tag::INT => Wire::Int(read_vql(buf, pos)? as i32),
             _ => return Err(DecodeError("unknown data type")),
         })

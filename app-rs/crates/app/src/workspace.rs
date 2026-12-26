@@ -340,42 +340,38 @@ impl Workspace {
                     .child(div().text_color(rgb(DIM)).text_size(px(11.)).child("SESSIONS"))
                     .child(button("new", "+ New", ACCENT).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_session(cx)))),
             )
-            .child(
-                div().id("sessions-scroll").flex_1().overflow_y_scroll().children(self.sessions.iter().map(|m| {
-                    let sid = m.id.clone();
-                    let selected = self.selected.as_ref() == Some(&m.id);
-                    let dot = match (m.status.as_str(), m.claude_status.as_deref()) {
-                        (_, Some("waiting")) => ORANGE,
-                        (_, Some("working")) => ACCENT,
-                        ("running", _) => GREEN,
-                        _ => FAINT,
-                    };
-                    let folder = m.cwd.rsplit('/').next().unwrap_or(&m.cwd).to_string();
-                    div()
-                        .id(SharedString::from(format!("s-{}", m.id)))
-                        .flex()
-                        .gap_2()
-                        .items_center()
-                        .px_3()
-                        .py_2()
-                        .cursor_pointer()
-                        .when(selected, |d| d.bg(rgb(SURFACE)))
-                        .hover(|d| d.bg(rgb(0x262637)))
-                        .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
-                        .child(
+            .child(div().id("sessions-scroll").flex_1().overflow_y_scroll().children(self.sessions.iter().map(|m| {
+                let sid = m.id.clone();
+                let selected = self.selected.as_ref() == Some(&m.id);
+                let dot = match (m.status.as_str(), m.claude_status.as_deref()) {
+                    (_, Some("waiting")) => ORANGE,
+                    (_, Some("working")) => ACCENT,
+                    ("running", _) => GREEN,
+                    _ => FAINT,
+                };
+                let folder = m.cwd.rsplit('/').next().unwrap_or(&m.cwd).to_string();
+                div()
+                    .id(SharedString::from(format!("s-{}", m.id)))
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .px_3()
+                    .py_2()
+                    .cursor_pointer()
+                    .when(selected, |d| d.bg(rgb(SURFACE)))
+                    .hover(|d| d.bg(rgb(0x262637)))
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
+                    .child(
+                        div().flex().flex_col().overflow_hidden().child(div().truncate().child(m.name.clone())).child(
                             div()
-                                .flex()
-                                .flex_col()
-                                .overflow_hidden()
-                                .child(div().truncate().child(m.name.clone()))
-                                .child(div().truncate().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
-                                    "{folder} · {}",
-                                    m.claude_status.as_deref().unwrap_or(&m.status)
-                                ))),
-                        )
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select(sid.clone(), cx)))
-                })),
-            )
+                                .truncate()
+                                .text_size(px(11.))
+                                .text_color(rgb(DIM))
+                                .child(format!("{folder} · {}", m.claude_status.as_deref().unwrap_or(&m.status))),
+                        ),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select(sid.clone(), cx)))
+            })))
             .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(FAINT)).child(format!("engine {}", self.engine_id)))
     }
 }
@@ -485,15 +481,13 @@ impl Render for Workspace {
             .border_b_1()
             .border_color(rgb(SURFACE))
             .child(match &meta {
-                Some(m) => div()
-                    .flex()
-                    .flex_col()
-                    .child(div().font_weight(FontWeight::BOLD).child(m.name.clone()))
-                    .child(div().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
+                Some(m) => div().flex().flex_col().child(div().font_weight(FontWeight::BOLD).child(m.name.clone())).child(
+                    div().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
                         "{} · {}",
                         m.cwd,
                         self.thread.claude_status.as_deref().unwrap_or(&m.status)
-                    ))),
+                    )),
+                ),
                 None => div().text_color(rgb(DIM)).child("Select a session"),
             })
             .when(working, |d| d.child(button("stop", "■ Stop", RED).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))));
@@ -545,24 +539,17 @@ impl Render for Workspace {
                 }))
             });
 
-        div()
-            .flex()
-            .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .text_size(px(13.5))
-            .child(self.render_sessions(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(header)
-                    .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(RED)).child(s)))
-                    .child(thread)
-                    .when(self.selected.is_some(), |d| d.child(composer)),
-            )
+        div().flex().size_full().bg(rgb(BG)).text_color(rgb(TEXT)).text_size(px(13.5)).child(self.render_sessions(cx)).child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(header)
+                .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(RED)).child(s)))
+                .child(thread)
+                .when(self.selected.is_some(), |d| d.child(composer)),
+        )
     }
 }

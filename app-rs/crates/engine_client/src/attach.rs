@@ -96,8 +96,8 @@ impl SessionThread {
             // The engine answers still-open prompts as cancelled when a turn ends
             // (in its history only; no live event says so).
             for p in self.events.iter_mut() {
-                let open = matches!(p.get("type").and_then(Value::as_str), Some("acp_permission"))
-                    && p.get("resolved").is_none_or(Value::is_null);
+                let open =
+                    matches!(p.get("type").and_then(Value::as_str), Some("acp_permission")) && p.get("resolved").is_none_or(Value::is_null);
                 if open {
                     p["resolved"] = Value::from("__cancelled__");
                 }

@@ -25,9 +25,9 @@ fn collect(rx: &Receiver<Value>, mut pred: impl FnMut(&Value, &[Value]) -> bool)
     let mut all = Vec::new();
     loop {
         let left = end.saturating_duration_since(Instant::now());
-        let e = rx.recv_timeout(left).unwrap_or_else(|_| {
-            panic!("timed out; got {:?}", all.iter().map(|e: &Value| e["type"].clone()).collect::<Vec<_>>())
-        });
+        let e = rx
+            .recv_timeout(left)
+            .unwrap_or_else(|_| panic!("timed out; got {:?}", all.iter().map(|e: &Value| e["type"].clone()).collect::<Vec<_>>()));
         all.push(e);
         if pred(all.last().unwrap(), &all) {
             return all;
@@ -47,9 +47,7 @@ fn until<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
 }
 
 fn ready(c: &Client, sid: &str) -> Snapshot {
-    until("session ready", || {
-        c.snapshot(sid).unwrap().filter(|s| s.acp_session_id.is_some() && s.mode_state.is_some())
-    })
+    until("session ready", || c.snapshot(sid).unwrap().filter(|s| s.acp_session_id.is_some() && s.mode_state.is_some()))
 }
 
 fn status(c: &Client, sid: &str) -> Option<String> {
@@ -77,7 +75,19 @@ fn connect_handshake_ping_and_errors() {
     assert!(sb.pid().is_some());
 
     assert_eq!(c.ping().unwrap(), "pong");
-    for v in [json!(""), json!("héllo ✓"), json!(0), json!(-7), json!(2147483647), json!(2147483648u64), json!(1.5), json!(null), json!(true), json!({"a": [1, {"b": "c"}]}), json!([1, "two", [3]])] {
+    for v in [
+        json!(""),
+        json!("héllo ✓"),
+        json!(0),
+        json!(-7),
+        json!(2147483647),
+        json!(2147483648u64),
+        json!(1.5),
+        json!(null),
+        json!(true),
+        json!({"a": [1, {"b": "c"}]}),
+        json!([1, "two", [3]]),
+    ] {
         assert_eq!(c.call("ping", "echo", Some(v.clone())).unwrap(), v);
     }
     assert_eq!(c.call_wire("ping", "echo", Wire::Buffer(vec![0, 255])).unwrap(), Wire::Buffer(vec![0, 255]));
@@ -240,10 +250,7 @@ fn permission_round_trip() {
 
     let mut thread = SessionThread::new();
     thread.apply_snapshot(c.snapshot(&sid).unwrap().unwrap());
-    assert!(thread
-        .items()
-        .iter()
-        .any(|i| matches!(i, ThreadItem::Permission { request_id: r, resolved: None, .. } if *r == request_id)));
+    assert!(thread.items().iter().any(|i| matches!(i, ThreadItem::Permission { request_id: r, resolved: None, .. } if *r == request_id)));
 
     c.permission_response(&sid, &request_id, Some("allow")).unwrap();
     thread.resolve_permission(&request_id, Some("allow"));

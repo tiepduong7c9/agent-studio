@@ -31,12 +31,7 @@ pub fn find_node() -> Result<PathBuf> {
 
 /// Parse connect-info stdout: the last line starting with `{`.
 pub fn parse_connect_info(stdout: &str) -> Result<ConnectInfo> {
-    let line = stdout
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with('{'))
-        .last()
-        .ok_or_else(|| anyhow!("connect-info printed no JSON line"))?;
+    let line = stdout.lines().map(str::trim).rfind(|l| l.starts_with('{')).ok_or_else(|| anyhow!("connect-info printed no JSON line"))?;
     Ok(serde_json::from_str(line)?)
 }
 
@@ -57,12 +52,7 @@ pub fn run_cli(node: &Path, engine_dir: &Path, args: &[&str], env: &[(&str, Opti
     }
     let out = cmd.output().with_context(|| format!("running {}", node.display()))?;
     if !out.status.success() {
-        bail!(
-            "engine {} failed ({}): {}",
-            args.join(" "),
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
+        bail!("engine {} failed ({}): {}", args.join(" "), out.status, String::from_utf8_lossy(&out.stderr).trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

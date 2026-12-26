@@ -106,9 +106,7 @@ fn file_refs_fixture() {
                 let tokens: Vec<&str> = args[1].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
                 let got: Vec<Value> = resolve_all(&files, o["root"].as_str().unwrap(), o["cwd"].as_str(), &existing, &tokens)
                     .into_iter()
-                    .map(|(m, probed)| {
-                        json!({"match": m.map(|m| json!({"rel": m.rel, "abs": m.abs})), "probed": probed})
-                    })
+                    .map(|(m, probed)| json!({"match": m.map(|m| json!({"rel": m.rel, "abs": m.abs})), "probed": probed}))
                     .collect();
                 assert_eq!(json!(got), *exp, "{name}");
             }

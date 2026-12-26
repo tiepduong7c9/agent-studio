@@ -102,7 +102,11 @@ mod tests {
     fn rows(row: usize) -> Vec<Fragment<'static>> {
         match row {
             0 => vec![Fragment { text: "Hello world", sep: "\n", inline: None, file: None }],
-            1 => vec![Fragment { text: "First para", sep: "\n", inline: None, file: None }, Fragment { text: "a", sep: "\n", inline: None, file: None }, Fragment { text: "b", sep: "\t", inline: None, file: None }],
+            1 => vec![
+                Fragment { text: "First para", sep: "\n", inline: None, file: None },
+                Fragment { text: "a", sep: "\n", inline: None, file: None },
+                Fragment { text: "b", sep: "\t", inline: None, file: None },
+            ],
             2 => vec![],
             3 => vec![Fragment { text: "héllo", sep: "\n", inline: None, file: None }],
             _ => vec![],

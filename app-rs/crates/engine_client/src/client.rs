@@ -69,11 +69,7 @@ struct Inner {
 impl Inner {
     fn send(&self, header: Wire, body: Wire) -> Result<(), EngineError> {
         let bytes = frame(&encode_message(&header, &body));
-        self.writer
-            .lock()
-            .unwrap()
-            .write_all(&bytes)
-            .map_err(|e| EngineError::transport(format!("write failed: {e}")))
+        self.writer.lock().unwrap().write_all(&bytes).map_err(|e| EngineError::transport(format!("write failed: {e}")))
     }
 }
 
@@ -109,8 +105,7 @@ impl Drop for Subscription {
 impl Client {
     /// Connect, send the handshake (context string) and wait for Initialize [200].
     pub fn connect(socket: impl AsRef<Path>, ctx: &str) -> anyhow::Result<Client> {
-        let mut stream = UnixStream::connect(socket.as_ref())
-            .map_err(|e| anyhow::anyhow!("connect {}: {e}", socket.as_ref().display()))?;
+        let mut stream = UnixStream::connect(socket.as_ref()).map_err(|e| anyhow::anyhow!("connect {}: {e}", socket.as_ref().display()))?;
         stream.write_all(&frame(&Wire::String(ctx.to_string()).to_bytes()))?;
 
         // Read synchronously until Initialize; nothing else may arrive before it.
@@ -176,12 +171,7 @@ impl Client {
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel();
         self.inner.handlers.lock().unwrap().insert(id, Handler::Call(tx));
-        let header = Wire::Array(vec![
-            Wire::Int(req::PROMISE),
-            Wire::Int(id),
-            Wire::String(channel.into()),
-            Wire::String(command.into()),
-        ]);
+        let header = Wire::Array(vec![Wire::Int(req::PROMISE), Wire::Int(id), Wire::String(channel.into()), Wire::String(command.into())]);
         if let Err(e) = self.inner.send(header, arg) {
             self.inner.handlers.lock().unwrap().remove(&id);
             return Err(e);
@@ -206,12 +196,8 @@ impl Client {
     pub fn listen(&self, channel: &str, event: &str, arg: Option<Value>, cb: impl Fn(Value) + Send + Sync + 'static) -> Subscription {
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         self.inner.handlers.lock().unwrap().insert(id, Handler::Event(Arc::new(cb)));
-        let header = Wire::Array(vec![
-            Wire::Int(req::EVENT_LISTEN),
-            Wire::Int(id),
-            Wire::String(channel.into()),
-            Wire::String(event.into()),
-        ]);
+        let header =
+            Wire::Array(vec![Wire::Int(req::EVENT_LISTEN), Wire::Int(id), Wire::String(channel.into()), Wire::String(event.into())]);
         let arg = arg.as_ref().map(Wire::from_json).unwrap_or(Wire::Undefined);
         let _ = self.inner.send(header, arg);
         Subscription { id, inner: Arc::downgrade(&self.inner) }

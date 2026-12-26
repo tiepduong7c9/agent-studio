@@ -117,15 +117,29 @@ pub enum BlockKind {
     Paragraph,
     Heading(u8),
     /// `depth` 0 = top-level list.
-    Item { depth: u8, marker: Marker },
+    Item {
+        depth: u8,
+        marker: Marker,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body {
-    Text { kind: BlockKind, inline: Inline },
+    Text {
+        kind: BlockKind,
+        inline: Inline,
+    },
     /// `file`: the block's whole content is one project file path (CHAT-011).
-    Code { lang: String, text: String, file: Option<FileMatch> },
-    Table { aligns: Vec<Align>, header: Vec<Inline>, rows: Vec<Vec<Inline>> },
+    Code {
+        lang: String,
+        text: String,
+        file: Option<FileMatch>,
+    },
+    Table {
+        aligns: Vec<Align>,
+        header: Vec<Inline>,
+        rows: Vec<Vec<Inline>>,
+    },
     Rule,
 }
 
@@ -192,6 +206,8 @@ pub fn options() -> Options {
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
 }
 
+type TableState = (Vec<Align>, Vec<Inline>, Vec<Vec<Inline>>, bool);
+
 struct Builder {
     out: Vec<Block>,
     cur: Option<(BlockKind, Inline)>,
@@ -203,7 +219,8 @@ struct Builder {
     quote: u8,
     heading: Option<u8>,
     code: Option<(String, String)>,
-    table: Option<(Vec<Align>, Vec<Inline>, Vec<Vec<Inline>>, bool)>,
+    /// (aligns, header, rows, in header)
+    table: Option<TableState>,
     cell: Option<Inline>,
     image: u32,
     depth: u32,
@@ -678,17 +695,27 @@ mod tests {
         assert!(matches!(&b[0].body, Body::Text { kind: BlockKind::Heading(1), inline } if inline.text == "Title"));
         let Body::Text { kind: BlockKind::Paragraph, inline } = &b[1].body else { panic!("{:?}", b[1]) };
         assert_eq!(inline.text, "Hello bold and it with code and gone.");
-        let span = |pred: fn(&Style) -> bool| inline.runs.iter().filter(|r| pred(&r.style)).map(|r| &inline.text[r.range.clone()]).collect::<Vec<_>>();
+        let span = |pred: fn(&Style) -> bool| {
+            inline.runs.iter().filter(|r| pred(&r.style)).map(|r| &inline.text[r.range.clone()]).collect::<Vec<_>>()
+        };
         assert_eq!(span(|s| s.bold), ["bold"]);
         assert_eq!(span(|s| s.italic), ["it"]);
         assert_eq!(span(|s| s.code), ["code"]);
         assert_eq!(span(|s| s.strike), ["gone"]);
-        assert!(matches!(&b[2].body, Body::Text { kind: BlockKind::Item { depth: 0, marker: Marker::Bullet }, inline } if inline.text == "one"));
+        assert!(
+            matches!(&b[2].body, Body::Text { kind: BlockKind::Item { depth: 0, marker: Marker::Bullet }, inline } if inline.text == "one")
+        );
         assert!(matches!(&b[3].body, Body::Text { kind: BlockKind::Item { depth: 0, .. }, inline } if inline.text == "two"));
-        assert!(matches!(&b[4].body, Body::Text { kind: BlockKind::Item { depth: 1, marker: Marker::Ordered(1) }, inline } if inline.text == "nested"));
+        assert!(
+            matches!(&b[4].body, Body::Text { kind: BlockKind::Item { depth: 1, marker: Marker::Ordered(1) }, inline } if inline.text == "nested")
+        );
         assert!(matches!(&b[5].body, Body::Text { kind: BlockKind::Item { depth: 1, marker: Marker::Ordered(2) }, .. }));
-        assert!(matches!(&b[6].body, Body::Text { kind: BlockKind::Item { marker: Marker::Task(true), .. }, inline } if inline.text == "done"));
-        assert!(matches!(&b[7].body, Body::Text { kind: BlockKind::Item { marker: Marker::Task(false), .. }, inline } if inline.text == "todo"));
+        assert!(
+            matches!(&b[6].body, Body::Text { kind: BlockKind::Item { marker: Marker::Task(true), .. }, inline } if inline.text == "done")
+        );
+        assert!(
+            matches!(&b[7].body, Body::Text { kind: BlockKind::Item { marker: Marker::Task(false), .. }, inline } if inline.text == "todo")
+        );
         let Body::Table { aligns, header, rows } = &b[8].body else { panic!("{:?}", b[8]) };
         assert_eq!(aligns, &[Align::Left, Align::Right]);
         assert_eq!(header.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["a", "b"]);

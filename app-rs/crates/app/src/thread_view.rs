@@ -9,9 +9,9 @@
 //! (or the window) keeps extending the selection.
 
 use gpui::{
-    anchored, canvas, deferred, div, list, point, prelude::*, px, rgb, AnyElement, App, ClipboardItem, Context, EventEmitter,
-    FocusHandle, FollowMode, FontWeight, KeyBinding, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, SharedString, Window,
+    anchored, canvas, deferred, div, list, point, prelude::*, px, rgb, AnyElement, App, ClipboardItem, Context, EventEmitter, FocusHandle,
+    FollowMode, FontWeight, KeyBinding, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    SharedString, Window,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -419,7 +419,13 @@ impl ThreadView {
                             .gap_2()
                             .text_color(rgb(DIM))
                             .when(!empty, |d| d.cursor_pointer())
-                            .child(if empty { "·" } else if collapsed { "▸" } else { "▾" })
+                            .child(if empty {
+                                "·"
+                            } else if collapsed {
+                                "▸"
+                            } else {
+                                "▾"
+                            })
                             .child(div().when(live, |d| d.text_color(rgb(ACCENT))).child(format!("✦ {label}")))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .when(!empty, |d| {
@@ -435,13 +441,7 @@ impl ThreadView {
                     )
                     .when(!collapsed && !empty, |d| {
                         d.child(
-                            div()
-                                .pl_4()
-                                .border_l_2()
-                                .border_color(rgb(SURFACE))
-                                .italic()
-                                .text_color(rgb(DIM))
-                                .child(self.text(ix, text)),
+                            div().pl_4().border_l_2().border_color(rgb(SURFACE)).italic().text_color(rgb(DIM)).child(self.text(ix, text)),
                         )
                     })
                     .into_any_element()
@@ -487,14 +487,7 @@ impl ThreadView {
                     )
                     .when(open, |d| {
                         d.child(
-                            div()
-                                .mt_1()
-                                .p_2()
-                                .bg(rgb(PANEL))
-                                .rounded_md()
-                                .font_family(MONO)
-                                .text_size(px(12.))
-                                .child(tool_text(content)),
+                            div().mt_1().p_2().bg(rgb(PANEL)).rounded_md().font_family(MONO).text_size(px(12.)).child(tool_text(content)),
                         )
                     })
                     .into_any_element()
@@ -716,9 +709,7 @@ impl Render for ThreadView {
             .cursor_text()
             .child(mouse_layer)
             .child(list(self.list.clone(), cx.processor(|this, ix: usize, window, cx| this.render_row(ix, window, cx))).flex_1())
-            .when(self.working, |d| {
-                d.child(div().px_5().py_1().text_size(px(12.)).text_color(rgb(ACCENT)).child("✦ Working…"))
-            })
+            .when(self.working, |d| d.child(div().px_5().py_1().text_size(px(12.)).text_color(rgb(ACCENT)).child("✦ Working…")))
             // CHAT-019: jump to bottom when scrolled up.
             .when(!following, |d| {
                 d.child(

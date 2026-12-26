@@ -79,7 +79,6 @@ pub struct Bench {
     view: Entity<ThreadView>,
 }
 
-
 impl Bench {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let win = window.window_handle();
@@ -126,7 +125,7 @@ impl Bench {
             // Selection across messages, also while they are scrolled out of view.
             let r = ui::probe::drag_select_and_copy(win, list, 1000, 1002, cx).await;
             r.print("own renderer");
-            let _ = cx.update(|cx| cx.quit());
+            cx.update(|cx| cx.quit());
         })
         .detach();
         Bench { view }
@@ -147,5 +146,43 @@ mod tests {
     fn synthetic_thread_has_the_requested_size() {
         assert_eq!(studio_core::thread::build_thread(&synthetic_events(ITEMS)).len(), ITEMS);
         assert!((CHUNKS * 8 / 10..=CHUNKS).contains(&reply_chunks().len()));
+    }
+
+    /// The model side of the bench without a window:
+    /// `cargo test --release -p agent-studio-gpui -- --ignored --nocapture bench_model`.
+    #[test]
+    #[ignore]
+    fn bench_model() {
+        use studio_core::markdown;
+        use studio_core::thread::ThreadItem;
+        let events = synthetic_events(ITEMS);
+        let t = Instant::now();
+        let mut model = ThreadModel::new();
+        for e in &events {
+            model.apply(e);
+        }
+        let t_apply = t.elapsed();
+        let t = Instant::now();
+        let blocks: usize = model
+            .items
+            .iter()
+            .map(|i| match i {
+                ThreadItem::Assistant { text, .. } => markdown::parse(text).len(),
+                _ => 0,
+            })
+            .sum();
+        let t_parse = t.elapsed();
+        let mut updates = Vec::new();
+        let mut prev = Vec::new();
+        let mut text = String::new();
+        for c in reply_chunks() {
+            let t = Instant::now();
+            model.apply(&chunk(&c));
+            text.push_str(&c);
+            prev = markdown::reparse_tail(&prev, &text);
+            updates.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        eprintln!("[bench_model] apply {} events: {t_apply:?}; parse all replies ({blocks} blocks): {t_parse:?}", events.len());
+        eprintln!("[bench_model] streaming chunk (apply + reparse_tail): {}", ui::probe::stats(&mut updates));
     }
 }

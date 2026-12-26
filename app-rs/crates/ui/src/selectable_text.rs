@@ -10,8 +10,7 @@
 
 use gpui::{
     fill, px, App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, LayoutId, Pixels, Point, SharedString, StrikethroughStyle, StyledText, TextLayout,
-    UnderlineStyle, Window,
+    InspectorElementId, LayoutId, Pixels, Point, SharedString, StrikethroughStyle, StyledText, TextLayout, UnderlineStyle, Window,
 };
 use std::cell::RefCell;
 use std::ops::Range;
@@ -65,8 +64,20 @@ impl TextRegistry {
         }
         // Otherwise the nearest one: first by vertical distance, then horizontal.
         let dist = |b: &Bounds<Pixels>| {
-            let dy = if pos.y < b.top() { b.top() - pos.y } else if pos.y > b.bottom() { pos.y - b.bottom() } else { px(0.) };
-            let dx = if pos.x < b.left() { b.left() - pos.x } else if pos.x > b.right() { pos.x - b.right() } else { px(0.) };
+            let dy = if pos.y < b.top() {
+                b.top() - pos.y
+            } else if pos.y > b.bottom() {
+                pos.y - b.bottom()
+            } else {
+                px(0.)
+            };
+            let dx = if pos.x < b.left() {
+                b.left() - pos.x
+            } else if pos.x > b.right() {
+                pos.x - b.right()
+            } else {
+                px(0.)
+            };
             (dy, dx)
         };
         let p = v.iter().min_by(|a, b| {
@@ -192,7 +203,7 @@ impl SelectableText {
     /// The whole fragment is a link (pointer cursor).
     pub fn whole_link(mut self, yes: bool, len: usize) -> Self {
         if yes {
-            self.links = vec![0..len];
+            self.links = std::iter::once(0..len).collect();
         }
         self
     }

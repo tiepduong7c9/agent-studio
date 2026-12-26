@@ -5,8 +5,8 @@
 //! The system clipboard is saved first and restored afterwards.
 
 use gpui::{
-    point, px, AnyWindowHandle, AsyncApp, ClipboardItem, Keystroke, ListOffset, ListState, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, Point, Pixels,
+    point, px, AnyWindowHandle, AsyncApp, ClipboardItem, Keystroke, ListOffset, ListState, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point,
 };
 use std::time::Duration;
 
@@ -73,7 +73,7 @@ async fn send(win: AnyWindowHandle, ev: PlatformInput, cx: &mut AsyncApp) {
 }
 
 async fn copy(win: AnyWindowHandle, cx: &mut AsyncApp) -> String {
-    let _ = cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(String::new())));
+    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(String::new())));
     let mods = if cfg!(target_os = "macos") { "cmd-c" } else { "ctrl-c" };
     let _ = win.update(cx, |_, window, cx| {
         if let Ok(k) = Keystroke::parse(mods) {
@@ -105,14 +105,21 @@ pub async fn drag_select_and_copy(win: AnyWindowHandle, list: ListState, from: u
     send(win, PlatformInput::MouseMove(MouseMoveEvent { position: a, pressed_button: None, modifiers: m }), cx).await;
     send(
         win,
-        PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: a, modifiers: m, click_count: 1, first_mouse: false }),
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position: a,
+            modifiers: m,
+            click_count: 1,
+            first_mouse: false,
+        }),
         cx,
     )
     .await;
     for i in 1..=8 {
         let t = i as f32 / 8.0;
         let p = point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-        send(win, PlatformInput::MouseMove(MouseMoveEvent { position: p, pressed_button: Some(MouseButton::Left), modifiers: m }), cx).await;
+        send(win, PlatformInput::MouseMove(MouseMoveEvent { position: p, pressed_button: Some(MouseButton::Left), modifiers: m }), cx)
+            .await;
     }
     send(win, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: b, modifiers: m, click_count: 1 }), cx).await;
     r.copied = copy(win, cx).await;
@@ -127,6 +134,6 @@ pub async fn drag_select_and_copy(win: AnyWindowHandle, list: ListState, from: u
     frame(win, cx).await;
     r.copied_after_return = copy(win, cx).await;
 
-    let _ = cx.update(|cx| cx.write_to_clipboard(saved.unwrap_or_else(|| ClipboardItem::new_string(String::new()))));
+    cx.update(|cx| cx.write_to_clipboard(saved.unwrap_or_else(|| ClipboardItem::new_string(String::new()))));
     r
 }

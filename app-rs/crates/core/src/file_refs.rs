@@ -84,10 +84,8 @@ pub fn path_tokens(value: &str) -> Vec<PathToken> {
 fn is_file_name(seg: &str) -> bool {
     let Some(dot) = seg.rfind('.') else { return false };
     let (stem, ext) = (&seg[..dot], &seg[dot + 1..]);
-    let ext_ok = !ext.is_empty()
-        && ext.len() <= 10
-        && ext.as_bytes()[0].is_ascii_alphabetic()
-        && ext.bytes().all(|b| b.is_ascii_alphanumeric());
+    let ext_ok =
+        !ext.is_empty() && ext.len() <= 10 && ext.as_bytes()[0].is_ascii_alphabetic() && ext.bytes().all(|b| b.is_ascii_alphanumeric());
     let stem_ok = stem.chars().next_back().is_some_and(|c| c != '.' && c != '/');
     ext_ok && stem_ok
 }
@@ -128,14 +126,17 @@ fn strip_line_ref(t: &str) -> &str {
     }
 }
 
+type ExistsFn<'a> = Box<dyn Fn(&str) -> bool + 'a>;
+type ProbeFn<'a> = Box<dyn Fn(&str) + 'a>;
+
 /// Resolves raw path tokens to project files. See `makeMatcher` in file-refs.ts.
 pub struct FileMatcher<'a> {
     files: &'a HashSet<String>,
     root: String,
     cwd: Option<String>,
     by_base: HashMap<String, Option<String>>,
-    exists: Option<Box<dyn Fn(&str) -> bool + 'a>>,
-    probe: Option<Box<dyn Fn(&str) + 'a>>,
+    exists: Option<ExistsFn<'a>>,
+    probe: Option<ProbeFn<'a>>,
 }
 
 impl<'a> FileMatcher<'a> {
@@ -225,9 +226,8 @@ pub fn resolve_all(
     tokens: &[&str],
 ) -> Vec<(Option<FileMatch>, Vec<String>)> {
     let probed = RefCell::new(Vec::new());
-    let m = FileMatcher::new(files, root, cwd)
-        .with_exists(|a| existing.contains(a))
-        .with_probe(|a| probed.borrow_mut().push(a.to_string()));
+    let m =
+        FileMatcher::new(files, root, cwd).with_exists(|a| existing.contains(a)).with_probe(|a| probed.borrow_mut().push(a.to_string()));
     tokens
         .iter()
         .map(|t| {
