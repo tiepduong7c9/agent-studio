@@ -86,8 +86,9 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
- "pulldown-cmark",
  "serde_json",
+ "studio_core",
+ "ui",
 ]
 
 [[package]]
@@ -5184,6 +5185,14 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ui"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "studio_core",
 ]
 
 [[package]]

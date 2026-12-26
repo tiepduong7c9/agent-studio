@@ -146,20 +146,46 @@ pub struct Block {
 pub struct Fragment<'a> {
     pub text: &'a str,
     pub sep: &'static str,
+    /// Styled runs (links) of the text, if any.
+    pub inline: Option<&'a Inline>,
+    /// A link covering the whole fragment (a code block naming one file).
+    pub file: Option<&'a FileMatch>,
+}
+
+impl<'a> Fragment<'a> {
+    pub fn plain(text: &'a str) -> Self {
+        Fragment { text, sep: "\n", inline: None, file: None }
+    }
+
+    /// The link at byte `ix`.
+    pub fn link_at(&self, ix: usize) -> Option<Link> {
+        if let Some(f) = self.file {
+            return Some(Link::File(f.clone()));
+        }
+        self.inline.and_then(|i| i.link_at(ix)).cloned()
+    }
 }
 
 impl Block {
     pub fn fragments(&self) -> Vec<Fragment<'_>> {
+        fn inl<'b>(i: &'b Inline, sep: &'static str) -> Fragment<'b> {
+            Fragment { text: &i.text, sep, inline: Some(i), file: None }
+        }
         match &self.body {
-            Body::Text { inline, .. } => vec![Fragment { text: &inline.text, sep: "\n" }],
-            Body::Code { text, .. } => vec![Fragment { text, sep: "\n" }],
+            Body::Text { inline, .. } => vec![inl(inline, "\n")],
+            Body::Code { text, file, .. } => vec![Fragment { text, sep: "\n", inline: None, file: file.as_ref() }],
             Body::Table { header, rows, .. } => std::iter::once(header)
                 .chain(rows.iter())
-                .flat_map(|row| row.iter().enumerate().map(|(i, c)| Fragment { text: &c.text, sep: if i == 0 { "\n" } else { "\t" } }))
+                .flat_map(|row| row.iter().enumerate().map(move |(i, c)| inl(c, if i == 0 { "\n" } else { "\t" })))
                 .collect(),
             Body::Rule => Vec::new(),
         }
     }
+}
+
+/// All fragments of a block list, in order.
+pub fn fragments(blocks: &[Block]) -> Vec<Fragment<'_>> {
+    blocks.iter().flat_map(Block::fragments).collect()
 }
 
 pub fn options() -> Options {

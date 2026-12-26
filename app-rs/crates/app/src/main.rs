@@ -9,8 +9,9 @@
 //!
 //! Env: AGENT_STUDIO_ENGINE_DIR (default: <repo>/engine), AGENT_STUDIO_NODE.
 
+mod bench;
 mod input;
-mod markdown;
+mod thread_view;
 mod workspace;
 
 use anyhow::Result;
@@ -60,6 +61,17 @@ fn screenshot_after_delay(cx: &mut App) {
         cx.background_executor().timer(std::time::Duration::from_millis(delay)).await;
         cx.update(|cx| {
             if let Some(w) = cx.windows().first().copied() {
+                // AGENT_STUDIO_SCREENSHOT_SELECT=1: select text across two messages first.
+                if std::env::var_os("AGENT_STUDIO_SCREENSHOT_SELECT").is_some() {
+                    if let Some(ws) = w.downcast::<workspace::Workspace>() {
+                        // Select, draw once (text positions for the popover), then the final frame below.
+                        let _ = ws.update(cx, |ws, _, cx| ws.demo_select(cx));
+                        let _ = w.update(cx, |_, window, cx| {
+                            window.refresh();
+                            window.draw(cx).clear(cx)
+                        });
+                    }
+                }
                 // macOS doesn't drive frames for a hidden/occluded window: draw explicitly.
                 let r = w.update(cx, |_, window, cx| {
                     window.refresh();
@@ -84,6 +96,19 @@ fn screenshot_after_delay(cx: &mut App) {
 fn main() {
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--bench") {
+        application().with_quit_mode(QuitMode::LastWindowClosed).run(|cx: &mut App| {
+            thread_view::bind_keys(cx);
+            let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(900.), px(800.)));
+            cx.open_window(
+                WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), focus: true, ..Default::default() },
+                |_, cx| cx.new(bench::Bench::new),
+            )
+            .detach_and_log_err(cx);
+            cx.activate(true);
+        });
+        return;
+    }
     let startup = match connect(&args) {
         Ok(s) => s,
         Err(e) => {
@@ -95,14 +120,15 @@ fn main() {
 
     application().with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
         input::bind_keys(cx);
+        thread_view::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(1100.), px(720.)));
+        let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(1100.), px(820.)));
         let mut startup = Some(startup);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI spike)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M1)".into()), ..Default::default() }),
                 focus: true,
                 ..Default::default()
             },

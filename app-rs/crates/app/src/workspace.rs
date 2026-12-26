@@ -2,41 +2,31 @@
 //! Engine calls are blocking (engine_client is std-only), so they run on
 //! GPUI's background executor; engine events arrive on the client's reader
 //! thread and are forwarded through an unbounded channel to a foreground task.
+//! Each event goes through the incremental thread model; only the resulting
+//! `Delta` is handed to the thread view.
 
 use crate::input::{Submitted, TextInput};
-use crate::markdown::{self, Block};
+use crate::thread_view::{FileIndex, ThreadEvent, ThreadView};
 use crate::Startup;
 use engine_client::sandbox::Sandbox;
-use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription, ThreadItem};
+use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt;
-use gpui::{
-    div, list, prelude::*, px, rgb, AnyElement, ClickEvent, Context, Entity, FollowMode, FontWeight, Hsla, ListAlignment,
-    ListState, SharedString, Window,
-};
+use gpui::{div, prelude::*, px, rgb, ClickEvent, Context, Entity, FontWeight, Hsla, SharedString, Window};
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::rc::Rc;
-
-const BG: u32 = 0x1e1e2e;
-const PANEL: u32 = 0x181825;
-const SURFACE: u32 = 0x313244;
-const TEXT: u32 = 0xcdd6f4;
-const DIM: u32 = 0x9399b2;
-const ACCENT: u32 = 0x89b4fa;
+use std::path::Path;
+use studio_core::thread::Delta;
+use ui::theme::*;
 
 pub enum Msg {
     Sessions(Vec<SessionMeta>),
     Event(String, Value),
     Snapshot(String, Option<Snapshot>),
+    Files(String, FileIndex),
     Error(String),
     Disconnected,
     Select(String),
-}
-
-struct Row {
-    item: ThreadItem,
-    md: Option<Rc<Vec<Block>>>,
 }
 
 pub struct Workspace {
@@ -49,9 +39,7 @@ pub struct Workspace {
     selected: Option<String>,
     session_sub: Option<Subscription>,
     thread: SessionThread,
-    rows: Vec<Row>,
-    list_state: ListState,
-    expanded: HashSet<String>,
+    thread_view: Entity<ThreadView>,
     composer: Entity<TextInput>,
     status: Option<String>,
     select_first: bool,
@@ -59,6 +47,34 @@ pub struct Workspace {
 
 fn bg_spawn(cx: &mut Context<Workspace>, f: impl FnOnce() + Send + 'static) {
     cx.background_executor().spawn(async move { f() }).detach();
+}
+
+/// Project files under `root` (relative paths), for file links. Skips VCS and
+/// build folders; capped so a huge tree can't stall the UI.
+pub fn walk_files(root: &Path, cap: usize) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if !matches!(name.as_ref(), ".git" | "node_modules" | "target" | "dist" | ".next" | "build") {
+                    stack.push(e.path());
+                }
+            } else if ft.is_file() {
+                if let Ok(rel) = e.path().strip_prefix(root) {
+                    out.insert(rel.to_string_lossy().replace('\\', "/"));
+                    if out.len() >= cap {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 impl Workspace {
@@ -81,7 +97,9 @@ impl Workspace {
             bg_spawn(cx, move || {
                 if demo {
                     if let Some(cwd) = cwd {
-                        if let Some(sid) = seed_demo(&c, &cwd) { let _ = t.unbounded_send(Msg::Select(sid)); }
+                        if let Some(sid) = seed_demo(&c, &cwd) {
+                            let _ = t.unbounded_send(Msg::Select(sid));
+                        }
                     }
                 }
                 match c.list_sessions() {
@@ -105,15 +123,20 @@ impl Workspace {
         cx.subscribe(&composer, |this, _, ev: &Submitted, cx| this.send_prompt(ev.0.clone(), cx)).detach();
         window.focus(&composer.read(cx).focus_handle_clone(), cx);
 
+        let thread_view = cx.new(ThreadView::new);
+        cx.subscribe(&thread_view, |this, _, ev: &ThreadEvent, cx| match ev {
+            ThreadEvent::Answer { request_id, option } => this.answer(request_id.clone(), option.clone(), cx),
+            // The editor comes in Phase 4; until then a file link only logs (route stub).
+            ThreadEvent::OpenFile(f) => eprintln!("[open-file] {} ({})", f.rel, f.abs),
+        })
+        .detach();
+
         // A sandbox (and its daemon) is removed when the app quits.
         cx.on_app_quit(|this, _| {
             drop(this._sandbox.take());
             async {}
         })
         .detach();
-
-        let list_state = ListState::new(0, ListAlignment::Top, px(800.));
-        list_state.set_follow_mode(FollowMode::Tail);
 
         Workspace {
             client,
@@ -125,13 +148,20 @@ impl Workspace {
             selected: None,
             session_sub: None,
             thread: SessionThread::new(),
-            rows: Vec::new(),
-            list_state,
-            expanded: HashSet::new(),
+            thread_view,
             composer,
             status: None,
             select_first: s.select_first,
         }
+    }
+
+    fn push_delta(&mut self, d: Delta, cx: &mut Context<Self>) {
+        let working = self.thread.is_working();
+        let items = self.thread.thread_items();
+        self.thread_view.update(cx, |tv, cx| {
+            tv.apply(items, &d, cx);
+            tv.set_working(working, cx);
+        });
     }
 
     fn handle(&mut self, msg: Msg, cx: &mut Context<Self>) {
@@ -140,6 +170,7 @@ impl Workspace {
                 Msg::Sessions(l) => eprintln!("[ui] sessions: {}", l.len()),
                 Msg::Event(s, e) => eprintln!("[ui] event {s}: {}", e["type"]),
                 Msg::Snapshot(s, snap) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
+                Msg::Files(s, f) => eprintln!("[ui] files {s}: {} under {}", f.files.len(), f.root),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Disconnected => eprintln!("[ui] disconnected"),
                 Msg::Select(s) => eprintln!("[ui] select {s}"),
@@ -161,44 +192,38 @@ impl Workspace {
                 }
             }
             Msg::Event(sid, ev) => {
-                if self.selected.as_deref() == Some(sid.as_str()) && self.thread.apply_live(ev) {
-                    self.refresh_rows();
+                if self.selected.as_deref() == Some(sid.as_str()) {
+                    match self.thread.apply_event(ev) {
+                        Some(d) => self.push_delta(d, cx),
+                        None => {
+                            let working = self.thread.is_working();
+                            self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
+                        }
+                    }
                 }
             }
             Msg::Snapshot(sid, snap) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match snap {
-                        Some(s) => drop(self.thread.apply_snapshot(s)),
+                        Some(s) => {
+                            let d = self.thread.apply_snapshot(s);
+                            self.push_delta(d, cx);
+                        }
                         None => self.status = Some("Session not found".into()),
                     }
-                    self.refresh_rows();
-                    self.list_state.scroll_to_end();
+                    self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
+                }
+            }
+            Msg::Files(sid, index) => {
+                if self.selected.as_deref() == Some(sid.as_str()) {
+                    self.thread_view.update(cx, |tv, cx| tv.set_files(index, cx));
                 }
             }
             Msg::Error(e) => self.status = Some(e),
-            Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect in the spike)".into()),
+            Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect yet)".into()),
             Msg::Select(sid) => self.select(sid, cx),
         }
         cx.notify();
-    }
-
-    /// Rebuild thread items; splice only the changed tail into the list.
-    fn refresh_rows(&mut self) {
-        let items = self.thread.items();
-        let mut first = 0;
-        while first < self.rows.len() && first < items.len() && self.rows[first].item == items[first] {
-            first += 1;
-        }
-        let old_len = self.rows.len();
-        self.rows.truncate(first);
-        for item in items.into_iter().skip(first) {
-            let md = match &item {
-                ThreadItem::Assistant { text, .. } => Some(Rc::new(markdown::parse(text))),
-                _ => None,
-            };
-            self.rows.push(Row { item, md });
-        }
-        self.list_state.splice(first..old_len, self.rows.len() - first);
     }
 
     fn select(&mut self, sid: String, cx: &mut Context<Self>) {
@@ -208,8 +233,11 @@ impl Workspace {
         // Attach protocol: subscribe, then snapshot; the thread buffers live events until it lands.
         self.session_sub = None;
         self.thread = SessionThread::new();
-        self.refresh_rows();
-        self.expanded.clear();
+        let cwd = self.sessions.iter().find(|m| m.id == sid).map(|m| m.cwd.clone());
+        self.thread_view.update(cx, |tv, cx| {
+            tv.clear(cx);
+            tv.set_cwd(cwd.clone());
+        });
         let t = self.tx.clone();
         let s2 = sid.clone();
         self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
@@ -217,18 +245,28 @@ impl Workspace {
         }));
         self.selected = Some(sid.clone());
         let (c, t) = (self.client.clone(), self.tx.clone());
+        let s3 = sid.clone();
         bg_spawn(cx, move || {
-            let m = match c.snapshot(&sid) {
-                Ok(s) => Msg::Snapshot(sid, s),
+            let m = match c.snapshot(&s3) {
+                Ok(s) => Msg::Snapshot(s3, s),
                 Err(e) => Msg::Error(e.message),
             };
             let _ = t.unbounded_send(m);
         });
+        // Project file index for file links (local sessions; SSH comes in Phase 3).
+        if let Some(cwd) = cwd.filter(|c| Path::new(c).is_dir()) {
+            let t = self.tx.clone();
+            bg_spawn(cx, move || {
+                let files = walk_files(Path::new(&cwd), 20_000);
+                let _ = t.unbounded_send(Msg::Files(sid, FileIndex { root: cwd, files }));
+            });
+        }
         cx.notify();
     }
 
     fn send_prompt(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
+        self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
         let (c, t) = (self.client.clone(), self.tx.clone());
         bg_spawn(cx, move || {
             if let Err(e) = c.prompt_text(&sid, &text) {
@@ -247,8 +285,8 @@ impl Workspace {
 
     fn answer(&mut self, request_id: String, option: Option<String>, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
-        let _ = self.thread.resolve_permission(&request_id, option.as_deref());
-        self.refresh_rows();
+        let d = self.thread.resolve_permission(&request_id, option.as_deref());
+        self.push_delta(d, cx);
         cx.notify();
         let c = self.client.clone();
         bg_spawn(cx, move || {
@@ -266,6 +304,13 @@ impl Workspace {
         });
         self.select_first = true;
         self.selected = None;
+    }
+
+    /// Screenshot helper: select from the last markdown reply's last blocks
+    /// into the following message.
+    #[cfg(feature = "screenshot")]
+    pub fn demo_select(&mut self, cx: &mut Context<Self>) {
+        self.thread_view.update(cx, |tv, cx| tv.select_across_last_reply(cx));
     }
 
     fn selected_meta(&self) -> Option<&SessionMeta> {
@@ -300,10 +345,10 @@ impl Workspace {
                     let sid = m.id.clone();
                     let selected = self.selected.as_ref() == Some(&m.id);
                     let dot = match (m.status.as_str(), m.claude_status.as_deref()) {
-                        (_, Some("waiting")) => 0xfab387,
+                        (_, Some("waiting")) => ORANGE,
                         (_, Some("working")) => ACCENT,
-                        ("running", _) => 0xa6e3a1,
-                        _ => 0x585b70,
+                        ("running", _) => GREEN,
+                        _ => FAINT,
                     };
                     let folder = m.cwd.rsplit('/').next().unwrap_or(&m.cwd).to_string();
                     div()
@@ -331,155 +376,11 @@ impl Workspace {
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select(sid.clone(), cx)))
                 })),
             )
-            .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(0x585b70)).child(format!("engine {}", self.engine_id)))
-    }
-
-    fn render_row(&mut self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.rows.get(ix) else { return div().into_any_element() };
-        let body: AnyElement = match &row.item {
-            ThreadItem::User { text, .. } => div()
-                .bg(rgb(SURFACE))
-                .rounded_lg()
-                .px_3()
-                .py_2()
-                .child(div().text_size(px(11.)).text_color(rgb(DIM)).child("You"))
-                .child(text.clone())
-                .into_any_element(),
-            ThreadItem::Assistant { .. } => markdown::render(row.md.as_deref().map(Vec::as_slice).unwrap_or(&[])),
-            ThreadItem::Thought { text, .. } => div()
-                .italic()
-                .text_color(rgb(DIM))
-                .child(format!("Thinking: {}", text.lines().next().unwrap_or("")))
-                .into_any_element(),
-            ThreadItem::Tool { id, title, status, content, .. } => {
-                let open = self.expanded.contains(id);
-                let key = id.clone();
-                let color = match status.as_str() {
-                    "completed" => 0xa6e3a1,
-                    "failed" => 0xf38ba8,
-                    "cancelled" => 0x585b70,
-                    _ => ACCENT,
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("tool-{id}")))
-                            .flex()
-                            .gap_2()
-                            .cursor_pointer()
-                            .text_color(rgb(DIM))
-                            .child(if open { "▾" } else { "▸" })
-                            .child(div().text_color(rgb(TEXT)).child(title.clone()))
-                            .child(div().text_color(rgb(color)).child(status.clone()))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                if !this.expanded.remove(&key) {
-                                    this.expanded.insert(key.clone());
-                                }
-                                this.list_state.remeasure();
-                                cx.notify();
-                            })),
-                    )
-                    .when(open, |d| {
-                        d.child(
-                            div()
-                                .mt_1()
-                                .p_2()
-                                .bg(rgb(PANEL))
-                                .rounded_md()
-                                .font_family(markdown::MONO)
-                                .text_size(px(12.))
-                                .child(tool_text(content)),
-                        )
-                    })
-                    .into_any_element()
-            }
-            ThreadItem::Plan { entries, .. } => div()
-                .flex()
-                .flex_col()
-                .child(div().text_color(rgb(DIM)).child("Plan"))
-                .children(entries.iter().map(|e| {
-                    let mark = match e["status"].as_str() {
-                        Some("completed") => "☑",
-                        Some("in_progress") => "◐",
-                        _ => "☐",
-                    };
-                    format!("{mark} {}", e["content"].as_str().unwrap_or(""))
-                }))
-                .into_any_element(),
-            ThreadItem::Permission { request_id, request, resolved, .. } => {
-                let title = request["toolCall"]["title"].as_str().unwrap_or("A tool").to_string();
-                let mut card = div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(rgb(0xfab387))
-                    .child(div().font_weight(FontWeight::BOLD).child(format!("Permission: {title}")));
-                match resolved {
-                    Some(r) => {
-                        let label = if r == "__cancelled__" { "Cancelled".to_string() } else { format!("Answered: {r}") };
-                        card = card.child(div().text_color(rgb(DIM)).child(label));
-                    }
-                    None => {
-                        let opts = request["options"].as_array().cloned().unwrap_or_default();
-                        let mut bar = div().flex().gap_2();
-                        for o in opts {
-                            let oid = o["optionId"].as_str().unwrap_or("").to_string();
-                            let name = o["name"].as_str().unwrap_or(&oid).to_string();
-                            let color = if o["kind"].as_str().is_some_and(|k| k.starts_with("allow")) { 0xa6e3a1 } else { 0xf38ba8 };
-                            let rid = request_id.clone();
-                            bar = bar.child(
-                                button(SharedString::from(format!("{request_id}-{oid}")), name, color)
-                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.answer(rid.clone(), Some(oid.clone()), cx))),
-                            );
-                        }
-                        card = card.child(bar);
-                    }
-                }
-                card.into_any_element()
-            }
-            ThreadItem::Elicitation { request, .. } => div()
-                .text_color(rgb(DIM))
-                .child(format!("Form: {} (forms not supported in the spike)", request["message"].as_str().unwrap_or("")))
-                .into_any_element(),
-            ThreadItem::Notice { text, .. } => div().text_size(px(11.)).text_color(rgb(DIM)).child(text.clone()).into_any_element(),
-            ThreadItem::Interrupted { .. } => div().text_size(px(11.)).text_color(rgb(DIM)).child("— Interrupted —").into_any_element(),
-            ThreadItem::Error { message, .. } => div().text_color(rgb(0xf38ba8)).child(format!("Error: {message}")).into_any_element(),
-        };
-        div().w_full().px_5().py_2().child(body).into_any_element()
+            .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(FAINT)).child(format!("engine {}", self.engine_id)))
     }
 }
 
-fn tool_text(content: &[Value]) -> String {
-    let mut s = String::new();
-    for c in content {
-        match c["type"].as_str() {
-            Some("content") => s.push_str(c["content"]["text"].as_str().unwrap_or("")),
-            Some("diff") => s.push_str(&format!("diff {}\n- {}\n+ {}", c["path"].as_str().unwrap_or(""), c["oldText"].as_str().unwrap_or(""), c["newText"].as_str().unwrap_or(""))),
-            _ => s.push_str(&c.to_string()),
-        }
-        s.push('\n');
-    }
-    if s.len() > 4000 {
-        let mut cut = 4000;
-        while !s.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        s.truncate(cut);
-        s.push_str("\n…");
-    }
-    if s.trim().is_empty() {
-        "(no output)".into()
-    } else {
-        s.trim_end().to_string()
-    }
-}
-
-fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u32) -> gpui::Stateful<gpui::Div> {
+pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u32) -> gpui::Stateful<gpui::Div> {
     let c: Hsla = rgb(color).into();
     div()
         .id(gpui::ElementId::Name(id.into()))
@@ -495,8 +396,38 @@ fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u3
         .child(label.into())
 }
 
-fn seed_demo(c: &Client, cwd: &std::path::Path) -> Option<String> {
-    let _ = std::fs::create_dir_all(cwd);
+/// The seeded demo reply (the fake adapter echoes the prompt as "Echo: …").
+pub const DEMO_MARKDOWN: &str = "a reply with **bold**, *italic*, ~~struck~~ and `inline code`.
+
+## Markdown in the thread
+
+The entry point is src/main.rs:3 and the docs are in `README.md`; see https://example.com for more.
+
+1. Parse the events
+   - nested bullet
+   - another one with `code`
+2. Render the blocks
+
+- [x] incremental thread model
+- [ ] multi-line composer (M2)
+
+| Crate | Purpose | Tests |
+|:--|:--|--:|
+| core | thread + markdown model | 25 |
+| ui | selectable text | — |
+
+```rust
+fn main() {
+    println!(\"hello from a code block\");
+}
+```
+
+> Raw HTML like <b>this</b> stays text.";
+
+fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
+    let _ = std::fs::create_dir_all(cwd.join("src"));
+    let _ = std::fs::write(cwd.join("src/main.rs"), "// demo\n\nfn main() {}\n");
+    let _ = std::fs::write(cwd.join("README.md"), "# demo\n");
     let cwd = cwd.to_str().unwrap_or("~");
     let wait_ready = |sid: &str| {
         for _ in 0..100 {
@@ -522,12 +453,20 @@ fn seed_demo(c: &Client, cwd: &std::path::Path) -> Option<String> {
             idle(&m.id);
         }
     }
-    if let Ok(m) = c.create_session(cwd, Some("GPUI spike demo")) {
+    if let Ok(m) = c.create_session(cwd, Some("M1 thread demo")) {
         wait_ready(&m.id);
-        let md = "Here is **bold**, *italic* and `inline code`.\n\n## A heading\n\n- first item\n- second item with `code`\n  1. nested ordered\n\n```rust\nfn main() {\n    println!(\"hello from a code block\");\n}\n```\n\n> a quote";
-        let _ = c.prompt(&m.id, json!([{ "type": "text", "text": md }]));
+        let _ = c.prompt_text(&m.id, "Can you summarise what changed?");
         idle(&m.id);
-        let _ = c.prompt_text(&m.id, "permission");
+        let _ = c.prompt(&m.id, json!([{ "type": "text", "text": DEMO_MARKDOWN }]));
+        idle(&m.id);
+        // CHAT-016: an error row.
+        let _ = c.prompt_text(&m.id, "error");
+        idle(&m.id);
+        // CHAT-015: an interrupted turn.
+        let _ = c.prompt_text(&m.id, "slow");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let _ = c.cancel(&m.id);
+        idle(&m.id);
         return Some(m.id);
     }
     None
@@ -535,9 +474,6 @@ fn seed_demo(c: &Client, cwd: &std::path::Path) -> Option<String> {
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
-            eprintln!("[ui] render: {} sessions, {} rows", self.sessions.len(), self.rows.len());
-        }
         let meta = self.selected_meta().cloned();
         let working = self.thread.is_working();
         let header = div()
@@ -560,16 +496,31 @@ impl Render for Workspace {
                     ))),
                 None => div().text_color(rgb(DIM)).child("Select a session"),
             })
-            .when(working, |d| d.child(button("stop", "■ Stop", 0xf38ba8).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))));
+            .when(working, |d| d.child(button("stop", "■ Stop", RED).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))));
 
         let thread = if self.selected.is_none() {
             div().flex_1().into_any_element()
-        } else if !self.thread.has_snapshot || (self.thread.loading && self.rows.is_empty()) {
+        } else if !self.thread.has_snapshot || (self.thread.loading && self.thread.thread_items().is_empty()) {
             div().flex_1().p_5().text_color(rgb(DIM)).child("Loading…").into_any_element()
-        } else {
-            list(self.list_state.clone(), cx.processor(|this, ix: usize, _window, cx| this.render_row(ix, cx)))
+        } else if self.thread.thread_items().is_empty() {
+            // CHAT-006
+            div()
                 .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_1()
+                .child("Ask Claude anything in this repo")
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(DIM))
+                        .child("Edits, commands, and explanations. Tool calls and permission requests appear inline."),
+                )
                 .into_any_element()
+        } else {
+            div().flex().flex_col().flex_1().min_h_0().child(self.thread_view.clone()).into_any_element()
         };
 
         let composer = div()
@@ -583,7 +534,7 @@ impl Render for Workspace {
             .bg(rgb(SURFACE))
             .child(div().flex_1().child(self.composer.clone()))
             .child(if working {
-                button("stop2", "Stop", 0xf38ba8).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))
+                button("stop2", "Stop", RED).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))
             } else {
                 button("send", "Send", ACCENT).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     let text = this.composer.read(cx).text().to_string();
@@ -606,9 +557,10 @@ impl Render for Workspace {
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .child(header)
-                    .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(0xf38ba8)).child(s)))
+                    .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(RED)).child(s)))
                     .child(thread)
                     .when(self.selected.is_some(), |d| d.child(composer)),
             )

@@ -1,0 +1,10 @@
+[package]
+name = "ui"
+description = "Reusable GPUI widgets for Agent Studio (selectable text, markdown view). No engine access."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+studio_core = { path = "../core" }
+gpui = "=0.3.0"

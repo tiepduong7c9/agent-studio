@@ -21,4 +21,5 @@ gpui = "=0.3.0"
 # font-kit is NOT a default feature, and without it macOS renders no text at all.
 gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
 futures = "0.3"
-pulldown-cmark = { version = "0.13", default-features = false }
+studio_core = { path = "../core" }
+ui = { path = "../ui" }
