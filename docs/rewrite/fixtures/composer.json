@@ -1,0 +1,1827 @@
+{
+  "description": "Composer logic (COMP-001…COMP-007, CMD-001…CMD-004, CHAT-021 Mention): drafts-store.ts and command-history.ts driven directly; the rest is inline in AcpThread.tsx and transcribed in tests/unit/composer.mjs. Offsets are UTF-16 code units in JS — cases stay ASCII so they equal byte offsets.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "drafts",
+      "name": "set, overwrite, clear on empty, prune",
+      "args": [
+        [
+          [
+            "set",
+            "s1",
+            "draft A"
+          ],
+          [
+            "set",
+            "s2",
+            "draft B"
+          ],
+          [
+            "set",
+            "s1",
+            "draft A2"
+          ],
+          [
+            "set",
+            "s2",
+            ""
+          ],
+          [
+            "set",
+            "s3",
+            "x"
+          ],
+          [
+            "prune",
+            [
+              "s1"
+            ]
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "s1": "draft A"
+        },
+        {
+          "s1": "draft A",
+          "s2": "draft B"
+        },
+        {
+          "s1": "draft A2",
+          "s2": "draft B"
+        },
+        {
+          "s1": "draft A2"
+        },
+        {
+          "s1": "draft A2",
+          "s3": "x"
+        },
+        {
+          "s1": "draft A2"
+        }
+      ]
+    },
+    {
+      "fn": "drafts",
+      "name": "clearing an unknown sid is a no-op",
+      "args": [
+        [
+          [
+            "set",
+            "zz",
+            ""
+          ],
+          [
+            "set",
+            "a",
+            " "
+          ],
+          [
+            "prune",
+            []
+          ]
+        ]
+      ],
+      "expected": [
+        {},
+        {
+          "a": " "
+        },
+        {}
+      ]
+    },
+    {
+      "fn": "recordCommands",
+      "name": "most recent first, deduped",
+      "args": [
+        [
+          "compact",
+          "review",
+          "compact",
+          "init"
+        ]
+      ],
+      "expected": [
+        "init",
+        "compact",
+        "review"
+      ]
+    },
+    {
+      "fn": "recordCommands",
+      "name": "capped at 12",
+      "args": [
+        [
+          "c1",
+          "c2",
+          "c3",
+          "c4",
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c11",
+          "c12",
+          "c13",
+          "c14"
+        ]
+      ],
+      "expected": [
+        "c14",
+        "c13",
+        "c12",
+        "c11",
+        "c10",
+        "c9",
+        "c8",
+        "c7",
+        "c6",
+        "c5",
+        "c4",
+        "c3"
+      ]
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "bare slash",
+      "args": [
+        "/"
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "token, lower-cased",
+      "args": [
+        "/CoMp"
+      ],
+      "expected": "comp"
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "after a space: closed",
+      "args": [
+        "/review "
+      ],
+      "expected": null
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "not at the start",
+      "args": [
+        " /x"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "two lines",
+      "args": [
+        "/a\nb"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "cmdQuery",
+      "name": "plain text",
+      "args": [
+        "hello"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "bare slash: built-ins and agent commands, max 8, alphabetical",
+      "args": [
+        "/",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": [
+        "clear",
+        "co2",
+        "code-review",
+        "compact",
+        "Context",
+        "cost",
+        "init",
+        "mcp"
+      ]
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "filter \"co\", recent first",
+      "args": [
+        "/co",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        [
+          "cost",
+          "zzz",
+          "compact"
+        ]
+      ],
+      "expected": [
+        "cost",
+        "compact",
+        "co2",
+        "code-review",
+        "Context"
+      ]
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "built-in kept over agent duplicate",
+      "args": [
+        "/ne",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": [
+        "new"
+      ]
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "case-insensitive and punctuation",
+      "args": [
+        "/C",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": [
+        "clear",
+        "co2",
+        "code-review",
+        "compact",
+        "Context",
+        "cost",
+        "mcp"
+      ]
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "plugin name",
+      "args": [
+        "/plugin:",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": [
+        "plugin:do-thing"
+      ]
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "no match",
+      "args": [
+        "/xyz",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "cmdSuggestions",
+      "name": "closed after a space",
+      "args": [
+        "/co ",
+        [
+          {
+            "name": "compact",
+            "description": "Compact the conversation"
+          },
+          {
+            "name": "review",
+            "description": "Review a PR",
+            "input": {
+              "hint": "PR number"
+            }
+          },
+          {
+            "name": "init",
+            "description": "Init CLAUDE.md"
+          },
+          {
+            "name": "new",
+            "description": "agent duplicate of a built-in"
+          },
+          {
+            "name": "plugin:do-thing",
+            "description": "A plugin skill"
+          },
+          {
+            "name": "Context",
+            "description": "Upper-case name"
+          },
+          {
+            "name": "cost",
+            "description": "Show cost"
+          },
+          {
+            "name": "code-review",
+            "description": "Review code"
+          },
+          {
+            "name": "co2",
+            "description": "digits"
+          },
+          {
+            "name": "mcp",
+            "description": "MCP servers"
+          },
+          {
+            "name": "memory",
+            "description": "Edit memory"
+          }
+        ],
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "at start",
+      "args": [
+        "@"
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "after a word",
+      "args": [
+        "use @Pd"
+      ],
+      "expected": "pd"
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "after a newline",
+      "args": [
+        "line\n@do"
+      ],
+      "expected": "do"
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "inside a word: no",
+      "args": [
+        "mail@x"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "finished token: no",
+      "args": [
+        "@pdf "
+      ],
+      "expected": null
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "double @",
+      "args": [
+        "@@x"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "mentionSuggestions",
+      "name": "bare @: project first, then by name, max 8",
+      "args": [
+        "@",
+        [
+          {
+            "id": "host:pdf",
+            "name": "pdf",
+            "description": "Read and write PDF files",
+            "scope": "host",
+            "dir": "/s/pdf"
+          },
+          {
+            "id": "project:deploy",
+            "name": "deploy",
+            "description": "Deploy the app",
+            "scope": "project",
+            "dir": "/s/deploy"
+          },
+          {
+            "id": "host:docx",
+            "name": "docx",
+            "description": "Word documents",
+            "scope": "host",
+            "dir": "/s/docx"
+          },
+          {
+            "id": "project:db-migrate",
+            "name": "db-migrate",
+            "description": "Run database migrations",
+            "scope": "project",
+            "dir": "/s/db-migrate"
+          },
+          {
+            "id": "host:a1",
+            "name": "a1",
+            "description": "one",
+            "scope": "host",
+            "dir": "/s/a1"
+          },
+          {
+            "id": "host:a2",
+            "name": "a2",
+            "description": "two",
+            "scope": "host",
+            "dir": "/s/a2"
+          },
+          {
+            "id": "host:a3",
+            "name": "a3",
+            "description": "three",
+            "scope": "host",
+            "dir": "/s/a3"
+          },
+          {
+            "id": "host:a4",
+            "name": "a4",
+            "description": "four",
+            "scope": "host",
+            "dir": "/s/a4"
+          },
+          {
+            "id": "host:a5",
+            "name": "a5",
+            "description": "five",
+            "scope": "host",
+            "dir": "/s/a5"
+          },
+          {
+            "id": "host:a6",
+            "name": "a6",
+            "description": "six",
+            "scope": "host",
+            "dir": "/s/a6"
+          }
+        ]
+      ],
+      "expected": [
+        "db-migrate",
+        "deploy",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ]
+    },
+    {
+      "fn": "mentionSuggestions",
+      "name": "matches description",
+      "args": [
+        "use @migr",
+        [
+          {
+            "id": "host:pdf",
+            "name": "pdf",
+            "description": "Read and write PDF files",
+            "scope": "host",
+            "dir": "/s/pdf"
+          },
+          {
+            "id": "project:deploy",
+            "name": "deploy",
+            "description": "Deploy the app",
+            "scope": "project",
+            "dir": "/s/deploy"
+          },
+          {
+            "id": "host:docx",
+            "name": "docx",
+            "description": "Word documents",
+            "scope": "host",
+            "dir": "/s/docx"
+          },
+          {
+            "id": "project:db-migrate",
+            "name": "db-migrate",
+            "description": "Run database migrations",
+            "scope": "project",
+            "dir": "/s/db-migrate"
+          },
+          {
+            "id": "host:a1",
+            "name": "a1",
+            "description": "one",
+            "scope": "host",
+            "dir": "/s/a1"
+          },
+          {
+            "id": "host:a2",
+            "name": "a2",
+            "description": "two",
+            "scope": "host",
+            "dir": "/s/a2"
+          },
+          {
+            "id": "host:a3",
+            "name": "a3",
+            "description": "three",
+            "scope": "host",
+            "dir": "/s/a3"
+          },
+          {
+            "id": "host:a4",
+            "name": "a4",
+            "description": "four",
+            "scope": "host",
+            "dir": "/s/a4"
+          },
+          {
+            "id": "host:a5",
+            "name": "a5",
+            "description": "five",
+            "scope": "host",
+            "dir": "/s/a5"
+          },
+          {
+            "id": "host:a6",
+            "name": "a6",
+            "description": "six",
+            "scope": "host",
+            "dir": "/s/a6"
+          }
+        ]
+      ],
+      "expected": [
+        "db-migrate"
+      ]
+    },
+    {
+      "fn": "mentionSuggestions",
+      "name": "matches name, case-insensitive",
+      "args": [
+        "@D",
+        [
+          {
+            "id": "host:pdf",
+            "name": "pdf",
+            "description": "Read and write PDF files",
+            "scope": "host",
+            "dir": "/s/pdf"
+          },
+          {
+            "id": "project:deploy",
+            "name": "deploy",
+            "description": "Deploy the app",
+            "scope": "project",
+            "dir": "/s/deploy"
+          },
+          {
+            "id": "host:docx",
+            "name": "docx",
+            "description": "Word documents",
+            "scope": "host",
+            "dir": "/s/docx"
+          },
+          {
+            "id": "project:db-migrate",
+            "name": "db-migrate",
+            "description": "Run database migrations",
+            "scope": "project",
+            "dir": "/s/db-migrate"
+          },
+          {
+            "id": "host:a1",
+            "name": "a1",
+            "description": "one",
+            "scope": "host",
+            "dir": "/s/a1"
+          },
+          {
+            "id": "host:a2",
+            "name": "a2",
+            "description": "two",
+            "scope": "host",
+            "dir": "/s/a2"
+          },
+          {
+            "id": "host:a3",
+            "name": "a3",
+            "description": "three",
+            "scope": "host",
+            "dir": "/s/a3"
+          },
+          {
+            "id": "host:a4",
+            "name": "a4",
+            "description": "four",
+            "scope": "host",
+            "dir": "/s/a4"
+          },
+          {
+            "id": "host:a5",
+            "name": "a5",
+            "description": "five",
+            "scope": "host",
+            "dir": "/s/a5"
+          },
+          {
+            "id": "host:a6",
+            "name": "a6",
+            "description": "six",
+            "scope": "host",
+            "dir": "/s/a6"
+          }
+        ]
+      ],
+      "expected": [
+        "db-migrate",
+        "deploy",
+        "docx",
+        "pdf"
+      ]
+    },
+    {
+      "fn": "mentionSuggestions",
+      "name": "not mentioning",
+      "args": [
+        "hello",
+        [
+          {
+            "id": "host:pdf",
+            "name": "pdf",
+            "description": "Read and write PDF files",
+            "scope": "host",
+            "dir": "/s/pdf"
+          },
+          {
+            "id": "project:deploy",
+            "name": "deploy",
+            "description": "Deploy the app",
+            "scope": "project",
+            "dir": "/s/deploy"
+          },
+          {
+            "id": "host:docx",
+            "name": "docx",
+            "description": "Word documents",
+            "scope": "host",
+            "dir": "/s/docx"
+          },
+          {
+            "id": "project:db-migrate",
+            "name": "db-migrate",
+            "description": "Run database migrations",
+            "scope": "project",
+            "dir": "/s/db-migrate"
+          },
+          {
+            "id": "host:a1",
+            "name": "a1",
+            "description": "one",
+            "scope": "host",
+            "dir": "/s/a1"
+          },
+          {
+            "id": "host:a2",
+            "name": "a2",
+            "description": "two",
+            "scope": "host",
+            "dir": "/s/a2"
+          },
+          {
+            "id": "host:a3",
+            "name": "a3",
+            "description": "three",
+            "scope": "host",
+            "dir": "/s/a3"
+          },
+          {
+            "id": "host:a4",
+            "name": "a4",
+            "description": "four",
+            "scope": "host",
+            "dir": "/s/a4"
+          },
+          {
+            "id": "host:a5",
+            "name": "a5",
+            "description": "five",
+            "scope": "host",
+            "dir": "/s/a5"
+          },
+          {
+            "id": "host:a6",
+            "name": "a6",
+            "description": "six",
+            "scope": "host",
+            "dir": "/s/a6"
+          }
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "fn": "applyMention",
+      "name": "replaces the token",
+      "args": [
+        "please use @pd",
+        "pdf"
+      ],
+      "expected": "please use @pdf "
+    },
+    {
+      "fn": "applyMention",
+      "name": "bare @",
+      "args": [
+        "@",
+        "deploy"
+      ],
+      "expected": "@deploy "
+    },
+    {
+      "fn": "quoteSelection",
+      "name": "empty draft",
+      "args": [
+        "",
+        "line one\nline two"
+      ],
+      "expected": "> line one\n> line two\n\n"
+    },
+    {
+      "fn": "quoteSelection",
+      "name": "draft without newline",
+      "args": [
+        "hi",
+        "quote"
+      ],
+      "expected": "hi\n\n> quote\n\n"
+    },
+    {
+      "fn": "quoteSelection",
+      "name": "draft ending with one newline",
+      "args": [
+        "hi\n",
+        "quote"
+      ],
+      "expected": "hi\n\n> quote\n\n"
+    },
+    {
+      "fn": "quoteSelection",
+      "name": "draft ending with a blank line",
+      "args": [
+        "hi\n\n",
+        "quote"
+      ],
+      "expected": "hi\n\n> quote\n\n"
+    },
+    {
+      "fn": "promptHistory",
+      "name": "user items only, trimmed, no \"<\" or blank",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "id": "u0",
+            "text": "  one "
+          },
+          {
+            "kind": "assistant",
+            "id": "a1",
+            "text": "x"
+          },
+          {
+            "kind": "user",
+            "id": "u2",
+            "text": "<system>x"
+          },
+          {
+            "kind": "user",
+            "id": "u3",
+            "text": "   "
+          },
+          {
+            "kind": "user",
+            "id": "u4",
+            "text": "two\nlines"
+          },
+          {
+            "kind": "user",
+            "id": "u5",
+            "text": "[Agent Studio] Task t1 finished its turn"
+          }
+        ]
+      ],
+      "expected": [
+        "one",
+        "two\nlines",
+        "[Agent Studio] Task t1 finished its turn"
+      ]
+    },
+    {
+      "fn": "caretOnFirstLine",
+      "name": "single line",
+      "args": [
+        "abc",
+        1,
+        1
+      ],
+      "expected": true
+    },
+    {
+      "fn": "caretOnFirstLine",
+      "name": "second line",
+      "args": [
+        "ab\ncd",
+        4,
+        4
+      ],
+      "expected": false
+    },
+    {
+      "fn": "caretOnFirstLine",
+      "name": "end of first line",
+      "args": [
+        "ab\ncd",
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "fn": "caretOnFirstLine",
+      "name": "selection",
+      "args": [
+        "abc",
+        0,
+        2
+      ],
+      "expected": false
+    },
+    {
+      "fn": "caretOnLastLine",
+      "name": "first of two lines",
+      "args": [
+        "ab\ncd",
+        1,
+        1
+      ],
+      "expected": false
+    },
+    {
+      "fn": "caretOnLastLine",
+      "name": "start of last line",
+      "args": [
+        "ab\ncd",
+        3,
+        3
+      ],
+      "expected": true
+    },
+    {
+      "fn": "caretOnLastLine",
+      "name": "empty",
+      "args": [
+        "",
+        0,
+        0
+      ],
+      "expected": true
+    },
+    {
+      "fn": "historyWalk",
+      "name": "up, up, up stays, down, down restores",
+      "args": [
+        [
+          "one",
+          "two"
+        ],
+        [
+          {
+            "key": "up"
+          },
+          {
+            "key": "up"
+          },
+          {
+            "key": "up"
+          },
+          {
+            "key": "down"
+          },
+          {
+            "key": "down"
+          },
+          {
+            "key": "down"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "consumed": true,
+          "draft": "two",
+          "pos": 1
+        },
+        {
+          "consumed": true,
+          "draft": "one",
+          "pos": 2
+        },
+        {
+          "consumed": true,
+          "draft": "one",
+          "pos": 2
+        },
+        {
+          "consumed": true,
+          "draft": "two",
+          "pos": 1
+        },
+        {
+          "consumed": true,
+          "draft": "",
+          "pos": 0
+        },
+        {
+          "consumed": false,
+          "draft": "",
+          "pos": 0
+        }
+      ]
+    },
+    {
+      "fn": "historyWalk",
+      "name": "partial draft restored",
+      "args": [
+        [
+          "one",
+          "two"
+        ],
+        [
+          {
+            "type": "partial"
+          },
+          {
+            "key": "up"
+          },
+          {
+            "key": "down"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "consumed": false,
+          "draft": "partial",
+          "pos": 0
+        },
+        {
+          "consumed": true,
+          "draft": "two",
+          "pos": 1
+        },
+        {
+          "consumed": true,
+          "draft": "partial",
+          "pos": 0
+        }
+      ]
+    },
+    {
+      "fn": "historyWalk",
+      "name": "typing resets the position",
+      "args": [
+        [
+          "one",
+          "two"
+        ],
+        [
+          {
+            "key": "up"
+          },
+          {
+            "key": "up"
+          },
+          {
+            "type": "one!"
+          },
+          {
+            "key": "up"
+          },
+          {
+            "key": "down"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "consumed": true,
+          "draft": "two",
+          "pos": 1
+        },
+        {
+          "consumed": true,
+          "draft": "one",
+          "pos": 2
+        },
+        {
+          "consumed": false,
+          "draft": "one!",
+          "pos": 0
+        },
+        {
+          "consumed": true,
+          "draft": "two",
+          "pos": 1
+        },
+        {
+          "consumed": true,
+          "draft": "one!",
+          "pos": 0
+        }
+      ]
+    },
+    {
+      "fn": "historyWalk",
+      "name": "no history: never consumed",
+      "args": [
+        [],
+        [
+          {
+            "key": "up"
+          },
+          {
+            "key": "down"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "consumed": false,
+          "draft": "",
+          "pos": 0
+        },
+        {
+          "consumed": false,
+          "draft": "",
+          "pos": 0
+        }
+      ]
+    },
+    {
+      "fn": "submitAction",
+      "name": "trimmed prompt",
+      "args": [
+        "  hello \n",
+        0
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": "hello"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "blank, no attachments",
+      "args": [
+        "  \n ",
+        0
+      ],
+      "expected": {
+        "action": "none"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "blank with an image",
+      "args": [
+        "  ",
+        1
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": ""
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/new",
+      "args": [
+        "/new",
+        0
+      ],
+      "expected": {
+        "action": "newConversation"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/clear with spaces",
+      "args": [
+        " /clear ",
+        0
+      ],
+      "expected": {
+        "action": "newConversation"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/new with an image is a prompt",
+      "args": [
+        "/new",
+        1
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": "/new",
+        "record": "new"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/resume bare",
+      "args": [
+        "/resume",
+        0
+      ],
+      "expected": {
+        "action": "resume",
+        "arg": ""
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/resume with id",
+      "args": [
+        "/resume  abc123 ",
+        0
+      ],
+      "expected": {
+        "action": "resume",
+        "arg": "abc123"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "/resumes is an agent command",
+      "args": [
+        "/resumes",
+        0
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": "/resumes",
+        "record": "resumes"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "agent command records its name",
+      "args": [
+        "/review 42 now",
+        0
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": "/review 42 now",
+        "record": "review"
+      }
+    },
+    {
+      "fn": "submitAction",
+      "name": "multi-line command",
+      "args": [
+        "/compact\nkeep the plan",
+        0
+      ],
+      "expected": {
+        "action": "prompt",
+        "text": "/compact\nkeep the plan",
+        "record": "compact"
+      }
+    },
+    {
+      "fn": "applyCommand",
+      "name": "takes input",
+      "args": [
+        {
+          "name": "review",
+          "description": "",
+          "input": {
+            "hint": "PR"
+          }
+        }
+      ],
+      "expected": {
+        "draft": "/review "
+      }
+    },
+    {
+      "fn": "applyCommand",
+      "name": "runs at once",
+      "args": [
+        {
+          "name": "new",
+          "description": ""
+        }
+      ],
+      "expected": {
+        "run": "/new"
+      }
+    },
+    {
+      "fn": "completeCommand",
+      "name": "always completes",
+      "args": [
+        {
+          "name": "new",
+          "description": ""
+        }
+      ],
+      "expected": {
+        "draft": "/new "
+      }
+    },
+    {
+      "fn": "keyAction",
+      "name": "enter sends",
+      "args": [
+        "enter",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "send"
+    },
+    {
+      "fn": "keyAction",
+      "name": "shift+enter newline",
+      "args": [
+        "enter",
+        {
+          "shift": true,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "default"
+    },
+    {
+      "fn": "keyAction",
+      "name": "esc while working cancels",
+      "args": [
+        "escape",
+        {
+          "shift": false,
+          "working": true,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "cancel"
+    },
+    {
+      "fn": "keyAction",
+      "name": "esc idle does nothing special",
+      "args": [
+        "escape",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "default"
+    },
+    {
+      "fn": "keyAction",
+      "name": "up on first line recalls",
+      "args": [
+        "up",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": true,
+          "caretLast": false
+        }
+      ],
+      "expected": "history-older"
+    },
+    {
+      "fn": "keyAction",
+      "name": "up elsewhere moves the caret",
+      "args": [
+        "up",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "default"
+    },
+    {
+      "fn": "keyAction",
+      "name": "down on last line",
+      "args": [
+        "down",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": true
+        }
+      ],
+      "expected": "history-newer"
+    },
+    {
+      "fn": "keyAction",
+      "name": "tab without popup",
+      "args": [
+        "tab",
+        {
+          "shift": false,
+          "working": false,
+          "popup": null,
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "default"
+    },
+    {
+      "fn": "keyAction",
+      "name": "cmd popup: down",
+      "args": [
+        "down",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "cmd",
+          "caretFirst": false,
+          "caretLast": true
+        }
+      ],
+      "expected": "cmd-next"
+    },
+    {
+      "fn": "keyAction",
+      "name": "cmd popup: enter applies",
+      "args": [
+        "enter",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "cmd",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "cmd-apply"
+    },
+    {
+      "fn": "keyAction",
+      "name": "cmd popup: tab completes",
+      "args": [
+        "tab",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "cmd",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "cmd-complete"
+    },
+    {
+      "fn": "keyAction",
+      "name": "cmd popup: esc closes even while working",
+      "args": [
+        "escape",
+        {
+          "shift": false,
+          "working": true,
+          "popup": "cmd",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "cmd-close"
+    },
+    {
+      "fn": "keyAction",
+      "name": "mention popup: enter picks",
+      "args": [
+        "enter",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "mention",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "mention-pick"
+    },
+    {
+      "fn": "keyAction",
+      "name": "mention popup: tab picks",
+      "args": [
+        "tab",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "mention",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "mention-pick"
+    },
+    {
+      "fn": "keyAction",
+      "name": "mention popup: up",
+      "args": [
+        "up",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "mention",
+          "caretFirst": true,
+          "caretLast": false
+        }
+      ],
+      "expected": "mention-prev"
+    },
+    {
+      "fn": "keyAction",
+      "name": "mention popup: esc",
+      "args": [
+        "escape",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "mention",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "mention-close"
+    },
+    {
+      "fn": "keyAction",
+      "name": "resume picker: enter sends",
+      "args": [
+        "enter",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "resume",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "send"
+    },
+    {
+      "fn": "keyAction",
+      "name": "resume picker: esc clears",
+      "args": [
+        "escape",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "resume",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "resume-close-clear"
+    },
+    {
+      "fn": "keyAction",
+      "name": "resume picker: tab",
+      "args": [
+        "tab",
+        {
+          "shift": false,
+          "working": false,
+          "popup": "resume",
+          "caretFirst": false,
+          "caretLast": false
+        }
+      ],
+      "expected": "default"
+    }
+  ]
+}

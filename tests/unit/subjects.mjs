@@ -20,6 +20,10 @@ import { parseGitStatus } from '../../src/main/git/parseStatus.ts';
 import { parseGitLog } from '../../src/main/git/parseLog.ts';
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../../src/renderer/src/session-format.ts';
 import { displayTitle } from '../../src/renderer/src/characters/display-title.ts';
+import './memory-storage.mjs';
+import { useDrafts } from '../../src/renderer/src/acp/drafts-store.ts';
+import { useCommandHistory } from '../../src/renderer/src/acp/command-history.ts';
+import * as composer from './composer.mjs';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -129,6 +133,37 @@ export const SUBJECTS = {
   },
   'display-title.json': {
     displayTitle: ([c, title]) => displayTitle(c, title),
+  },
+  'composer.json': {
+    // ops: ['set', sid, text] | ['prune', [liveSid]] on a fresh store; returns the drafts after each op.
+    drafts: ([ops]) => {
+      useDrafts.setState({ drafts: {} });
+      return ops.map(([op, a, b]) => {
+        if (op === 'set') useDrafts.getState().set(a, b);
+        else useDrafts.getState().prune(new Set(a));
+        return { ...useDrafts.getState().drafts };
+      });
+    },
+    // names recorded in order on an empty history; returns the final list.
+    recordCommands: ([names]) => {
+      useCommandHistory.setState({ recent: [] });
+      for (const n of names) useCommandHistory.getState().record(n);
+      return useCommandHistory.getState().recent;
+    },
+    cmdQuery: ([d]) => composer.cmdQuery(d),
+    cmdSuggestions: ([d, agent, recent]) => composer.cmdSuggestions(d, agent, recent).map((c) => c.name),
+    mentionQuery: ([d]) => composer.mentionQuery(d),
+    mentionSuggestions: ([d, skills]) => composer.mentionSuggestions(d, skills).map((s) => s.name),
+    applyMention: ([d, name]) => composer.applyMention(d, name),
+    quoteSelection: ([d, sel]) => composer.quoteSelection(d, sel),
+    promptHistory: ([items]) => composer.promptHistory(items),
+    caretOnFirstLine: ([v, s, e]) => composer.caretOnFirstLine(v, s, e),
+    caretOnLastLine: ([v, s, e]) => composer.caretOnLastLine(v, s, e),
+    historyWalk: ([hist, steps]) => composer.historyWalk(hist, steps),
+    submitAction: ([raw, n]) => composer.submitAction(raw, n),
+    applyCommand: ([c]) => composer.applyCommand(c),
+    completeCommand: ([c]) => composer.completeCommand(c),
+    keyAction: ([key, ctx]) => composer.keyAction(key, ctx),
   },
 };
 
