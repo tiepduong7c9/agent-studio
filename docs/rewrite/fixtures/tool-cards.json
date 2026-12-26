@@ -1,0 +1,1248 @@
+{
+  "description": "Tool, thinking, plan, permission and question cards (CHAT-013/014, TOOL-001…TOOL-006, PERM-001/002/003/005): inline in AcpThread.tsx, transcribed in tests/unit/tool-cards.mjs. Strings stay ASCII except the arrows/ellipsis the app itself writes.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "toolMeta",
+      "name": "known kinds",
+      "args": [
+        [
+          "read",
+          "edit",
+          "delete",
+          "move",
+          "search",
+          "execute",
+          "fetch",
+          "think"
+        ]
+      ],
+      "expected": [
+        {
+          "icon": "file-text",
+          "verb": "Read"
+        },
+        {
+          "icon": "pencil",
+          "verb": "Edit"
+        },
+        {
+          "icon": "trash",
+          "verb": "Delete"
+        },
+        {
+          "icon": "folder-tree",
+          "verb": "Move"
+        },
+        {
+          "icon": "search",
+          "verb": "Search"
+        },
+        {
+          "icon": "terminal",
+          "verb": "Run"
+        },
+        {
+          "icon": "globe",
+          "verb": "Fetch"
+        },
+        {
+          "icon": "brain-circuit",
+          "verb": "Think"
+        }
+      ]
+    },
+    {
+      "fn": "toolMeta",
+      "name": "unknown or missing kind",
+      "args": [
+        [
+          "other",
+          null,
+          ""
+        ]
+      ],
+      "expected": [
+        {
+          "icon": "wrench",
+          "verb": "Tool"
+        },
+        {
+          "icon": "wrench",
+          "verb": "Tool"
+        },
+        {
+          "icon": "wrench",
+          "verb": "Tool"
+        }
+      ]
+    },
+    {
+      "fn": "displayTitle",
+      "name": "edit collapses paths",
+      "args": [
+        "edit",
+        "Edit src/renderer/src/components/AcpThread.tsx"
+      ],
+      "expected": "Edit AcpThread.tsx"
+    },
+    {
+      "fn": "displayTitle",
+      "name": "read keeps plain words, collapses each path",
+      "args": [
+        "read",
+        "Read docs/a.md and /abs/path/b.txt (lines 1-20)"
+      ],
+      "expected": "Read a.md and b.txt (lines 1-20)"
+    },
+    {
+      "fn": "displayTitle",
+      "name": "move with quotes",
+      "args": [
+        "move",
+        "Move \"src/old name.ts\" to 'lib/new.ts'"
+      ],
+      "expected": "Move \"old name.ts\" to 'new.ts'"
+    },
+    {
+      "fn": "displayTitle",
+      "name": "execute is left intact",
+      "args": [
+        "execute",
+        "cat src/a/b.ts | grep x"
+      ],
+      "expected": "cat src/a/b.ts | grep x"
+    },
+    {
+      "fn": "displayTitle",
+      "name": "no kind",
+      "args": [
+        null,
+        "Edit src/a.ts"
+      ],
+      "expected": "Edit src/a.ts"
+    },
+    {
+      "fn": "displayTitle",
+      "name": "trailing slash keeps the token",
+      "args": [
+        "read",
+        "Read src/dir/"
+      ],
+      "expected": "Read src/dir/"
+    },
+    {
+      "fn": "diffLines",
+      "name": "replace one line",
+      "args": [
+        "a\nb\nc",
+        "a\nB\nc"
+      ],
+      "expected": [
+        {
+          "type": "ctx",
+          "text": "a"
+        },
+        {
+          "type": "del",
+          "text": "b"
+        },
+        {
+          "type": "add",
+          "text": "B"
+        },
+        {
+          "type": "ctx",
+          "text": "c"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "insert and delete",
+      "args": [
+        "one\ntwo\nthree\nfour",
+        "zero\none\nthree\nfour\nfive"
+      ],
+      "expected": [
+        {
+          "type": "add",
+          "text": "zero"
+        },
+        {
+          "type": "ctx",
+          "text": "one"
+        },
+        {
+          "type": "del",
+          "text": "two"
+        },
+        {
+          "type": "ctx",
+          "text": "three"
+        },
+        {
+          "type": "ctx",
+          "text": "four"
+        },
+        {
+          "type": "add",
+          "text": "five"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "no old text: all added",
+      "args": [
+        "",
+        "x\ny"
+      ],
+      "expected": [
+        {
+          "type": "add",
+          "text": "x"
+        },
+        {
+          "type": "add",
+          "text": "y"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "no new text: all removed",
+      "args": [
+        "x\ny",
+        ""
+      ],
+      "expected": [
+        {
+          "type": "del",
+          "text": "x"
+        },
+        {
+          "type": "del",
+          "text": "y"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "identical",
+      "args": [
+        "same\ntext",
+        "same\ntext"
+      ],
+      "expected": [
+        {
+          "type": "ctx",
+          "text": "same"
+        },
+        {
+          "type": "ctx",
+          "text": "text"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "trailing newline",
+      "args": [
+        "a\n",
+        "a\nb\n"
+      ],
+      "expected": [
+        {
+          "type": "ctx",
+          "text": "a"
+        },
+        {
+          "type": "add",
+          "text": "b"
+        },
+        {
+          "type": "ctx",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "tie-breaking prefers deletions first",
+      "args": [
+        "x\ny",
+        "y\nx"
+      ],
+      "expected": [
+        {
+          "type": "del",
+          "text": "x"
+        },
+        {
+          "type": "ctx",
+          "text": "y"
+        },
+        {
+          "type": "add",
+          "text": "x"
+        }
+      ]
+    },
+    {
+      "fn": "diffLines",
+      "name": "repeated lines",
+      "args": [
+        "a\nb\na\nb",
+        "b\na\nb\na"
+      ],
+      "expected": [
+        {
+          "type": "del",
+          "text": "a"
+        },
+        {
+          "type": "ctx",
+          "text": "b"
+        },
+        {
+          "type": "ctx",
+          "text": "a"
+        },
+        {
+          "type": "ctx",
+          "text": "b"
+        },
+        {
+          "type": "add",
+          "text": "a"
+        }
+      ]
+    },
+    {
+      "fn": "diffStat",
+      "name": "two diffs summed, text ignored",
+      "args": [
+        [
+          {
+            "type": "diff",
+            "path": "/p/a.ts",
+            "oldText": "a\nb",
+            "newText": "a\nc\nd"
+          },
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "ok"
+            }
+          },
+          {
+            "type": "diff",
+            "path": "/p/b.ts",
+            "oldText": null,
+            "newText": "new"
+          }
+        ]
+      ],
+      "expected": {
+        "add": 3,
+        "del": 1
+      }
+    },
+    {
+      "fn": "diffStat",
+      "name": "no diff → null",
+      "args": [
+        [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "x"
+            }
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "hasContent",
+      "name": "empty text only",
+      "args": [
+        [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": ""
+            }
+          },
+          {
+            "type": "terminal",
+            "terminalId": "t"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "fn": "hasContent",
+      "name": "text",
+      "args": [
+        [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "out"
+            }
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "fn": "hasContent",
+      "name": "diff",
+      "args": [
+        [
+          {
+            "type": "diff",
+            "path": "a",
+            "oldText": "",
+            "newText": ""
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "fn": "hasContent",
+      "name": "nothing",
+      "args": [
+        []
+      ],
+      "expected": false
+    },
+    {
+      "fn": "toolSections",
+      "name": "diff, text, empty text skipped, image skipped",
+      "args": [
+        [
+          {
+            "type": "diff",
+            "path": "/p/a.ts",
+            "oldText": "x",
+            "newText": "y"
+          },
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "done"
+            }
+          },
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": ""
+            }
+          },
+          {
+            "type": "content",
+            "content": {
+              "type": "image",
+              "data": "AAA",
+              "mimeType": "image/png"
+            }
+          },
+          {
+            "type": "diff",
+            "oldText": "a"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "kind": "diff",
+          "path": "/p/a.ts",
+          "oldText": "x",
+          "newText": "y"
+        },
+        {
+          "kind": "text",
+          "text": "done"
+        },
+        {
+          "kind": "diff",
+          "path": null,
+          "oldText": "a",
+          "newText": ""
+        }
+      ]
+    },
+    {
+      "fn": "toolStatus",
+      "name": "all statuses",
+      "args": [
+        [
+          "completed",
+          "failed",
+          "cancelled",
+          "pending",
+          "in_progress",
+          ""
+        ]
+      ],
+      "expected": [
+        "ok",
+        "err",
+        "err",
+        "run",
+        "run",
+        "run"
+      ]
+    },
+    {
+      "fn": "toolOutput",
+      "name": "plain text",
+      "args": [
+        "line 1\nline 2"
+      ],
+      "expected": {
+        "lang": null,
+        "body": "line 1\nline 2",
+        "parts": [
+          {
+            "text": "line 1\nline 2",
+            "reminder": false
+          }
+        ]
+      }
+    },
+    {
+      "fn": "toolOutput",
+      "name": "single fence with language",
+      "args": [
+        "```bash\nls -la\ntotal 0\n```"
+      ],
+      "expected": {
+        "lang": "bash",
+        "body": "ls -la\ntotal 0",
+        "parts": [
+          {
+            "text": "ls -la\ntotal 0",
+            "reminder": false
+          }
+        ]
+      }
+    },
+    {
+      "fn": "toolOutput",
+      "name": "fence without language, surrounding whitespace",
+      "args": [
+        "\n```\nplain\n```\n  "
+      ],
+      "expected": {
+        "lang": null,
+        "body": "plain",
+        "parts": [
+          {
+            "text": "plain",
+            "reminder": false
+          }
+        ]
+      }
+    },
+    {
+      "fn": "toolOutput",
+      "name": "two fences: only the outer markers go (lazy regex quirk, kept)",
+      "args": [
+        "```\na\n```\n\n```\nb\n```"
+      ],
+      "expected": {
+        "lang": null,
+        "body": "a\n```\n\n```\nb",
+        "parts": [
+          {
+            "text": "a\n```\n\n```\nb",
+            "reminder": false
+          }
+        ]
+      }
+    },
+    {
+      "fn": "toolOutput",
+      "name": "system reminders split out",
+      "args": [
+        "result\n<system-reminder>\nbe careful\n</system-reminder>\nmore<system-reminder>x</system-reminder>"
+      ],
+      "expected": {
+        "lang": null,
+        "body": "result\n<system-reminder>\nbe careful\n</system-reminder>\nmore<system-reminder>x</system-reminder>",
+        "parts": [
+          {
+            "text": "result\n",
+            "reminder": false
+          },
+          {
+            "text": "<system-reminder>\nbe careful\n</system-reminder>",
+            "reminder": true
+          },
+          {
+            "text": "\nmore",
+            "reminder": false
+          },
+          {
+            "text": "<system-reminder>x</system-reminder>",
+            "reminder": true
+          }
+        ]
+      }
+    },
+    {
+      "fn": "toolOutput",
+      "name": "reminder inside a fence",
+      "args": [
+        "```text\nok\n<system-reminder>r</system-reminder>\n```"
+      ],
+      "expected": {
+        "lang": "text",
+        "body": "ok\n<system-reminder>r</system-reminder>",
+        "parts": [
+          {
+            "text": "ok\n",
+            "reminder": false
+          },
+          {
+            "text": "<system-reminder>r</system-reminder>",
+            "reminder": true
+          }
+        ]
+      }
+    },
+    {
+      "fn": "thoughtLabel",
+      "name": "live",
+      "args": [
+        true,
+        1000,
+        5000
+      ],
+      "expected": "Thinking…"
+    },
+    {
+      "fn": "thoughtLabel",
+      "name": "settled 4 s",
+      "args": [
+        false,
+        1000,
+        5200
+      ],
+      "expected": "Thought for 4s"
+    },
+    {
+      "fn": "thoughtLabel",
+      "name": "settled under a second → 1 s",
+      "args": [
+        false,
+        1000,
+        1100
+      ],
+      "expected": "Thought for 1s"
+    },
+    {
+      "fn": "thoughtLabel",
+      "name": "from history (no timing)",
+      "args": [
+        false,
+        null,
+        null
+      ],
+      "expected": "Thinking"
+    },
+    {
+      "fn": "workingRow",
+      "name": "working, last item is the thought",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "id": "u0"
+          },
+          {
+            "kind": "thought",
+            "id": "t1"
+          }
+        ],
+        true
+      ],
+      "expected": {
+        "showWorking": false,
+        "liveThought": "t1"
+      }
+    },
+    {
+      "fn": "workingRow",
+      "name": "working, thought then text",
+      "args": [
+        [
+          {
+            "kind": "thought",
+            "id": "t1"
+          },
+          {
+            "kind": "assistant",
+            "id": "a2"
+          }
+        ],
+        true
+      ],
+      "expected": {
+        "showWorking": true,
+        "liveThought": "t1"
+      }
+    },
+    {
+      "fn": "workingRow",
+      "name": "idle",
+      "args": [
+        [
+          {
+            "kind": "thought",
+            "id": "t1"
+          }
+        ],
+        false
+      ],
+      "expected": {
+        "showWorking": false,
+        "liveThought": null
+      }
+    },
+    {
+      "fn": "workingRow",
+      "name": "two thoughts: only the last is live",
+      "args": [
+        [
+          {
+            "kind": "thought",
+            "id": "t1"
+          },
+          {
+            "kind": "tool",
+            "id": "x"
+          },
+          {
+            "kind": "thought",
+            "id": "t3"
+          }
+        ],
+        true
+      ],
+      "expected": {
+        "showWorking": false,
+        "liveThought": "t3"
+      }
+    },
+    {
+      "fn": "planEntries",
+      "name": "statuses",
+      "args": [
+        [
+          {
+            "content": "Read the code",
+            "status": "completed",
+            "priority": "high"
+          },
+          {
+            "content": "Write tests",
+            "status": "in_progress",
+            "priority": "medium"
+          },
+          {
+            "content": "Ship",
+            "status": "pending",
+            "priority": "low"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "done": true,
+          "text": "Read the code"
+        },
+        {
+          "done": false,
+          "text": "Write tests"
+        },
+        {
+          "done": false,
+          "text": "Ship"
+        }
+      ]
+    },
+    {
+      "fn": "planText",
+      "name": "joined text blocks",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "# Plan\n\n1. a"
+                }
+              },
+              {
+                "type": "diff",
+                "path": "x",
+                "oldText": "",
+                "newText": "y"
+              },
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "2. b"
+                }
+              }
+            ]
+          },
+          "options": []
+        }
+      ],
+      "expected": "# Plan\n\n1. a\n\n2. b"
+    },
+    {
+      "fn": "planText",
+      "name": "no content",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": []
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "permissionActions",
+      "name": "with a reject option",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": [
+            {
+              "optionId": "allow",
+              "name": "Allow",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "always",
+              "name": "Always allow",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "no",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "label": "Allow",
+          "optionId": "allow"
+        },
+        {
+          "label": "Always allow",
+          "optionId": "always"
+        },
+        {
+          "label": "Reject",
+          "optionId": "no"
+        }
+      ]
+    },
+    {
+      "fn": "permissionActions",
+      "name": "no reject option → extra Reject",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": [
+            {
+              "optionId": "yes",
+              "name": "Yes, and auto-accept",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "plan",
+              "name": "No, keep planning",
+              "kind": "other"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "label": "Yes, and auto-accept",
+          "optionId": "yes"
+        },
+        {
+          "label": "No, keep planning",
+          "optionId": "plan"
+        },
+        {
+          "label": "Reject",
+          "optionId": null
+        }
+      ]
+    },
+    {
+      "fn": "permissionResolved",
+      "name": "answered",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": [
+            {
+              "optionId": "allow",
+              "name": "Allow",
+              "kind": "allow_once"
+            }
+          ]
+        },
+        "allow"
+      ],
+      "expected": "Answered: Allow"
+    },
+    {
+      "fn": "permissionResolved",
+      "name": "unknown option id",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": [
+            {
+              "optionId": "allow",
+              "name": "Allow",
+              "kind": "allow_once"
+            }
+          ]
+        },
+        "gone"
+      ],
+      "expected": "Answered: gone"
+    },
+    {
+      "fn": "permissionResolved",
+      "name": "cancelled",
+      "args": [
+        {
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Edit src/a.ts"
+          },
+          "options": []
+        },
+        "__cancelled__"
+      ],
+      "expected": "Cancelled"
+    },
+    {
+      "fn": "optionDescription",
+      "name": "from _meta",
+      "args": [
+        {
+          "const": "Rust",
+          "title": "Rust",
+          "_meta": {
+            "_claude/askUserQuestionOption": {
+              "description": "Fast and safe"
+            }
+          }
+        }
+      ],
+      "expected": "Fast and safe"
+    },
+    {
+      "fn": "optionDescription",
+      "name": "from \"label — description\" title",
+      "args": [
+        {
+          "const": "Go",
+          "title": "Go — Simple"
+        }
+      ],
+      "expected": "Simple"
+    },
+    {
+      "fn": "optionDescription",
+      "name": "none",
+      "args": [
+        {
+          "const": "C",
+          "title": "C"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "fn": "formFields",
+      "name": "AskUserQuestion: single, multi, other text",
+      "args": [
+        {
+          "mode": "form",
+          "message": "A few questions",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "question_0": {
+                "type": "string",
+                "title": "Which language?",
+                "oneOf": [
+                  {
+                    "const": "Rust",
+                    "title": "Rust",
+                    "_meta": {
+                      "_claude/askUserQuestionOption": {
+                        "description": "Fast and safe"
+                      }
+                    }
+                  },
+                  {
+                    "const": "Go",
+                    "title": "Go — Simple"
+                  }
+                ]
+              },
+              "question_0_other": {
+                "type": "string",
+                "title": "Other",
+                "description": "Something else"
+              },
+              "question_1": {
+                "type": "array",
+                "title": "Which platforms?",
+                "description": "Pick any",
+                "items": {
+                  "anyOf": [
+                    {
+                      "const": "macOS",
+                      "title": "macOS"
+                    },
+                    {
+                      "const": "Linux",
+                      "title": "Linux"
+                    }
+                  ]
+                }
+              },
+              "note": {
+                "type": "string",
+                "description": "Anything to add?"
+              },
+              "bare": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "question_0",
+          "title": "Which language?",
+          "description": null,
+          "kind": "single",
+          "options": [
+            {
+              "value": "Rust",
+              "description": "Fast and safe"
+            },
+            {
+              "value": "Go",
+              "description": "Simple"
+            }
+          ],
+          "placeholder": null
+        },
+        {
+          "key": "question_0_other",
+          "title": "Other",
+          "description": "Something else",
+          "kind": "text",
+          "options": [],
+          "placeholder": "Other"
+        },
+        {
+          "key": "question_1",
+          "title": "Which platforms?",
+          "description": "Pick any",
+          "kind": "multi",
+          "options": [
+            {
+              "value": "macOS",
+              "description": null
+            },
+            {
+              "value": "Linux",
+              "description": null
+            }
+          ],
+          "placeholder": null
+        },
+        {
+          "key": "note",
+          "title": null,
+          "description": "Anything to add?",
+          "kind": "text",
+          "options": [],
+          "placeholder": "Anything to add?"
+        },
+        {
+          "key": "bare",
+          "title": null,
+          "description": null,
+          "kind": "text",
+          "options": [],
+          "placeholder": ""
+        }
+      ]
+    },
+    {
+      "fn": "formFields",
+      "name": "no schema",
+      "args": [
+        {
+          "mode": "form",
+          "message": "x"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "fn": "formValues",
+      "name": "set, toggle on/off, overwrite",
+      "args": [
+        [
+          {
+            "set": [
+              "question_0",
+              "Rust"
+            ]
+          },
+          {
+            "toggle": [
+              "question_1",
+              "macOS"
+            ]
+          },
+          {
+            "toggle": [
+              "question_1",
+              "Linux"
+            ]
+          },
+          {
+            "toggle": [
+              "question_1",
+              "macOS"
+            ]
+          },
+          {
+            "set": [
+              "note",
+              "hi"
+            ]
+          },
+          {
+            "set": [
+              "question_0",
+              "Go"
+            ]
+          }
+        ]
+      ],
+      "expected": {
+        "question_0": "Go",
+        "question_1": [
+          "Linux"
+        ],
+        "note": "hi"
+      }
+    },
+    {
+      "fn": "formValues",
+      "name": "toggle over a string value starts fresh",
+      "args": [
+        [
+          {
+            "set": [
+              "k",
+              "x"
+            ]
+          },
+          {
+            "toggle": [
+              "k",
+              "a"
+            ]
+          }
+        ]
+      ],
+      "expected": {
+        "k": [
+          "a"
+        ]
+      }
+    },
+    {
+      "fn": "formValues",
+      "name": "nothing",
+      "args": [
+        []
+      ],
+      "expected": {}
+    },
+    {
+      "fn": "elicitationResolved",
+      "name": "all actions",
+      "args": [
+        [
+          "accept",
+          "decline",
+          "cancel"
+        ]
+      ],
+      "expected": [
+        "Answered",
+        "Skipped",
+        "Cancelled"
+      ]
+    }
+  ]
+}

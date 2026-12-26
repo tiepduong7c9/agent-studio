@@ -24,6 +24,7 @@ import './memory-storage.mjs';
 import { useDrafts } from '../../src/renderer/src/acp/drafts-store.ts';
 import { useCommandHistory } from '../../src/renderer/src/acp/command-history.ts';
 import * as composer from './composer.mjs';
+import * as cards from './tool-cards.mjs';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -133,6 +134,26 @@ export const SUBJECTS = {
   },
   'display-title.json': {
     displayTitle: ([c, title]) => displayTitle(c, title),
+  },
+  'tool-cards.json': {
+    toolMeta: ([kinds]) => kinds.map((k) => cards.toolMeta(k)),
+    displayTitle: ([kind, title]) => cards.displayTitle(kind, title),
+    diffLines: ([a, b]) => cards.diffLines(a, b),
+    diffStat: ([content]) => cards.diffStat(content),
+    hasContent: ([content]) => cards.hasContent(content),
+    toolSections: ([content]) => cards.toolSections(content),
+    toolStatus: ([statuses]) => statuses.map(cards.toolStatus),
+    toolOutput: ([t]) => cards.toolOutput(t),
+    thoughtLabel: ([live, a, b]) => cards.thoughtLabel(live, a, b),
+    workingRow: ([items, working]) => cards.workingRow(items, working),
+    planEntries: ([entries]) => cards.planEntries(entries),
+    planText: ([req]) => cards.planText(req),
+    permissionActions: ([req]) => cards.permissionActions(req),
+    permissionResolved: ([req, r]) => cards.permissionResolved(req, r),
+    optionDescription: ([o]) => cards.optionDescription(o) ?? null,
+    formFields: ([req]) => cards.formFields(req),
+    formValues: ([steps]) => cards.formValues(steps),
+    elicitationResolved: ([actions]) => actions.map((action) => cards.elicitationResolved({ action })),
   },
   'composer.json': {
     // ops: ['set', sid, text] | ['prune', [liveSid]] on a fresh store; returns the drafts after each op.
