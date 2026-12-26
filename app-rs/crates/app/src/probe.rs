@@ -9,6 +9,7 @@ use crate::workspace::Workspace;
 use gpui::{AnyWindowHandle, App, AsyncApp, Entity, Keystroke, Modifiers};
 use std::time::Duration;
 use studio_core::composer::Popup;
+use studio_core::thread::ThreadItem;
 
 struct P {
     w: AnyWindowHandle,
@@ -122,9 +123,14 @@ pub fn run(cx: &mut App) {
             return;
         };
         let mut p = P { w, ws, composer, failed: 0, passed: 0 };
-        steps(&mut p, cx).await;
+        if std::env::var("AGENT_STUDIO_PROBE").as_deref() == Ok("cards") {
+            card_steps(&mut p, cx).await;
+        } else {
+            steps(&mut p, cx).await;
+        }
         eprintln!("[probe] {} passed, {} failed", p.passed, p.failed);
         let failed = p.failed;
+        cx.update(|cx| p.ws.update(cx, |ws, _| ws.probe_shutdown()));
         cx.update(|cx| cx.quit());
         if failed > 0 {
             std::process::exit(1);
@@ -136,6 +142,8 @@ pub fn run(cx: &mut App) {
 async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let mac = cfg!(target_os = "macos");
     let m = |k: &str| if mac { format!("cmd-{k}") } else { format!("ctrl-{k}") };
+    // The demo opens "M1 thread demo" (8 items) once all demo sessions are seeded.
+    p.until_long(cx, "M1 demo session open", |p, cx| p.ws.read(cx).probe_thread().1 >= 8).await;
     p.wait(cx, 100).await;
     let base = cx.update(|cx| p.users(cx).len());
 
@@ -350,4 +358,207 @@ async fn steps(p: &mut P, cx: &mut AsyncApp) {
         .await;
         p.expect(cx, "CMD-006 composer empty", |p, cx| p.text(cx).is_empty());
     }
+}
+
+// ── AGENT_STUDIO_PROBE=cards (M3) ────────────────────────────────────────────
+
+fn last_reply(items: &[ThreadItem]) -> String {
+    items.iter().rev().find_map(|i| if let ThreadItem::Assistant { text, .. } = i { Some(text.clone()) } else { None }).unwrap_or_default()
+}
+
+fn open_form(items: &[ThreadItem]) -> Option<String> {
+    items.iter().rev().find_map(|i| match i {
+        ThreadItem::Elicitation { request_id, resolved: None, .. } => Some(request_id.clone()),
+        _ => None,
+    })
+}
+
+impl P {
+    async fn open(&mut self, cx: &mut AsyncApp, name: &str) {
+        for _ in 0..150 {
+            let ok = cx.update(|cx| {
+                let ws = self.ws.clone();
+                self.w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.probe_select_name(name, window, cx))).unwrap_or(false)
+            });
+            if ok {
+                self.wait(cx, 300).await;
+                return self.check(&format!("open session {name:?}"), true, "");
+            }
+            self.wait(cx, 100).await;
+        }
+        self.check(&format!("open session {name:?}"), false, "not listed");
+    }
+
+    fn items(&self, cx: &App) -> Vec<ThreadItem> {
+        self.ws.read(cx).probe_items()
+    }
+
+    /// Poll `f` for up to 15 s (the demo seeding runs while the probe starts).
+    async fn until_long(&mut self, cx: &mut AsyncApp, what: &str, f: impl Fn(&P, &mut App) -> bool) {
+        for _ in 0..150 {
+            if cx.update(|cx| f(self, cx)) {
+                return self.check(what, true, "");
+            }
+            self.wait(cx, 100).await;
+        }
+        let detail = cx.update(|cx| format!("items={:?}", self.items(cx).iter().map(|i| i.id().to_string()).collect::<Vec<_>>()));
+        self.check(what, false, &detail);
+    }
+}
+
+async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
+    let tv = cx.update(|cx| p.ws.read(cx).probe_thread_view());
+
+    // PERM-005: pick options, type a note, Submit → the agent gets the answers.
+    p.open(cx, "M3 question form").await;
+    p.until_long(cx, "PERM-005 form is open", |p, cx| open_form(&p.items(cx)).is_some()).await;
+    let rid = cx.update(|cx| open_form(&p.items(cx))).unwrap_or_default();
+    p.wait(cx, 300).await; // drawn once: the text field exists
+    cx.update(|cx| {
+        tv.update(cx, |tv, cx| {
+            tv.form_pick(&rid, "question_0", "tree-sitter", false, cx);
+            tv.form_pick(&rid, "question_0", "syntect", false, cx);
+            tv.form_pick(&rid, "question_1", "macOS", true, cx);
+            tv.form_pick(&rid, "question_1", "Linux", true, cx);
+            tv.form_pick(&rid, "question_1", "Linux", true, cx);
+        })
+    });
+    let input = cx.update(|cx| tv.read(cx).form_input(&rid, "question_1_other"));
+    p.check("PERM-005 text field exists", input.is_some(), "");
+    if let Some(st) = input {
+        cx.update(|cx| {
+            let _ = p.w.update(cx, |_, window, cx| st.update(cx, |s, cx| s.set_value("ship it", window, cx)));
+        });
+    }
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.form_submit(&rid, cx)));
+    p.until(cx, "PERM-005 card reads Answered", |p, cx| {
+        p.items(cx).iter().any(|i| matches!(i, ThreadItem::Elicitation { request_id, resolved: Some(r), .. } if *request_id == rid && studio_core::cards::elicitation_resolved(r) == "Answered"))
+    })
+    .await;
+    p.until(cx, "PERM-005 agent got the answers", |p, cx| {
+        last_reply(&p.items(cx))
+            == r#"Form answer: {"action":"accept","content":{"question_0":"syntect","question_1":["macOS"],"question_1_other":"ship it"}}"#
+    })
+    .await;
+    // Skip on a second form.
+    cx.update(|cx| p.ws.update(cx, |ws, cx| ws.probe_prompt("form", cx)));
+    p.until_long(cx, "PERM-005 second form open", |p, cx| open_form(&p.items(cx)).is_some_and(|r| r != rid)).await;
+    let rid2 = cx.update(|cx| open_form(&p.items(cx))).unwrap_or_default();
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.form_skip(&rid2, cx)));
+    p.until(cx, "PERM-005 Skip declines and the turn goes on", |p, cx| last_reply(&p.items(cx)) == r#"Form answer: {"action":"decline"}"#)
+        .await;
+
+    // PERM-001/002/003: the plan permission shows its markdown; answering resolves it.
+    p.open(cx, "M3 plan approval").await;
+    p.until_long(cx, "PERM-003 permission with a plan is open", |p, cx| {
+        p.items(cx).iter().any(|i| matches!(i, ThreadItem::Permission { resolved: None, .. }))
+    })
+    .await;
+    let (prid, pix) = cx
+        .update(|cx| {
+            p.items(cx).iter().enumerate().find_map(|(ix, i)| match i {
+                ThreadItem::Permission { request_id, resolved: None, .. } => Some((request_id.clone(), ix)),
+                _ => None,
+            })
+        })
+        .unwrap_or_default();
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.select_row(pix, cx)));
+    p.expect(cx, "PERM-003 plan markdown is selectable (title, heading, table cells)", |_, cx| {
+        let t = tv.read(cx).selected_text();
+        t.starts_with("Ready to code?\nPlan: syntax highlighting\n")
+            && t.contains("Step\tRisk")
+            && t.contains("streaming\tre-highlight cost")
+    });
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.set_selection(None, cx)));
+    cx.update(|cx| {
+        tv.update(cx, |_, cx| {
+            cx.emit(crate::thread_view::ThreadEvent::Answer { request_id: prid.clone(), option: Some("acceptEdits".into()) })
+        })
+    });
+    p.until(cx, "PERM-002 card reads the option name", |p, cx| {
+        p.items(cx).iter().any(|i| match i {
+            ThreadItem::Permission { request_id, request, resolved: Some(r), .. } if *request_id == prid => {
+                studio_core::cards::permission_resolved(request, r) == "Answered: Yes, and auto-accept edits"
+            }
+            _ => false,
+        })
+    })
+    .await;
+    p.until(cx, "PERM-001 the agent got the option", |p, cx| last_reply(&p.items(cx)) == "Plan answer: acceptEdits").await;
+
+    // TOOL-001…006, CHAT-013/014 on the tool demo.
+    p.open(cx, "M3 tool cards").await;
+    p.until_long(cx, "TOOL-* tool demo finished", |p, cx| last_reply(&p.items(cx)).starts_with("Done:")).await;
+    p.wait(cx, 300).await;
+    p.expect(cx, "CHAT-014 no Working row when idle", |_, cx| !tv.read(cx).probe_state().0);
+    p.expect(cx, "CHAT-013 a thought from history has no timing (\"Thinking\")", |p, cx| {
+        p.items(cx).iter().any(|i| matches!(i, ThreadItem::Thought { started_at: None, ended_at: None, .. }))
+    });
+    // A live turn: arrival times give "Thought for Ns".
+    let before = cx.update(|cx| p.items(cx).len());
+    cx.update(|cx| p.ws.update(cx, |ws, cx| ws.probe_prompt("demo-tools", cx)));
+    p.until_long(cx, "CHAT-013 live thought pulses while working", |_, cx| tv.read(cx).probe_state().1.is_some()).await;
+    p.until_long(cx, "live demo-tools turn finished", move |p, cx| {
+        let items = p.items(cx);
+        items.len() > before && last_reply(&items[before..]).starts_with("Done:")
+    })
+    .await;
+    p.expect(cx, "CHAT-013 live thought reads \"Thought for 1s\"", |p, cx| {
+        p.items(cx).iter().rev().find_map(|i| match i {
+            ThreadItem::Thought { started_at, ended_at, .. } => Some(studio_core::cards::thought_label(
+                false,
+                started_at.as_ref().and_then(|n| n.as_f64()),
+                ended_at.as_ref().and_then(|n| n.as_f64()),
+            )),
+            _ => None,
+        }) == Some("Thought for 1s".into())
+    });
+    p.expect(cx, "CHAT-013 no live thought once idle", |_, cx| tv.read(cx).probe_state().1.is_none());
+    p.expect(cx, "TOOL-006 one plan card, entries replaced in place", |p, cx| {
+        let items = p.items(cx);
+        let plans: Vec<_> = items.iter().filter(|i| matches!(i, ThreadItem::Plan { .. })).collect();
+        plans.len() == 1
+            && matches!(plans[0], ThreadItem::Plan { entries, .. } if studio_core::cards::plan_entries(entries).iter().filter(|e| e.done).count() == 2)
+    });
+    let edit = cx.update(|cx| {
+        p.items(cx).iter().enumerate().find_map(|(ix, i)| match i {
+            ThreadItem::Tool { id, tool_kind: Some(k), .. } if k == "edit" => Some((id.clone(), ix)),
+            _ => None,
+        })
+    });
+    let Some((eid, eix)) = edit else { return p.check("TOOL-004 edit card exists", false, "") };
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.select_row(eix, cx)));
+    p.expect(cx, "TOOL-001 collapsed card selects only its basename title", |_, cx| tv.read(cx).selected_text() == "Edit parser.rs");
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.toggle_tool(&eid, cx)));
+    p.wait(cx, 200).await;
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.select_row(eix, cx)));
+    p.expect(cx, "TOOL-004 expanded diff: path + every line, selectable", |_, cx| {
+        let t = tv.read(cx).selected_text();
+        t.starts_with("Edit parser.rs\n/tmp/demo/src/parser.rs\n/// Parses `key = value`; CRLF endings are ignored.\npub fn parse_line")
+            && t.contains("    let line = line.trim_end_matches('\\r');")
+    });
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.toggle_tool(&eid, cx)));
+    let run = cx.update(|cx| {
+        p.items(cx).iter().enumerate().find_map(|(ix, i)| match i {
+            ThreadItem::Tool { id, status, tool_kind: Some(k), .. } if k == "execute" => Some((id.clone(), ix, status.clone())),
+            _ => None,
+        })
+    });
+    if let Some((rid, rix, status)) = run {
+        p.check("TOOL-002 failed command is failed", status == "failed", &status);
+        cx.update(|cx| tv.update(cx, |tv, cx| tv.toggle_tool(&rid, cx)));
+        p.wait(cx, 200).await;
+        cx.update(|cx| tv.update(cx, |tv, cx| tv.select_row(rix, cx)));
+        p.expect(cx, "TOOL-005 output body is selectable", |_, cx| tv.read(cx).selected_text().ends_with("error: test failed"));
+    }
+
+    // CHAT-009: code blocks are highlighted (and served from the cache after).
+    p.open(cx, "M3 code & tables").await;
+    p.until_long(cx, "CHAT-009 code demo loaded", |p, cx| last_reply(&p.items(cx)).contains("```rust")).await;
+    p.wait(cx, 300).await;
+    let n = cx.update(|cx| tv.read(cx).probe_state().2);
+    p.check("CHAT-009 code blocks highlighted", n >= 4, &format!("{n} computed"));
+    p.wait(cx, 300).await;
+    let n2 = cx.update(|cx| tv.read(cx).probe_state().2);
+    p.check("CHAT-009 redraw uses the cache", n2 == n, &format!("{n} → {n2}"));
 }

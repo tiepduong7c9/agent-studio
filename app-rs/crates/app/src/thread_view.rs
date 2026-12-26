@@ -193,6 +193,22 @@ impl ThreadView {
         self.set_selection(Some(Selection { anchor: SelPos::new(r, f, 0), head: SelPos::new(r, f, len) }), cx);
     }
 
+    /// Probe: select all selectable text of row `ix`.
+    #[cfg(feature = "screenshot")]
+    pub fn select_row(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let f = self.fragments(ix);
+        if let Some(last) = f.last() {
+            let s = Selection { anchor: SelPos::new(ix, 0, 0), head: SelPos::new(ix, f.len() - 1, last.text.len()) };
+            self.set_selection(Some(s), cx);
+        }
+    }
+
+    /// Probe: ("Working…" shown, the live thought id, highlights computed).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_state(&self) -> (bool, Option<String>, usize) {
+        (self.live.show_working, self.live.live_thought.clone(), self.highlights.computed())
+    }
+
     /// Expand every tool card with a body and scroll to the end (screenshots, M3).
     #[cfg(feature = "screenshot")]
     pub fn expand_all_tools(&mut self, cx: &mut Context<Self>) {

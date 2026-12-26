@@ -435,6 +435,39 @@ impl Workspace {
     }
 
     #[cfg(feature = "screenshot")]
+    pub fn probe_thread_view(&self) -> Entity<ThreadView> {
+        self.thread_view.clone()
+    }
+
+    #[cfg(feature = "screenshot")]
+    pub fn probe_items(&self) -> Vec<ThreadItem> {
+        self.thread.thread_items().to_vec()
+    }
+
+    /// Probe: open the session called `name`; false if there is none.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_select_name(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(sid) = self.sessions.iter().find(|m| m.name == name).map(|m| m.id.clone()) else { return false };
+        // The demo's late "open the M1 session" must not switch away.
+        self.named = true;
+        self.select(sid, window, cx);
+        true
+    }
+
+    /// Probe: stop the sandbox daemon and remove its folder now (the probe
+    /// exits the process without the normal quit path).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_shutdown(&mut self) {
+        drop(self._sandbox.take());
+    }
+
+    /// Probe: send `text` to the open session as a prompt.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_prompt(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.composer_event(&ComposerEvent::Prompt(json!([{ "type": "text", "text": text }])), cx);
+    }
+
+    #[cfg(feature = "screenshot")]
     pub fn probe_composer(&self) -> Entity<Composer> {
         self.composer.clone()
     }

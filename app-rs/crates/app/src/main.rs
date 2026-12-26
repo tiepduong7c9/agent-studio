@@ -214,7 +214,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if std::env::var("AGENT_STUDIO_PROBE").as_deref() == Ok("composer") {
+        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards")) {
             probe::run(cx);
         }
     });

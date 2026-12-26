@@ -161,14 +161,8 @@ impl ThreadView {
             })
             .child(status_el)
             .when(tc.has_content, |d| {
-                d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(13.), rgb(DIM))).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        Self::toggle_in(&mut this.expanded_tools, &key);
-                        this.selection = None;
-                        this.list.remeasure_items(ix..ix + 1);
-                        cx.notify();
-                    },
-                ))
+                d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(13.), rgb(DIM)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_tool(&key, cx)))
             });
 
         let mut body = div().flex().flex_col().gap(px(6.)).px(px(9.)).pb(px(9.));
@@ -491,16 +485,7 @@ impl ThreadView {
                                 .when_some(o.description.clone(), |d, desc| {
                                     d.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(format!("— {desc}")))
                                 })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(form) = this.forms.get_mut(&rid) {
-                                        if multi {
-                                            form.values.toggle(&key, &val);
-                                        } else {
-                                            form.values.set(&key, Value::String(val.clone()));
-                                        }
-                                    }
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(move |this, _, _, cx| this.form_pick(&rid, &key, &val, multi, cx))),
                         );
                     }
                 }
@@ -526,7 +511,6 @@ impl ThreadView {
             fields_el = fields_el.child(fe);
         }
         let (rid, rid2) = (request_id.clone(), request_id.clone());
-        let keys: Vec<String> = fields.iter().filter(|f| f.kind == FieldKind::Text).map(|f| f.key.clone()).collect();
         c.child(fields_el)
             .child(
                 div()
@@ -535,28 +519,59 @@ impl ThreadView {
                     .child(
                         crate::workspace::button(SharedString::from(format!("{request_id}-submit")), "Submit", ACCENT)
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let Some(form) = this.forms.get(&rid) else { return };
-                                let mut values = form.values.clone();
-                                for k in &keys {
-                                    if let Some(st) = form.inputs.get(k) {
-                                        let v = st.read(cx).value().to_string();
-                                        if !v.is_empty() {
-                                            values.set(k, Value::String(v));
-                                        }
-                                    }
-                                }
-                                cx.emit(ThreadEvent::Elicit { request_id: rid.clone(), response: values.accept() });
-                            })),
+                            .on_click(cx.listener(move |this, _, _, cx| this.form_submit(&rid, cx))),
                     )
                     .child(
                         crate::workspace::button(SharedString::from(format!("{request_id}-skip")), "Skip", DIM)
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(ThreadEvent::Elicit { request_id: rid2.clone(), response: logic::decline() })
-                            })),
+                            .on_click(cx.listener(move |this, _, _, cx| this.form_skip(&rid2, cx))),
                     ),
             )
             .into_any_element()
+    }
+
+    /// TOOL-003: expand / collapse a tool card.
+    pub fn toggle_tool(&mut self, id: &str, cx: &mut Context<Self>) {
+        Self::toggle_in(&mut self.expanded_tools, id);
+        self.selection = None;
+        if let Some(ix) = self.rows.iter().position(|r| r.item.id() == id) {
+            self.list.remeasure_items(ix..ix + 1);
+        }
+        cx.notify();
+    }
+
+    /// A radio (`multi` false) or checkbox option was clicked.
+    pub fn form_pick(&mut self, request_id: &str, key: &str, value: &str, multi: bool, cx: &mut Context<Self>) {
+        if let Some(form) = self.forms.get_mut(request_id) {
+            if multi {
+                form.values.toggle(key, value);
+            } else {
+                form.values.set(key, Value::String(value.to_string()));
+            }
+        }
+        cx.notify();
+    }
+
+    /// The text field `key` of an open form (created when the form is drawn).
+    pub fn form_input(&self, request_id: &str, key: &str) -> Option<Entity<TextareaState>> {
+        self.forms.get(request_id)?.inputs.get(key).cloned()
+    }
+
+    /// Submit: the picked options plus every non-empty text field.
+    pub fn form_submit(&mut self, request_id: &str, cx: &mut Context<Self>) {
+        let Some(form) = self.forms.get(request_id) else { return };
+        let mut values = form.values.clone();
+        for (k, st) in &form.inputs {
+            let v = st.read(cx).value().to_string();
+            if !v.is_empty() {
+                values.set(k, Value::String(v));
+            }
+        }
+        cx.emit(ThreadEvent::Elicit { request_id: request_id.to_string(), response: values.accept() });
+    }
+
+    /// Skip declines; the turn goes on (PERM-005).
+    pub fn form_skip(&mut self, request_id: &str, cx: &mut Context<Self>) {
+        cx.emit(ThreadEvent::Elicit { request_id: request_id.to_string(), response: logic::decline() });
     }
 }
