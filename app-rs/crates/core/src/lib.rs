@@ -1,0 +1,8 @@
+//! Pure app logic and models for the Agent Studio app: no GPUI, no IO.
+//! Everything here is covered by `cargo test` (unit tests + the shared JSON
+//! fixtures in docs/rewrite/fixtures).
+
+pub mod file_refs;
+pub mod markdown;
+pub mod selection;
+pub mod thread;

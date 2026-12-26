@@ -6,7 +6,7 @@ pub mod attach;
 pub mod client;
 pub mod engine;
 pub mod sandbox;
-pub mod thread;
+pub use studio_core::thread;
 pub mod wire;
 
 pub use api::{SessionMeta, Snapshot};

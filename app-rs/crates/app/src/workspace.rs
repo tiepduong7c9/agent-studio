@@ -168,7 +168,7 @@ impl Workspace {
             Msg::Snapshot(sid, snap) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match snap {
-                        Some(s) => self.thread.apply_snapshot(s),
+                        Some(s) => drop(self.thread.apply_snapshot(s)),
                         None => self.status = Some("Session not found".into()),
                     }
                     self.refresh_rows();
@@ -247,7 +247,7 @@ impl Workspace {
 
     fn answer(&mut self, request_id: String, option: Option<String>, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
-        self.thread.resolve_permission(&request_id, option.as_deref());
+        let _ = self.thread.resolve_permission(&request_id, option.as_deref());
         self.refresh_rows();
         cx.notify();
         let c = self.client.clone();

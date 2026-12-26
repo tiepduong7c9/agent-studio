@@ -1,0 +1,15 @@
+[package]
+name = "studio_core"
+description = "Agent Studio app logic and models: thread model, markdown block model, file refs, selection. No GPUI, no IO."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The directory is crates/core (PLAN.md §2.1); the crate can't be called `core`.
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false }

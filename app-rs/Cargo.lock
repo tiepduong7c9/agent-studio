@@ -1193,6 +1193,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "studio_core",
 ]
 
 [[package]]
@@ -4745,6 +4746,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "studio_core"
+version = "0.1.0"
+dependencies = [
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
