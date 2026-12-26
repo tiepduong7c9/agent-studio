@@ -1166,7 +1166,7 @@ Conventions used below:
 - **Uses:** renderer only
 
 ### COMP-006 Prompt history with Up / Down
-- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<`); at the oldest entry Up is swallowed; typing resets the position.
+- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<` or `[Agent Studio]`); at the oldest entry Up is swallowed; typing resets the position.
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`promptHistory`, `recallHistory`, `caretOnFirstLine`, `caretOnLastLine`)
 - **Uses:** renderer only
 
