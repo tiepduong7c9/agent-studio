@@ -21,8 +21,12 @@ Companion documents:
 - **GPUI:** "hard in GPUI" marks features that rely on web technology (webviews/iframes,
   Monaco, xterm.js, Mermaid, PDF/video in Chromium, rich HTML/CSS markdown rendering).
 - The app has a compile-time flag `SESSIONS_SIDEBAR = false` (App.tsx). Features only reachable
-  with it on are inventoried but marked as such (e.g. ROSTER-015/016, SESS-005); decide
-  whether to port them.
+  with it on, or not reachable at all, are inventoried for completeness.
+- **Dropped — not ported** (decision 2026-12-25): SESS-003 (new-session pane), SESS-005 (resume
+  from disk history), ROSTER-015 (old sessions sidebar), ROSTER-016 (old sidebar search) and
+  PROJ-006 (close a workspace). All are unreachable in today's Electron app. Their headings say
+  "DROPPED (not ported)", their IDs are kept (nothing renumbers) and their acceptance tests are
+  skipped. The Electron code stays as it is.
 
 ## Counts
 
@@ -32,7 +36,7 @@ Companion documents:
 | 2. Sessions, roster, board, agents, accounts | SESS 14, ROSTER 16, BOARD 13, TAG 6, AGENT 7, CHAR 7, ACCT 7, LINK 5 | 75 |
 | 3. Chat thread and composer | CHAT 23, MEDIA 10, TOOL 6, PERM 6, COMP 9, CMD 7, MODEL 5, MCP 8, STUDIO 8 | 82 |
 | 4. Projects, files, editors, git, terminal, browser, SSH, skills | PROJ 7, FILE 15, EDIT 18, GIT 12, TERM 8, BROW 3, SSH 12, SKILL 13 | 88 |
-| **Total** | | **312** |
+| **Total** | | **312** (307 to port, 5 dropped) |
 
 ## Hard in GPUI (29)
 
@@ -62,7 +66,7 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 |---|---|---|
 | `tests/engine/wire.test.mjs` + `fixtures/wire-values.json` | byte-exact wire encoding/framing | (protocol §2) |
 | `tests/engine/sessions.contract.test.mjs` | daemon start/handshake, create/list/snapshot/events/seq, prompt, permission, cancel, error, usage, mode/model/effort, titles, rename, regenerate, conversations (/new, /resume), restart, controller, persistence across daemon restart, kill | SESS-001, SESS-004, SESS-007…SESS-012, CHAT-001, CHAT-003, CHAT-004, PERM-001, PERM-002, COMP-002, COMP-003, COMP-009, CMD-004…CMD-006, MODEL-001, MODEL-002, MODEL-004, CHAT-017, SSH-005 (connect-info) |
-| `tests/engine/agents.contract.test.mjs` | agents (create/open/update/delete, auto mode, homes), agent tasks + git worktrees, accounts, usage, studio MCP relay, projects, skills | AGENT-001…AGENT-007, PERM-006, ACCT-002, ACCT-003 (login command), ACCT-004 (getUsage), STUDIO-001, SESS-005 (listProjects), SKILL-003, SKILL-005, MCP-005 |
+| `tests/engine/agents.contract.test.mjs` | agents (create/open/update/delete, auto mode, homes), agent tasks + git worktrees, accounts, usage, studio MCP relay, projects, skills | AGENT-001…AGENT-007, PERM-006, ACCT-002, ACCT-003 (login command), ACCT-004 (getUsage), STUDIO-001, engine `listProjects` (its UI, SESS-005, is dropped), SKILL-003, SKILL-005, MCP-005 |
 | `fixtures/needs-you.json` | needs-you lanes / attention model | ROSTER-003, ROSTER-011, ROSTER-012, ROSTER-014, WIN-007, WIN-010, NAV-018, BOARD-007 |
 | `fixtures/roster-groups.json` | Team grouping | ROSTER-005, ROSTER-006, ROSTER-007 |
 | `fixtures/recent-sessions.json` | recent sessions | ROSTER-008, ROSTER-013, PREF-003 |
@@ -96,7 +100,7 @@ SSH provisioning against a real host, and anything needing real Claude.
   to the agent as text.
 - No single-instance lock, URL protocol, tray icon or saved window bounds; no custom app menu
   (Electron's default menu).
-- No UI closes a workspace (PROJ-006); the remote folder picker is only reachable from the
+- No UI closes a workspace (PROJ-006, dropped); the remote folder picker is only reachable from the
   command palette; `STUDIO_DEMO_SESSIONS` is read by no renderer code; SSH has no host-key
   verification (SSH-002).
 - `codicon-root-folder` is missing from the trimmed codicon.css (empty icon in the palette's
@@ -489,7 +493,8 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Where:** `src/renderer/src/App.tsx` (`browseLocalForSession`), `src/renderer/src/components/CommandPalette.tsx`, `src/renderer/src/components/RemoteFolderPicker.tsx`
 - **Uses:** `window.studio.openLocalProject`; then `acp:create` → engine `create`
 
-### SESS-003 New-session pane with first prompt (dormant)
+### SESS-003 New-session pane with first prompt (dormant) — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (decision 2026-12-25). It is unreachable in the Electron app today; its code stays there. Keep the ID; do not reuse it.
 - **What:** A "New session in <folder> with Agent" pane with a "Pitch your idea" textarea; Enter (without Shift) or Send creates a session in the workspace, opens its chat, closes the pane and sends the text as the first prompt. Disabled ("Open a folder to start") with no folder; a "Folder" button opens the local folder picker. The Agent/Auto/Approvals/Branch chips are static. No current code path opens a `new-chat` tab, so the pane is unreachable in the shipped UI.
 - **Where:** `src/renderer/src/components/ChatCard.tsx`, `src/renderer/src/components/EditorArea.tsx`, `src/renderer/src/App.tsx` (`createSession`), `src/renderer/src/tabs-store.ts` (`newChatTabId`)
 - **Uses:** `acp:create` → engine `create`; `window.studio.acp.prompt` → `acp:prompt` → engine `prompt`
@@ -499,7 +504,8 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Where:** `src/renderer/src/App.tsx` (`openChat`, `OPEN_SESSION_EVENT` listener, `onNotificationActivate`), `src/renderer/src/components/AppMessageCard.tsx`
 - **Uses:** `window.studio.onNotificationActivate` ← `app:notification-activate`; `window.studio.ensureProjectForSession`; attach happens in the chat view (`acp:attach` → engine `snapshot`)
 
-### SESS-005 Resume a past conversation from disk history
+### SESS-005 Resume a past conversation from disk history — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (decision 2026-12-25). It is unreachable in the Electron app today; its code stays there. Keep the ID; do not reuse it.
 - **What:** A history row ("Resume this conversation") creates a new live session in the project's folder named after the conversation title, then resumes that Claude conversation into it and opens the chat. History = conversations under `~/.claude/projects` on each connected host that no live session is backing (matched by `acpSessionId`), newest `mtime` first. Only reachable from the legacy sessions sidebar (ROSTER-015), which is switched off.
 - **Where:** `src/renderer/src/App.tsx` (`openConversation`), `src/renderer/src/components/SessionsPanel.tsx` (`ConvRow`)
 - **Uses:** `acp:create` → engine `create({cwd,name})`; `window.studio.acp.resumeConversation` → `acp:resumeConversation` → engine `resumeConversation`
@@ -622,12 +628,14 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Where:** `src/renderer/src/App.tsx`, `src/renderer/src/components/ActivityBar.tsx`, `src/renderer/src/components/SessionsBoard.tsx` (`useBoardNeedsCount`), `src/main/ipc.ts`
 - **Uses:** `window.studio.setBadgeCount` → `app:badge` (`app.setBadgeCount`)
 
-### ROSTER-015 Legacy sessions sidebar (disabled)
+### ROSTER-015 Legacy sessions sidebar (disabled) — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (decision 2026-12-25). It is unreachable in the Electron app today; its code stays there. Keep the ID; do not reuse it.
 - **What:** A left sidebar (behind `SESSIONS_SIDEBAR = false`, currently off) with header buttons Search / New Session / Manage remote hosts and sections Needs you, Working, Pinned, Later, Recent (shown in that order, each with a count, collapsible by clicking the header). Needs you sorts waiting, then exited, then done, then by activity; Later = manually marked unread idle sessions; Recent merges idle + suspended sessions and on-disk history by time. Sections show 4 rows (Recent 10) then "Show N more"/"Show less". Rows show title, controller badge, up to 2 capture badges (+N), alarm icon, working green dot or blue unread dot, tag icon, folder, worktree chip, host, relative time. Offline pinned remote sessions appear dimmed ("reconnect"); empty state offers Open Folder / Connect SSH…; a collapsible Customizations list (Skills, Tags, Ticket Patterns, About).
 - **Where:** `src/renderer/src/components/SessionsPanel.tsx`, `src/renderer/src/App.tsx` (`SESSIONS_SIDEBAR`)
 - **Uses:** same as board/tags; `window.studio.getVersion`
 
-### ROSTER-016 Legacy sidebar search
+### ROSTER-016 Legacy sidebar search — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (decision 2026-12-25). It is unreachable in the Electron app today; its code stays there. Keep the ID; do not reuse it.
 - **What:** In the legacy sidebar the search box filters all sections by title, full cwd, host label, captured PR/ticket id or badge label, and tag name (history rows by title/cwd/host). Searching opens all sections and lifts row limits; "No matching sessions" when empty; Escape clears, then closes the box.
 - **Where:** `src/renderer/src/components/SessionsPanel.tsx`
 - **Uses:** renderer only
@@ -1360,7 +1368,8 @@ chat / composer → area 3.
 - **Where:** `src/renderer/src/App.tsx` (`activeWorkspace`), `src/renderer/src/workspace.ts` (`sessionInWorkspace`, `workspaceForSession`), `src/renderer/src/components/RightPanel.tsx`
 - **Uses:** renderer only
 
-### PROJ-006 Close a workspace
+### PROJ-006 Close a workspace — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (decision 2026-12-25). It is unreachable in the Electron app today; its code stays there. Keep the ID; do not reuse it.
 - **What:** Main can close one workspace (drops its provider; an SSH host's connection stays up), and the renderer then drops every tab belonging to that workspace. No UI currently calls it: `closeWorkspace` in `App.tsx` is defined but never wired to a control.
 - **Where:** `src/main/ipc.ts`, `src/main/provider-registry.ts` (`close`), `src/renderer/src/App.tsx`, `src/renderer/src/tabs-store.ts` (`pruneWorkspace`)
 - **Uses:** `window.studio.closeProject` → `project:close`

@@ -23,6 +23,17 @@ test('every feature has one acceptance test, in the same order', () => {
   assert.deepEqual(acceptance, features);
 });
 
+test('dropped features are the same in both docs and each is marked', () => {
+  const DROPPED = ['SESS-003', 'SESS-005', 'ROSTER-015', 'ROSTER-016', 'PROJ-006'];
+  const dropped = (text) => [...text.matchAll(/^### ([A-Z]+-\d{3}) .* — DROPPED \(not ported\)$/gm)].map((m) => m[1]);
+  const f = read('FEATURES.md');
+  const a = read('ACCEPTANCE.md');
+  assert.deepEqual(dropped(f), DROPPED);
+  assert.deepEqual(dropped(a), DROPPED);
+  assert.equal([...f.matchAll(/— DROPPED \(not ported\)\n- \*\*Status:\*\* Dropped — not ported/g)].length, DROPPED.length);
+  assert.equal([...a.matchAll(/— DROPPED \(not ported\)\n\*\*SKIP — dropped, not ported\.\*\*/g)].length, DROPPED.length);
+});
+
 test('IDs named in FEATURES.md tables and lists exist', () => {
   const text = read('FEATURES.md');
   const head = text.slice(0, text.indexOf('\n# 1 '));
