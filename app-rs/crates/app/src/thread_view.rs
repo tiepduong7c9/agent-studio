@@ -39,8 +39,13 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 pub enum ThreadEvent {
-    Answer { request_id: String, option: Option<String> },
+    Answer {
+        request_id: String,
+        option: Option<String>,
+    },
     OpenFile(FileMatch),
+    /// CHAT-021: quote the selected text into the composer.
+    Mention(String),
 }
 
 impl EventEmitter<ThreadEvent> for ThreadView {}
@@ -125,6 +130,18 @@ impl ThreadView {
         let s = Selection { anchor: SelPos::new(r, n.saturating_sub(2), 0), head: SelPos::new(r + 1, 0, next_len.min(5)) };
         self.set_selection(Some(s), cx);
         eprintln!("[screenshot] selected: {:?}", self.selected_text());
+    }
+
+    /// Select one task-list line of the last markdown reply (screenshots, M2).
+    #[cfg(feature = "screenshot")]
+    pub fn select_in_last_reply(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = (0..self.rows.len()).rev().find(|&r| self.rows[r].blocks.as_ref().is_some_and(|b| b.len() > 3)) else {
+            return;
+        };
+        let frags = self.fragments(r);
+        let f = frags.iter().position(|f| f.text.contains("multi-line composer")).unwrap_or(0);
+        let len = frags.get(f).map_or(0, |x| x.text.len());
+        self.set_selection(Some(Selection { anchor: SelPos::new(r, f, 0), head: SelPos::new(r, f, len) }), cx);
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
@@ -274,6 +291,16 @@ impl ThreadView {
         if !t.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(t));
         }
+    }
+
+    /// CHAT-021 Mention: hand the (trimmed) selection to the composer and
+    /// drop the selection and popover.
+    pub fn mention_selection(&mut self, cx: &mut Context<Self>) {
+        let t = self.selected_text().trim().to_string();
+        if !t.is_empty() {
+            cx.emit(ThreadEvent::Mention(t));
+        }
+        self.set_selection(None, cx);
     }
 
     fn select_all(&mut self, _: &SelectAllText, _: &mut Window, cx: &mut Context<Self>) {
@@ -611,6 +638,11 @@ impl ThreadView {
                                     this.popover_hidden = true;
                                     cx.notify();
                                 })),
+                        )
+                        .child(
+                            crate::workspace::button("sel-mention", "@ Mention", TEXT)
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(|this, _, _, cx| this.mention_selection(cx))),
                         ),
                 ),
             )

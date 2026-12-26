@@ -5,9 +5,10 @@
 //! Each event goes through the incremental thread model; only the resulting
 //! `Delta` is handed to the thread view.
 
-use crate::input::{Submitted, TextInput};
+use crate::composer::{Composer, ComposerEvent};
 use crate::thread_view::{FileIndex, ThreadEvent, ThreadView};
 use crate::Startup;
+use engine_client::api::{Conversation, SkillRef};
 use engine_client::sandbox::Sandbox;
 use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
@@ -16,7 +17,7 @@ use gpui::{div, prelude::*, px, rgb, ClickEvent, Context, Entity, FontWeight, Hs
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
-use studio_core::thread::Delta;
+use studio_core::thread::{Delta, ThreadItem};
 use ui::theme::*;
 
 pub enum Msg {
@@ -27,6 +28,8 @@ pub enum Msg {
     Error(String),
     Disconnected,
     Select(String),
+    Skills(String, Vec<SkillRef>),
+    Conversations(String, Vec<Conversation>),
 }
 
 pub struct Workspace {
@@ -40,9 +43,21 @@ pub struct Workspace {
     session_sub: Option<Subscription>,
     thread: SessionThread,
     thread_view: Entity<ThreadView>,
-    composer: Entity<TextInput>,
+    composer: Entity<Composer>,
     status: Option<String>,
     select_first: bool,
+}
+
+/// Where the app keeps small state files until the prefs store (PLAN §2.4):
+/// `~/Library/Application Support/agent-studio-rs` on macOS, else
+/// `$XDG_CONFIG_HOME/agent-studio-rs` (default `~/.config`).
+pub fn app_data_dir() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
+    if cfg!(target_os = "macos") {
+        return Some(home.join("Library/Application Support/agent-studio-rs"));
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".config"));
+    Some(base.join("agent-studio-rs"))
 }
 
 fn bg_spawn(cx: &mut Context<Workspace>, f: impl FnOnce() + Send + 'static) {
@@ -110,24 +125,28 @@ impl Workspace {
             });
         }
 
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             while let Some(msg) = rx.next().await {
-                if this.update(cx, |this, cx| this.handle(msg, cx)).is_err() {
+                if this.update_in(cx, |this, window, cx| this.handle(msg, window, cx)).is_err() {
                     break;
                 }
             }
         })
         .detach();
 
-        let composer = cx.new(|cx| TextInput::new("Message Claude…  (Enter to send)", cx));
-        cx.subscribe(&composer, |this, _, ev: &Submitted, cx| this.send_prompt(ev.0.clone(), cx)).detach();
-        window.focus(&composer.read(cx).focus_handle_clone(), cx);
+        let recent_path = match &s.sandbox {
+            Some(sb) => Some(sb.root.join("recent-commands.json")),
+            None => app_data_dir().map(|d| d.join("recent-commands.json")),
+        };
+        let composer = cx.new(|cx| Composer::new(recent_path, window, cx));
+        cx.subscribe(&composer, |this, _, ev: &ComposerEvent, cx| this.composer_event(ev, cx)).detach();
 
         let thread_view = cx.new(ThreadView::new);
-        cx.subscribe(&thread_view, |this, _, ev: &ThreadEvent, cx| match ev {
+        cx.subscribe_in(&thread_view, window, |this, _, ev: &ThreadEvent, window, cx| match ev {
             ThreadEvent::Answer { request_id, option } => this.answer(request_id.clone(), option.clone(), cx),
             // The editor comes in Phase 4; until then a file link only logs (route stub).
             ThreadEvent::OpenFile(f) => eprintln!("[open-file] {} ({})", f.rel, f.abs),
+            ThreadEvent::Mention(text) => this.composer.update(cx, |c, cx| c.mention(text, window, cx)),
         })
         .detach();
 
@@ -162,9 +181,70 @@ impl Workspace {
             tv.apply(items, &d, cx);
             tv.set_working(working, cx);
         });
+        // Prompt history (COMP-006) only changes when user items do; streaming
+        // replaces the assistant tail, so skip the walk then.
+        let touches_user = d.removed.start == 0 || items[d.inserted_range()].iter().any(|i| matches!(i, ThreadItem::User { .. }));
+        if touches_user {
+            let hist = studio_core::composer::prompt_history(items);
+            self.composer.update(cx, |c, _| c.set_history(hist));
+        }
+        self.sync_composer(cx);
     }
 
-    fn handle(&mut self, msg: Msg, cx: &mut Context<Self>) {
+    /// Working/waiting, context meter, advertised commands, conversation id.
+    fn sync_composer(&mut self, cx: &mut Context<Self>) {
+        let t = &self.thread;
+        let status = t.claude_status.as_deref();
+        let (working, waiting) = (status == Some("working"), status == Some("waiting"));
+        let pct = t.usage.and_then(|u| u.percent());
+        let (commands, conv) = (t.commands.clone(), t.acp_session_id.clone());
+        self.composer.update(cx, |c, cx| c.set_state(working, waiting, pct, &commands, conv, cx));
+    }
+
+    fn composer_event(&mut self, ev: &ComposerEvent, cx: &mut Context<Self>) {
+        let Some(sid) = self.selected.clone() else { return };
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        match ev {
+            ComposerEvent::Prompt(blocks) => {
+                self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
+                let blocks = blocks.clone();
+                bg_spawn(cx, move || {
+                    if let Err(e) = c.prompt(&sid, blocks) {
+                        let _ = t.unbounded_send(Msg::Error(e.message));
+                    }
+                });
+            }
+            ComposerEvent::Cancel => self.stop(cx),
+            ComposerEvent::NewConversation => bg_spawn(cx, move || {
+                if let Err(e) = c.new_conversation(&sid) {
+                    let _ = t.unbounded_send(Msg::Error(e.message));
+                }
+            }),
+            ComposerEvent::Resume(id) => {
+                self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
+                let id = id.clone();
+                bg_spawn(cx, move || {
+                    if let Err(e) = c.resume_conversation(&sid, &id) {
+                        let _ = t.unbounded_send(Msg::Error(e.message));
+                    }
+                });
+            }
+            ComposerEvent::LoadSkills => {
+                let cwd = self.selected_meta().map(|m| m.cwd.clone()).unwrap_or_default();
+                bg_spawn(cx, move || {
+                    let all = c.list_skills(Some(&cwd)).unwrap_or_default();
+                    let mine = studio_core::composer::skills_for_project(&all, &cwd);
+                    let _ = t.unbounded_send(Msg::Skills(sid, mine));
+                });
+            }
+            ComposerEvent::LoadConversations => bg_spawn(cx, move || {
+                let list = c.list_conversations(&sid).unwrap_or_default();
+                let _ = t.unbounded_send(Msg::Conversations(sid, list));
+            }),
+        }
+    }
+
+    fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
             match &msg {
                 Msg::Sessions(l) => eprintln!("[ui] sessions: {}", l.len()),
@@ -174,6 +254,8 @@ impl Workspace {
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Disconnected => eprintln!("[ui] disconnected"),
                 Msg::Select(s) => eprintln!("[ui] select {s}"),
+                Msg::Skills(s, l) => eprintln!("[ui] skills {s}: {}", l.len()),
+                Msg::Conversations(s, l) => eprintln!("[ui] conversations {s}: {}", l.len()),
             }
         }
         match msg {
@@ -184,10 +266,12 @@ impl Workspace {
                     kb.cmp(ka)
                 });
                 self.sessions = list;
+                let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
+                self.composer.update(cx, |c, _| c.prune_drafts(&live));
                 if self.select_first && self.selected.is_none() {
                     if let Some(first) = self.sessions.first().map(|m| m.id.clone()) {
                         self.select_first = false;
-                        self.select(first, cx);
+                        self.select(first, window, cx);
                     }
                 }
             }
@@ -198,6 +282,7 @@ impl Workspace {
                         None => {
                             let working = self.thread.is_working();
                             self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
+                            self.sync_composer(cx);
                         }
                     }
                 }
@@ -221,15 +306,27 @@ impl Workspace {
             }
             Msg::Error(e) => self.status = Some(e),
             Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect yet)".into()),
-            Msg::Select(sid) => self.select(sid, cx),
+            Msg::Select(sid) => self.select(sid, window, cx),
+            Msg::Skills(sid, list) => {
+                if self.selected.as_deref() == Some(sid.as_str()) {
+                    self.composer.update(cx, |c, cx| c.set_skills(list, cx));
+                }
+            }
+            Msg::Conversations(sid, list) => {
+                if self.selected.as_deref() == Some(sid.as_str()) {
+                    self.composer.update(cx, |c, cx| c.set_conversations(list, cx));
+                }
+            }
         }
         cx.notify();
     }
 
-    fn select(&mut self, sid: String, cx: &mut Context<Self>) {
+    fn select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected.as_deref() == Some(sid.as_str()) {
             return;
         }
+        // COMP-005: keep the old session's draft, show this one's; focus the box.
+        self.composer.update(cx, |c, cx| c.set_session(Some(sid.clone()), window, cx));
         // Attach protocol: subscribe, then snapshot; the thread buffers live events until it lands.
         self.session_sub = None;
         self.thread = SessionThread::new();
@@ -262,17 +359,6 @@ impl Workspace {
             });
         }
         cx.notify();
-    }
-
-    fn send_prompt(&mut self, text: String, cx: &mut Context<Self>) {
-        let Some(sid) = self.selected.clone() else { return };
-        self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
-        let (c, t) = (self.client.clone(), self.tx.clone());
-        bg_spawn(cx, move || {
-            if let Err(e) = c.prompt_text(&sid, &text) {
-                let _ = t.unbounded_send(Msg::Error(e.message));
-            }
-        });
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
@@ -309,8 +395,28 @@ impl Workspace {
     /// Screenshot helper: select from the last markdown reply's last blocks
     /// into the following message.
     #[cfg(feature = "screenshot")]
-    pub fn demo_select(&mut self, cx: &mut Context<Self>) {
+    pub fn demo_select(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.thread_view.update(cx, |tv, cx| tv.select_across_last_reply(cx));
+    }
+
+    /// Screenshot helper (M2): Mention a selection inside the last reply, type
+    /// two more lines and an "@" mention, and paste an image.
+    #[cfg(feature = "screenshot")]
+    pub fn demo_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.thread_view.update(cx, |tv, cx| {
+            tv.select_in_last_reply(cx);
+            tv.mention_selection(cx);
+        });
+        // The Mention event is delivered after this update; type once it landed.
+        // "@" asks the engine for the skills (seeded by seed_demo).
+        let composer = self.composer.clone();
+        window.defer(cx, move |window, cx| {
+            composer.update(cx, |c, cx| {
+                c.demo_type("Is this still open?\nAnd could you use ", window, cx);
+                c.demo_type("@", window, cx);
+                c.demo_attach(gpui::Image::from_bytes(gpui::ImageFormat::Png, demo_png(48, 32)), cx);
+            });
+        });
     }
 
     fn selected_meta(&self) -> Option<&SessionMeta> {
@@ -370,7 +476,7 @@ impl Workspace {
                                 .child(format!("{folder} · {}", m.claude_status.as_deref().unwrap_or(&m.status))),
                         ),
                     )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select(sid.clone(), cx)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.select(sid.clone(), window, cx)))
             })))
             .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(FAINT)).child(format!("engine {}", self.engine_id)))
     }
@@ -420,7 +526,71 @@ fn main() {
 
 > Raw HTML like <b>this</b> stays text.";
 
+/// A small gradient PNG (stored, uncompressed) for the screenshot's pasted image.
+#[cfg(feature = "screenshot")]
+fn demo_png(w: u32, h: u32) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xffff_ffffu32;
+        for &b in data {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+        }
+        !c
+    }
+    fn chunk(out: &mut Vec<u8>, ty: &[u8], data: &[u8]) {
+        out.extend((data.len() as u32).to_be_bytes());
+        let mut body = ty.to_vec();
+        body.extend_from_slice(data);
+        out.extend(&body);
+        out.extend(crc32(&body).to_be_bytes());
+    }
+    let mut raw = Vec::new();
+    for y in 0..h {
+        raw.push(0); // filter: none
+        for x in 0..w {
+            raw.extend([(80 + x * 3) as u8, (120 + y * 3) as u8, 0xf0]);
+        }
+    }
+    // zlib: header, one stored block (raw < 64 KiB here), adler32.
+    let mut z = vec![0x78, 0x01, 0x01];
+    z.extend((raw.len() as u16).to_le_bytes());
+    z.extend((!(raw.len() as u16)).to_le_bytes());
+    z.extend(&raw);
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &raw {
+        a = (a + u32::from(x)) % 65521;
+        b = (b + a) % 65521;
+    }
+    z.extend(((b << 16) | a).to_be_bytes());
+    let mut out = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    let mut ihdr = Vec::new();
+    ihdr.extend(w.to_be_bytes());
+    ihdr.extend(h.to_be_bytes());
+    ihdr.extend([8, 2, 0, 0, 0]); // 8-bit RGB
+    chunk(&mut out, b"IHDR", &ihdr);
+    chunk(&mut out, b"IDAT", &z);
+    chunk(&mut out, b"IEND", &[]);
+    out
+}
+
+/// Skills for the @-autosuggest demo: two personal, one in the project.
+fn seed_skills(home: &Path, cwd: &Path) {
+    for (dir, name, desc) in [
+        (home.join(".claude/skills/pdf"), "pdf", "Read and write PDF files"),
+        (home.join(".claude/skills/release-notes"), "release-notes", "Draft release notes from merged PRs"),
+        (cwd.join(".claude/skills/deploy"), "deploy", "Deploy the demo app to staging"),
+    ] {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("SKILL.md"), format!("---\nname: {name}\ndescription: {desc}\n---\nDo it.\n"));
+    }
+}
+
 fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
+    if let Some(home) = cwd.parent().map(|r| r.join("h")) {
+        seed_skills(&home, cwd);
+    }
     let _ = std::fs::create_dir_all(cwd.join("src"));
     let _ = std::fs::write(cwd.join("src/main.rs"), "// demo\n\nfn main() {}\n");
     let _ = std::fs::write(cwd.join("README.md"), "# demo\n");
@@ -471,16 +641,8 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let meta = self.selected_meta().cloned();
-        let working = self.thread.is_working();
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_5()
-            .py_2()
-            .border_b_1()
-            .border_color(rgb(SURFACE))
-            .child(match &meta {
+        let header =
+            div().flex().items_center().justify_between().px_5().py_2().border_b_1().border_color(rgb(SURFACE)).child(match &meta {
                 Some(m) => div().flex().flex_col().child(div().font_weight(FontWeight::BOLD).child(m.name.clone())).child(
                     div().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
                         "{} · {}",
@@ -489,8 +651,7 @@ impl Render for Workspace {
                     )),
                 ),
                 None => div().text_color(rgb(DIM)).child("Select a session"),
-            })
-            .when(working, |d| d.child(button("stop", "■ Stop", RED).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))));
+            });
 
         let thread = if self.selected.is_none() {
             div().flex_1().into_any_element()
@@ -517,28 +678,6 @@ impl Render for Workspace {
             div().flex().flex_col().flex_1().min_h_0().child(self.thread_view.clone()).into_any_element()
         };
 
-        let composer = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .m_3()
-            .px_3()
-            .py_2()
-            .rounded_lg()
-            .bg(rgb(SURFACE))
-            .child(div().flex_1().child(self.composer.clone()))
-            .child(if working {
-                button("stop2", "Stop", RED).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop(cx)))
-            } else {
-                button("send", "Send", ACCENT).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    let text = this.composer.read(cx).text().to_string();
-                    if !text.trim().is_empty() {
-                        this.composer.update(cx, |c, cx| c.clear(window, cx));
-                        this.send_prompt(text, cx);
-                    }
-                }))
-            });
-
         div().flex().size_full().bg(rgb(BG)).text_color(rgb(TEXT)).text_size(px(13.5)).child(self.render_sessions(cx)).child(
             div()
                 .flex()
@@ -549,7 +688,7 @@ impl Render for Workspace {
                 .child(header)
                 .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(RED)).child(s)))
                 .child(thread)
-                .when(self.selected.is_some(), |d| d.child(composer)),
+                .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
         )
     }
 }

@@ -10,7 +10,7 @@
 //! Env: AGENT_STUDIO_ENGINE_DIR (default: <repo>/engine), AGENT_STUDIO_NODE.
 
 mod bench;
-mod input;
+mod composer;
 mod thread_view;
 mod workspace;
 
@@ -59,19 +59,47 @@ fn screenshot_after_delay(cx: &mut App) {
     let delay = std::env::var("AGENT_STUDIO_SCREENSHOT_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(4000u64);
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_millis(delay)).await;
+        // AGENT_STUDIO_SCREENSHOT_SELECT=1: select text across two messages first.
+        // AGENT_STUDIO_SCREENSHOT_COMPOSER=1: instead Mention a line of the reply,
+        // type two more lines and "@", paste an image (M2), wait for the skills.
+        let select = std::env::var_os("AGENT_STUDIO_SCREENSHOT_SELECT").is_some();
+        let composer = std::env::var_os("AGENT_STUDIO_SCREENSHOT_COMPOSER").is_some();
+        let redraw = |w: gpui::AnyWindowHandle, cx: &mut App| {
+            let _ = w.update(cx, |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx)
+            });
+        };
+        let found = cx.update(|cx| {
+            let w = cx.windows().first().copied()?;
+            let ws = w
+                .downcast::<gpui_component::Root>()
+                .and_then(|root| root.update(cx, |r, _, _| r.view().clone()).ok())
+                .and_then(|v| v.downcast::<workspace::Workspace>().ok())?;
+            Some((w, ws))
+        });
+        if let Some((w, ws)) = found {
+            if composer {
+                cx.update(|cx| {
+                    let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_composer(window, cx)));
+                    redraw(w, cx);
+                });
+                // Let the skills arrive from the engine and the pasted image decode
+                // (asset loads finish on later frames, so draw a few).
+                for _ in 0..6 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+                    cx.update(|cx| redraw(w, cx));
+                }
+            } else if select {
+                cx.update(|cx| {
+                    // Select, draw once (text positions for the popover), then the final frame below.
+                    let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_select(window, cx)));
+                    redraw(w, cx);
+                });
+            }
+        }
         cx.update(|cx| {
             if let Some(w) = cx.windows().first().copied() {
-                // AGENT_STUDIO_SCREENSHOT_SELECT=1: select text across two messages first.
-                if std::env::var_os("AGENT_STUDIO_SCREENSHOT_SELECT").is_some() {
-                    if let Some(ws) = w.downcast::<workspace::Workspace>() {
-                        // Select, draw once (text positions for the popover), then the final frame below.
-                        let _ = ws.update(cx, |ws, _, cx| ws.demo_select(cx));
-                        let _ = w.update(cx, |_, window, cx| {
-                            window.refresh();
-                            window.draw(cx).clear(cx)
-                        });
-                    }
-                }
                 // macOS doesn't drive frames for a hidden/occluded window: draw explicitly.
                 let r = w.update(cx, |_, window, cx| {
                     window.refresh();
@@ -91,6 +119,27 @@ fn screenshot_after_delay(cx: &mut App) {
         });
     })
     .detach();
+}
+
+/// gpui-component's theme in the app's palette (only the composer uses it so far).
+fn apply_theme(cx: &mut App) {
+    use gpui::rgb;
+    use gpui_component::{Theme, ThemeMode};
+    use ui::theme::*;
+    Theme::change(ThemeMode::Dark, None, cx);
+    Theme::update(cx, |t| {
+        t.font_size = px(13.5);
+        t.colors.background = rgb(SURFACE).into();
+        t.colors.input = rgb(SURFACE).into();
+        t.colors.foreground = rgb(TEXT).into();
+        t.colors.muted_foreground = rgb(DIM).into();
+        t.colors.caret = rgb(TEXT).into();
+        t.colors.selection = gpui::rgba(SELECTION).into();
+        t.colors.border = rgb(BORDER).into();
+        t.colors.ring = rgb(ACCENT).into();
+        t.colors.popover = rgb(PANEL).into();
+        t.colors.popover_foreground = rgb(TEXT).into();
+    });
 }
 
 fn main() {
@@ -119,7 +168,8 @@ fn main() {
     eprintln!("connected in {:?}", t0.elapsed());
 
     application().with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
-        input::bind_keys(cx);
+        gpui_component::init(cx);
+        apply_theme(cx);
         thread_view::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
@@ -128,13 +178,15 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M1)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M2)".into()), ..Default::default() }),
                 focus: true,
                 ..Default::default()
             },
             move |window, cx| {
                 let s = startup.take().expect("one window");
-                cx.new(|cx| workspace::Workspace::new(s, window, cx))
+                let ws = cx.new(|cx| workspace::Workspace::new(s, window, cx));
+                // gpui-component's Root hosts its overlays (input context menu, popovers).
+                cx.new(|cx| gpui_component::Root::new(ws, window, cx))
             },
         )
         .detach_and_log_err(cx);

@@ -6,6 +6,8 @@ use crate::client::{Client, EngineError, Subscription};
 use serde::Deserialize;
 use serde_json::{json, Value};
 pub use studio_core::composer::{Command, SkillRef};
+/// A past Claude conversation in the session's folder (`AcpConversation`).
+pub use studio_core::resume::ResumeEntry as Conversation;
 
 pub const SM: &str = "sessionManager";
 
@@ -69,21 +71,6 @@ impl Usage {
     pub fn percent(&self) -> Option<u32> {
         (self.size > 0.0).then(|| ((self.used / self.size) * 100.0).round().min(100.0) as u32)
     }
-}
-
-/// A past Claude conversation in the session's folder (`listConversations`).
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Conversation {
-    pub session_id: String,
-    #[serde(default)]
-    pub title: Option<String>,
-    #[serde(default)]
-    pub mtime: f64,
-    #[serde(default)]
-    pub size: Option<f64>,
-    #[serde(default)]
-    pub prompts: Option<f64>,
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, EngineError> {

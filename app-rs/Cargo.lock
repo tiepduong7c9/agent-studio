@@ -85,6 +85,7 @@ dependencies = [
  "engine_client",
  "futures",
  "gpui",
+ "gpui-component",
  "gpui_platform",
  "serde_json",
  "studio_core",
