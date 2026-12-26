@@ -1,0 +1,529 @@
+{
+  "description": "Team section grouping (src/renderer/src/roster-groups.ts). Input: sessions, active ([[sid, \"needs\"|\"scheduled\"]] — sessions shown in the active strip, not in Team), characters, assignments (sid → characterId). activity(s) = Date.parse(s.lastAttachedAt || s.createdAt). Output: groups newest first with head kind sessions | elsewhere | agent | label, plus teamCount.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "buildTeamGroups",
+      "name": "nothing active",
+      "args": [
+        {
+          "sessions": [
+            {
+              "id": "mia-front",
+              "name": "mia-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T02:00:00.000Z",
+              "agentId": "mia",
+              "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+            },
+            {
+              "id": "mia-task1",
+              "name": "mia-task1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T07:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k1"
+            },
+            {
+              "id": "mia-task2",
+              "name": "mia-task2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T09:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k2"
+            },
+            {
+              "id": "bo-front",
+              "name": "bo-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T10:00:00.000Z",
+              "agentId": "bo"
+            },
+            {
+              "id": "bo-task",
+              "name": "bo-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T08:00:00.000Z",
+              "agentId": "bo",
+              "agentTask": "k3"
+            },
+            {
+              "id": "cy-task",
+              "name": "cy-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T06:00:00.000Z",
+              "agentId": "cy",
+              "agentTask": "k4"
+            },
+            {
+              "id": "plain",
+              "name": "plain",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T11:30:00.000Z"
+            }
+          ],
+          "active": [],
+          "characters": [
+            {
+              "id": "c-mia",
+              "agent": {
+                "id": "mia"
+              }
+            },
+            {
+              "id": "c-bo",
+              "agent": {
+                "id": "bo"
+              }
+            },
+            {
+              "id": "c-cy",
+              "agent": null
+            },
+            {
+              "id": "c-dee",
+              "agent": {
+                "id": "dee"
+              }
+            },
+            {
+              "id": "c-plain"
+            },
+            {
+              "id": "c-empty"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-task1": "c-mia",
+            "mia-task2": "c-mia",
+            "bo-front": "c-bo",
+            "bo-task": "c-bo",
+            "cy-task": "c-cy",
+            "plain": "c-plain"
+          }
+        }
+      ],
+      "expected": {
+        "count": 8,
+        "groups": [
+          {
+            "characterId": "c-plain",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "plain"
+              ]
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-mia",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "mia-front"
+              ]
+            },
+            "tasks": [
+              "mia-task2",
+              "mia-task1"
+            ]
+          },
+          {
+            "characterId": "c-bo",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "bo-front"
+              ]
+            },
+            "tasks": [
+              "bo-task"
+            ]
+          },
+          {
+            "characterId": "c-cy",
+            "head": {
+              "kind": "label"
+            },
+            "tasks": [
+              "cy-task"
+            ]
+          },
+          {
+            "characterId": "c-dee",
+            "head": {
+              "kind": "agent"
+            },
+            "tasks": []
+          }
+        ]
+      }
+    },
+    {
+      "fn": "buildTeamGroups",
+      "name": "front chat in the active strip → elsewhere head over its tasks",
+      "args": [
+        {
+          "sessions": [
+            {
+              "id": "mia-front",
+              "name": "mia-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T02:00:00.000Z",
+              "agentId": "mia",
+              "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+            },
+            {
+              "id": "mia-task1",
+              "name": "mia-task1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T07:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k1"
+            },
+            {
+              "id": "mia-task2",
+              "name": "mia-task2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T09:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k2"
+            },
+            {
+              "id": "bo-front",
+              "name": "bo-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T10:00:00.000Z",
+              "agentId": "bo"
+            },
+            {
+              "id": "bo-task",
+              "name": "bo-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T08:00:00.000Z",
+              "agentId": "bo",
+              "agentTask": "k3"
+            },
+            {
+              "id": "cy-task",
+              "name": "cy-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T06:00:00.000Z",
+              "agentId": "cy",
+              "agentTask": "k4"
+            },
+            {
+              "id": "plain",
+              "name": "plain",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T11:30:00.000Z"
+            }
+          ],
+          "active": [
+            [
+              "mia-front",
+              "needs"
+            ],
+            [
+              "bo-front",
+              "scheduled"
+            ]
+          ],
+          "characters": [
+            {
+              "id": "c-mia",
+              "agent": {
+                "id": "mia"
+              }
+            },
+            {
+              "id": "c-bo",
+              "agent": {
+                "id": "bo"
+              }
+            },
+            {
+              "id": "c-cy",
+              "agent": null
+            },
+            {
+              "id": "c-dee",
+              "agent": {
+                "id": "dee"
+              }
+            },
+            {
+              "id": "c-plain"
+            },
+            {
+              "id": "c-empty"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-task1": "c-mia",
+            "mia-task2": "c-mia",
+            "bo-front": "c-bo",
+            "bo-task": "c-bo",
+            "cy-task": "c-cy",
+            "plain": "c-plain"
+          }
+        }
+      ],
+      "expected": {
+        "count": 6,
+        "groups": [
+          {
+            "characterId": "c-plain",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "plain"
+              ]
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-mia",
+            "head": {
+              "kind": "elsewhere",
+              "session": "mia-front",
+              "lane": "needs"
+            },
+            "tasks": [
+              "mia-task2",
+              "mia-task1"
+            ]
+          },
+          {
+            "characterId": "c-bo",
+            "head": {
+              "kind": "elsewhere",
+              "session": "bo-front",
+              "lane": "scheduled"
+            },
+            "tasks": [
+              "bo-task"
+            ]
+          },
+          {
+            "characterId": "c-cy",
+            "head": {
+              "kind": "label"
+            },
+            "tasks": [
+              "cy-task"
+            ]
+          },
+          {
+            "characterId": "c-dee",
+            "head": {
+              "kind": "agent"
+            },
+            "tasks": []
+          }
+        ]
+      }
+    },
+    {
+      "fn": "buildTeamGroups",
+      "name": "front active and no tasks → group omitted",
+      "args": [
+        {
+          "sessions": [
+            {
+              "id": "mia-front",
+              "name": "mia-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T02:00:00.000Z",
+              "agentId": "mia",
+              "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+            },
+            {
+              "id": "mia-task1",
+              "name": "mia-task1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T07:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k1"
+            },
+            {
+              "id": "mia-task2",
+              "name": "mia-task2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T09:00:00.000Z",
+              "agentId": "mia",
+              "agentTask": "k2"
+            },
+            {
+              "id": "bo-front",
+              "name": "bo-front",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T10:00:00.000Z",
+              "agentId": "bo"
+            },
+            {
+              "id": "bo-task",
+              "name": "bo-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T08:00:00.000Z",
+              "agentId": "bo",
+              "agentTask": "k3"
+            },
+            {
+              "id": "cy-task",
+              "name": "cy-task",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T06:00:00.000Z",
+              "agentId": "cy",
+              "agentTask": "k4"
+            },
+            {
+              "id": "plain",
+              "name": "plain",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/w",
+              "createdAt": "2026-12-25T11:30:00.000Z"
+            }
+          ],
+          "active": [
+            [
+              "bo-front",
+              "needs"
+            ],
+            [
+              "bo-task",
+              "needs"
+            ]
+          ],
+          "characters": [
+            {
+              "id": "c-mia",
+              "agent": {
+                "id": "mia"
+              }
+            },
+            {
+              "id": "c-bo",
+              "agent": {
+                "id": "bo"
+              }
+            },
+            {
+              "id": "c-cy",
+              "agent": null
+            },
+            {
+              "id": "c-dee",
+              "agent": {
+                "id": "dee"
+              }
+            },
+            {
+              "id": "c-plain"
+            },
+            {
+              "id": "c-empty"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-task1": "c-mia",
+            "mia-task2": "c-mia",
+            "bo-front": "c-bo",
+            "bo-task": "c-bo",
+            "cy-task": "c-cy",
+            "plain": "c-plain"
+          }
+        }
+      ],
+      "expected": {
+        "count": 6,
+        "groups": [
+          {
+            "characterId": "c-plain",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "plain"
+              ]
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-mia",
+            "head": {
+              "kind": "sessions",
+              "sessions": [
+                "mia-front"
+              ]
+            },
+            "tasks": [
+              "mia-task2",
+              "mia-task1"
+            ]
+          },
+          {
+            "characterId": "c-cy",
+            "head": {
+              "kind": "label"
+            },
+            "tasks": [
+              "cy-task"
+            ]
+          },
+          {
+            "characterId": "c-dee",
+            "head": {
+              "kind": "agent"
+            },
+            "tasks": []
+          }
+        ]
+      }
+    }
+  ]
+}

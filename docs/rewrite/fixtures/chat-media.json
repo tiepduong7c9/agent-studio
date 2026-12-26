@@ -1,0 +1,392 @@
+{
+  "description": "Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "classifyImageSrc",
+      "name": "relative to cwd",
+      "args": [
+        "img/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/img/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "absolute inside root",
+      "args": [
+        "/home/u/proj/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "dot-dot escapes root",
+      "args": [
+        "../../x.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Outside the project folder"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "file URL with encoding",
+      "args": [
+        "file:///home/u/proj/my%20pic.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/my pic.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "file://localhost",
+      "args": [
+        "file://localhost/home/u/proj/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "query/hash stripped",
+      "args": [
+        "a.png?x=1#y",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "https",
+      "args": [
+        "https://example.com/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "remote",
+        "url": "https://example.com/a.png"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "http blocked",
+      "args": [
+        "http://example.com/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Only https images can load"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "protocol-relative blocked",
+      "args": [
+        "//example.com/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Only https images can load"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "data image",
+      "args": [
+        "data:image/png;base64,AAAA",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "data",
+        "url": "data:image/png;base64,AAAA"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "data non-image",
+      "args": [
+        "data:text/html,hi",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Not an image"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "other scheme",
+      "args": [
+        "ftp://x/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Unsupported image source (ftp:)"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "home-relative",
+      "args": [
+        "~/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Home-relative paths are not supported"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "no project open",
+      "args": [
+        "a.png",
+        {
+          "root": null,
+          "cwd": null
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "No project folder is open"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "empty",
+      "args": [
+        "  ",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "No image source"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "extra root (agent home) wins when longer",
+      "args": [
+        "/home/u/.agent-studio/agents/x/state/a.png",
+        {
+          "root": "/home/u",
+          "cwd": null,
+          "extraRoots": [
+            "/home/u/.agent-studio/agents/x/"
+          ]
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/.agent-studio/agents/x/state/a.png",
+        "root": "/home/u/.agent-studio/agents/x"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "the root itself is not a file",
+      "args": [
+        "/home/u/proj",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Outside the project folder"
+      }
+    },
+    {
+      "fn": "isFenceClosed",
+      "name": "closed backticks",
+      "args": [
+        "```html\n<p>x</p>\n```"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "isFenceClosed",
+      "name": "still streaming",
+      "args": [
+        "```html\n<p>x</p>"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFenceClosed",
+      "name": "closing fence shorter than opening",
+      "args": [
+        "````\nx\n```"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFenceClosed",
+      "name": "tilde vs backtick mismatch",
+      "args": [
+        "~~~\nx\n```"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "isFenceClosed",
+      "name": "inside a blockquote",
+      "args": [
+        "> ```\n> x\n> ```"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "htmlDocument",
+      "name": "fragment gets wrapped",
+      "args": [
+        "<b>hi</b>"
+      ],
+      "expected": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>body{margin:12px;font-family:system-ui,-apple-system,sans-serif}</style></head><body><b>hi</b></body></html>"
+    },
+    {
+      "fn": "htmlDocument",
+      "name": "full document kept",
+      "args": [
+        "<!DOCTYPE html><html><body>x</body></html>"
+      ],
+      "expected": "<!DOCTYPE html><html><body>x</body></html>"
+    },
+    {
+      "fn": "toolImageUrls",
+      "name": "image blocks to data URLs, junk skipped",
+      "args": [
+        [
+          {
+            "type": "content",
+            "content": {
+              "type": "image",
+              "data": "AAA",
+              "mimeType": "image/png"
+            }
+          },
+          {
+            "type": "image",
+            "data": "BBB",
+            "mimeType": "image/jpeg"
+          },
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "x"
+            }
+          },
+          {
+            "type": "image",
+            "data": "CCC",
+            "mimeType": "text/plain"
+          },
+          {
+            "type": "image",
+            "data": "",
+            "mimeType": "image/png"
+          }
+        ]
+      ],
+      "expected": [
+        "data:image/png;base64,AAA",
+        "data:image/jpeg;base64,BBB"
+      ]
+    },
+    {
+      "fn": "textKey",
+      "name": "empty",
+      "args": [
+        ""
+      ],
+      "expected": "811c9dc50"
+    },
+    {
+      "fn": "textKey",
+      "name": "ascii",
+      "args": [
+        "<p>hello</p>"
+      ],
+      "expected": "83c225c4c"
+    },
+    {
+      "fn": "textKey",
+      "name": "non-ascii (UTF-16 code units)",
+      "args": [
+        "héllo ✓"
+      ],
+      "expected": "0579d2da7"
+    }
+  ]
+}

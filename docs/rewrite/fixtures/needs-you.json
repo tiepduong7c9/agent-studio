@@ -1,0 +1,660 @@
+{
+  "description": "Needs-you lanes (src/renderer/src/needs-you.ts). Lanes: needs | running | scheduled | idle. A session needs you when it waits on a prompt, finished a turn you have not seen (done), or exited unseen — except agent task sessions (agentTask set), which only count while waiting. Snoozed applies only while waiting.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "laneOf",
+      "name": "waiting → needs",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        false,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "working → running",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        false,
+        false
+      ],
+      "expected": "running"
+    },
+    {
+      "fn": "laneOf",
+      "name": "idle + done → needs",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle"
+        },
+        true,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "exited unseen → needs",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "exited seen → idle",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        true
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "laneOf",
+      "name": "agent task done → idle (not needs)",
+      "args": [
+        {
+          "id": "t",
+          "name": "t",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle",
+          "agentId": "ag",
+          "agentTask": "task1"
+        },
+        true,
+        false
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "laneOf",
+      "name": "agent task exited → idle",
+      "args": [
+        {
+          "id": "t",
+          "name": "t",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "agentId": "ag",
+          "agentTask": "task1"
+        },
+        false,
+        false
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "laneOf",
+      "name": "agent task waiting → needs",
+      "args": [
+        {
+          "id": "t",
+          "name": "t",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting",
+          "agentId": "ag",
+          "agentTask": "task1"
+        },
+        false,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "scheduled idle → scheduled",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "schedule": {
+            "crons": [
+              {
+                "id": "c1",
+                "schedule": "*/5 * * * *",
+                "recurring": true
+              }
+            ]
+          }
+        },
+        false,
+        false
+      ],
+      "expected": "scheduled"
+    },
+    {
+      "fn": "laneOf",
+      "name": "working beats scheduled",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working",
+          "schedule": {
+            "crons": [
+              {
+                "id": "c1",
+                "schedule": "*/5 * * * *",
+                "recurring": true
+              }
+            ]
+          }
+        },
+        false,
+        false
+      ],
+      "expected": "running"
+    },
+    {
+      "fn": "laneOf",
+      "name": "plain idle → idle",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        false
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "needsYouList",
+      "name": "filters, keeps order, honours snooze while waiting",
+      "args": [
+        [
+          {
+            "id": "w",
+            "name": "w",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "s",
+            "name": "s",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "d",
+            "name": "d",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "r",
+            "name": "r",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "x",
+            "name": "x",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        {
+          "done": {
+            "d": 1798200000000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "s": true,
+            "d": true
+          }
+        }
+      ],
+      "expected": [
+        "w",
+        "d",
+        "x"
+      ]
+    },
+    {
+      "fn": "markViewed",
+      "name": "clears done; marks an exited session seen",
+      "args": [
+        {
+          "done": {
+            "a": 1,
+            "b": 2
+          },
+          "seenExited": {},
+          "snoozed": {}
+        },
+        "a",
+        [
+          {
+            "id": "a",
+            "name": "a",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ]
+      ],
+      "expected": {
+        "done": {
+          "b": 2
+        },
+        "seenExited": {
+          "a": true
+        },
+        "snoozed": {}
+      }
+    },
+    {
+      "fn": "markViewed",
+      "name": "unknown sid leaves it as is",
+      "args": [
+        {
+          "done": {
+            "a": 1
+          },
+          "seenExited": {},
+          "snoozed": {}
+        },
+        "zz",
+        []
+      ],
+      "expected": {
+        "done": {
+          "a": 1
+        },
+        "seenExited": {},
+        "snoozed": {}
+      }
+    },
+    {
+      "fn": "pruneAttention",
+      "name": "drops ids of sessions that are gone",
+      "args": [
+        {
+          "done": {
+            "a": 1,
+            "gone": 2
+          },
+          "seenExited": {
+            "gone": true
+          },
+          "snoozed": {
+            "a": true
+          }
+        },
+        [
+          "a"
+        ]
+      ],
+      "expected": {
+        "done": {
+          "a": 1
+        },
+        "seenExited": {},
+        "snoozed": {
+          "a": true
+        }
+      }
+    },
+    {
+      "fn": "applySessions",
+      "name": "finished while unwatched → done stamped once; new turn clears it",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "viewing": {
+              "sid": null,
+              "focused": true
+            },
+            "now": 1798200000000
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "viewing": {
+              "sid": null,
+              "focused": true
+            },
+            "now": 1798200000001
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "viewing": {
+              "sid": null,
+              "focused": true
+            },
+            "now": 1798200000002
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "viewing": {
+              "sid": null,
+              "focused": true
+            },
+            "now": 1798200000003
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {
+            "a": 1798200000001
+          },
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {
+            "a": 1798200000001
+          },
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ]
+    },
+    {
+      "fn": "applySessions",
+      "name": "finished while on screen and focused → never done",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "viewing": {
+              "sid": "a",
+              "focused": true
+            },
+            "now": 1798200000000
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "viewing": {
+              "sid": "a",
+              "focused": true
+            },
+            "now": 1798200000001
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ]
+    },
+    {
+      "fn": "applySessions",
+      "name": "finished while on screen but window unfocused → done, cleared on focus",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "viewing": {
+              "sid": "a",
+              "focused": false
+            },
+            "now": 1798200000000
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "viewing": {
+              "sid": "a",
+              "focused": false
+            },
+            "now": 1798200000001
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "viewing": {
+              "sid": "a",
+              "focused": true
+            },
+            "now": 1798200000002
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {
+            "a": 1798200000001
+          },
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ]
+    },
+    {
+      "fn": "applySessions",
+      "name": "idle without a working → idle edge is not done",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              },
+              {
+                "id": "b",
+                "name": "b",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z"
+              }
+            ],
+            "viewing": {
+              "sid": null,
+              "focused": true
+            },
+            "now": 1798200000000
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ]
+    }
+  ]
+}

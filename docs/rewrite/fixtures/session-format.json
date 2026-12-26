@@ -1,0 +1,191 @@
+{
+  "description": "Session labels (src/renderer/src/session-format.ts). Cases with `now` run with the clock pinned to it.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "sessionActivity",
+      "name": "lastAttachedAt wins",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+        }
+      ],
+      "expected": 1798196400000
+    },
+    {
+      "fn": "sessionActivity",
+      "name": "falls back to createdAt",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "lastAttachedAt": null
+        }
+      ],
+      "expected": 1798113600000
+    },
+    {
+      "fn": "relTime",
+      "name": "now",
+      "args": [
+        1798199990000
+      ],
+      "now": 1798200000000,
+      "expected": "now"
+    },
+    {
+      "fn": "relTime",
+      "name": "minutes",
+      "args": [
+        1798199580000
+      ],
+      "now": 1798200000000,
+      "expected": "7m"
+    },
+    {
+      "fn": "relTime",
+      "name": "hours",
+      "args": [
+        1798182000000
+      ],
+      "now": 1798200000000,
+      "expected": "5h"
+    },
+    {
+      "fn": "relTime",
+      "name": "days",
+      "args": [
+        1797940800000
+      ],
+      "now": 1798200000000,
+      "expected": "3d"
+    },
+    {
+      "fn": "relTime",
+      "name": "zero → empty",
+      "args": [
+        0
+      ],
+      "now": 1798200000000,
+      "expected": ""
+    },
+    {
+      "fn": "projectLabel",
+      "name": "basename",
+      "args": [
+        "/home/u/proj/"
+      ],
+      "expected": "proj"
+    },
+    {
+      "fn": "projectLabel",
+      "name": "root",
+      "args": [
+        "/"
+      ],
+      "expected": "/"
+    },
+    {
+      "fn": "hostLabel",
+      "name": "user@host → host",
+      "args": [
+        "me@box.example"
+      ],
+      "expected": "box.example"
+    },
+    {
+      "fn": "hostLabel",
+      "name": "null → local",
+      "args": [
+        null
+      ],
+      "expected": "local"
+    },
+    {
+      "fn": "scheduleLabel",
+      "name": "loop + recurring + reminder",
+      "args": [
+        {
+          "loop": {
+            "at": 1798200600000,
+            "reason": "check CI"
+          },
+          "crons": [
+            {
+              "id": "c1",
+              "schedule": "0 9 * * 1",
+              "recurring": true,
+              "prompt": "standup"
+            },
+            {
+              "id": "c2",
+              "schedule": "30 15 25 12 *",
+              "recurring": false,
+              "at": 1798210800000
+            }
+          ]
+        }
+      ],
+      "now": 1798200000000,
+      "expected": "Looping — next check in 10m: check CI\nScheduled 0 9 * * 1: standup\nReminder in 3h"
+    },
+    {
+      "fn": "scheduleLabel",
+      "name": "loop without time",
+      "args": [
+        {
+          "loop": {},
+          "crons": []
+        }
+      ],
+      "now": 1798200000000,
+      "expected": "Looping"
+    },
+    {
+      "fn": "scheduleShort",
+      "name": "earliest time",
+      "args": [
+        {
+          "crons": [
+            {
+              "id": "c",
+              "schedule": "x",
+              "recurring": false,
+              "at": 1798372800000
+            },
+            {
+              "id": "d",
+              "schedule": "y",
+              "recurring": false,
+              "at": 1798205400000
+            }
+          ]
+        }
+      ],
+      "now": 1798200000000,
+      "expected": "Scheduled · next in 2h"
+    },
+    {
+      "fn": "scheduleShort",
+      "name": "loop no time",
+      "args": [
+        {
+          "loop": {},
+          "crons": []
+        }
+      ],
+      "now": 1798200000000,
+      "expected": "Looping"
+    }
+  ]
+}

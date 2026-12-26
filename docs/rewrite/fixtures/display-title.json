@@ -1,0 +1,171 @@
+{
+  "description": "Session title next to its character's name (src/renderer/src/characters/display-title.ts). offset = where the shown part starts in the full title.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "displayTitle",
+      "name": "title is the name",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "mia "
+      ],
+      "expected": {
+        "name": "",
+        "title": "mia ",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "name · task",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Mia · Fix the build"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Fix the build",
+        "offset": 6
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "name - task",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Mia - Fix"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Fix",
+        "offset": 6
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "name — task",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Mia — Fix"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Fix",
+        "offset": 6
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "name: task",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Mia: Fix"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Fix",
+        "offset": 5
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "multi-word name, flexible spaces",
+      "args": [
+        {
+          "name": "Agent  Studio"
+        },
+        "agent studio · Feature spec"
+      ],
+      "expected": {
+        "name": "Agent  Studio",
+        "title": "Feature spec",
+        "offset": 15
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "name without separator stays",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Miami trip"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Miami trip",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "separator but nothing after",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Mia · "
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Mia · ",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "other title",
+      "args": [
+        {
+          "name": "Mia"
+        },
+        "Fix the build"
+      ],
+      "expected": {
+        "name": "Mia",
+        "title": "Fix the build",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "no name",
+      "args": [
+        {
+          "name": " "
+        },
+        "Fix"
+      ],
+      "expected": {
+        "name": "",
+        "title": "Fix",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "displayTitle",
+      "name": "regex chars in name",
+      "args": [
+        {
+          "name": "C++ (dev)"
+        },
+        "C++ (dev) · build"
+      ],
+      "expected": {
+        "name": "C++ (dev)",
+        "title": "build",
+        "offset": 12
+      }
+    }
+  ]
+}
