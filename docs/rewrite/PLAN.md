@@ -1,6 +1,6 @@
 # Agent Studio — phased plan for the Rust + GPUI rewrite
 
-Status: proposal, 2026-12-26. Decision already taken: the desktop app is rewritten in
+Status: agreed 2026-12-26 (decisions D1–D6 in §5). Decision already taken: the desktop app is rewritten in
 Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
 
 Inputs: [FEATURES.md](FEATURES.md) (312 feature IDs, 307 to port, 5 dropped),
@@ -160,7 +160,7 @@ used by `ui`. Token colours map TextMate scopes → tree-sitter highlight names.
 |---|---|---|
 | Bundle | `.app` + `.dmg` via `cargo-packager` (or `cargo-bundle`; see §4.10) | AppImage + `.deb` (+ `.rpm` via fpm, as today) |
 | Contents | binary, `engine/dist`, `engine.tgz`, engine `node_modules` incl. Claude native binary, **a bundled Node runtime** (§5 D3), icons | same; `StartupWMClass agent-studio-rs` during transition, `agent-studio` after cut-over |
-| Signing | Same long-lived self-signed identity as Electron (`build/mac/sign.cjs`, `MAC_CERT_P12` secret) so TCC grants persist; Developer ID + notarisation is an open decision (§5 D4) | none (AppImage), deb/rpm unsigned as today |
+| Signing | Same long-lived self-signed identity as Electron (`build/mac/sign.cjs`, `MAC_CERT_P12` secret) so TCC grants persist; Developer ID + notarisation stays self-signed until cut-over (§5 D4, decided) | none (AppImage), deb/rpm unsigned as today |
 | Bundle id | `co.uk.wolflogic.agentstudio.rs` during transition → `co.uk.wolflogic.agentstudio` at cut-over | — |
 | Auto-update | Electron has none today. Phase 6: check GitHub Releases on start (once a day), banner "Update available" → download + verify SHA-256 → replace on restart (macOS: swap `.app`; AppImage: replace file). Until then: manual install, like today. | same |
 
@@ -564,16 +564,16 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Open decisions (each with my recommendation)
+### Decisions (all decided by the user on 2026-12-26)
 
-| # | Decision | Recommendation |
-|---|---|---|
-| D1 | Inline ```html previews in chat and the in-app browser: accept the fallbacks in §4.1 (source + Preview window; system browser)? | **Yes.** Saves ~2–3 weeks and avoids the worst GPUI/webview problems; revisit after cut-over. |
-| D2 | Depend on gpui-component (Apache-2.0, large, exact gpui pin) for editor, text view, lists, or write our own widgets? | **Use it**, decided concretely by the M1 bake-off. It is the only permissive source of a code editor and selectable markdown for GPUI. |
-| D3 | Node for the engine: bundle a pinned Node runtime in the app (+~45 MB compressed) or require a system Node ≥ 18? | **Bundle** (today Electron *is* the Node; requiring Node would be a regression for users). |
-| D4 | macOS signing: keep the self-signed certificate (as Electron does today) or buy an Apple Developer ID ($99/year) for notarisation, which makes downloads open without Gatekeeper warnings and makes auto-update smooth? | **Keep self-signed** until cut-over; decide on Developer ID at Phase 6 (costs money → your call). |
-| D5 | Video and PDF: system viewer instead of in-app (†)? | **PDF in-app with pdfium; video → system player.** |
-| D6 | Windows: the Electron app has a Windows build today. Drop Windows, keep shipping the Electron Windows build, or port later (GPUI has a Windows backend)? | **Keep the Electron Windows build frozen** through cut-over, decide afterwards. |
+| # | Decision | Recommendation | Status |
+|---|---|---|---|
+| D1 | Inline ```html previews in chat and the in-app browser: accept the fallbacks in §4.1 (source + Preview window; system browser)? | **Yes.** Saves ~2–3 weeks and avoids the worst GPUI/webview problems; revisit after cut-over. | **Decided (2026-12-26): yes** — html blocks in chat = source + Preview window; in-app browser → system browser. |
+| D2 | Depend on gpui-component (Apache-2.0, large, exact gpui pin) for editor, text view, lists, or write our own widgets? | **Use it**, decided concretely by the M1 bake-off. It is the only permissive source of a code editor and selectable markdown for GPUI. | **Decided (2026-12-26): use gpui-component** (approved as a dependency, exact version compatible with gpui 0.3.0); the M1 bake-off still runs and its result is recorded in `app-rs/docs/m1-bakeoff.md`. |
+| D3 | Node for the engine: bundle a pinned Node runtime in the app (+~45 MB compressed) or require a system Node ≥ 18? | **Bundle** (today Electron *is* the Node; requiring Node would be a regression for users). | **Decided (2026-12-26): bundle Node.** |
+| D4 | macOS signing: keep the self-signed certificate (as Electron does today) or buy an Apple Developer ID ($99/year) for notarisation, which makes downloads open without Gatekeeper warnings and makes auto-update smooth? | **Keep self-signed** until cut-over; decide on Developer ID at Phase 6 (costs money → your call). | **Decided (2026-12-26): self-signed until cut-over.** |
+| D5 | Video and PDF: system viewer instead of in-app (†)? | **PDF in-app with pdfium; video → system player.** | **Decided (2026-12-26): PDF in-app (pdfium), video → system player.** |
+| D6 | Windows: the Electron app has a Windows build today. Drop Windows, keep shipping the Electron Windows build, or port later (GPUI has a Windows backend)? | **Keep the Electron Windows build frozen** through cut-over, decide afterwards. | **Decided (2026-12-26): keep the Electron Windows build frozen.** |
 
 ---
 
