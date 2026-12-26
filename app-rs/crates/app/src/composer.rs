@@ -208,6 +208,24 @@ impl Composer {
         self.attach(image, cx);
     }
 
+    /// Probe: the open suggestion list and its labels, the attachment count,
+    /// and the caret.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_state(&self, cx: &App) -> (Option<Popup>, Vec<String>, usize, std::ops::Range<usize>) {
+        let text = self.text(cx);
+        let popup = self.popup(&text);
+        let labels = match popup {
+            Some(Popup::Command) => self.cmd_list(&text).into_iter().map(|c| format!("/{}", c.name)).collect(),
+            Some(Popup::Mention) => self.mention_list(&text).into_iter().map(|s| format!("@{}", s.name)).collect(),
+            Some(Popup::Resume) => self
+                .resume_matches(&text)
+                .map(|m| m.into_iter().map(|c| c.title.unwrap_or_default()).collect())
+                .unwrap_or_else(|| vec!["(loading)".into()]),
+            None => Vec::new(),
+        };
+        (popup, labels, self.attachments.len(), self.input.read(cx).selected_range())
+    }
+
     // ── text helpers ─────────────────────────────────────────────────────────
 
     /// Replace the draft (undoable) and put the caret at its end.

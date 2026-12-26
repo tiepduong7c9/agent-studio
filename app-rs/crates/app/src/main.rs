@@ -11,6 +11,8 @@
 
 mod bench;
 mod composer;
+#[cfg(feature = "screenshot")]
+mod probe;
 mod thread_view;
 mod workspace;
 
@@ -193,5 +195,9 @@ fn main() {
         cx.activate(true);
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
+        #[cfg(feature = "screenshot")]
+        if std::env::var("AGENT_STUDIO_PROBE").as_deref() == Ok("composer") {
+            probe::run(cx);
+        }
     });
 }

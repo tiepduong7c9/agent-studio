@@ -399,6 +399,74 @@ impl Workspace {
         self.thread_view.update(cx, |tv, cx| tv.select_across_last_reply(cx));
     }
 
+    #[cfg(feature = "screenshot")]
+    pub fn probe_composer(&self) -> Entity<Composer> {
+        self.composer.clone()
+    }
+
+    /// Probe: the selected session's user prompts and item count.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_thread(&self) -> (Vec<String>, usize) {
+        let items = self.thread.thread_items();
+        let users = items
+            .iter()
+            .filter_map(|i| match i {
+                ThreadItem::User { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        (users, items.len())
+    }
+
+    #[cfg(feature = "screenshot")]
+    pub fn probe_sessions(&self) -> (Option<String>, Vec<String>) {
+        (self.selected.clone(), self.sessions.iter().map(|m| m.id.clone()).collect())
+    }
+
+    #[cfg(feature = "screenshot")]
+    pub fn probe_select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.select(sid, window, cx);
+    }
+
+    #[cfg(feature = "screenshot")]
+    pub fn probe_status(&self) -> Option<String> {
+        self.thread.claude_status.clone()
+    }
+
+    /// Probe: images on the last user prompt, the conversation id, and the
+    /// session's past conversation ids (blocking engine call).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_extra(&self) -> (usize, Option<String>, Vec<String>) {
+        let images = self
+            .thread
+            .thread_items()
+            .iter()
+            .rev()
+            .find_map(|i| match i {
+                ThreadItem::User { images, .. } => Some(images.as_ref().map_or(0, |v| v.len())),
+                _ => None,
+            })
+            .unwrap_or(0);
+        let convs = self
+            .selected
+            .as_deref()
+            .and_then(|sid| self.client.list_conversations(sid).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|c| c.session_id)
+            .collect();
+        (images, self.thread.acp_session_id.clone(), convs)
+    }
+
+    /// Probe: select a line of the last reply and press Mention.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_mention(&mut self, cx: &mut Context<Self>) {
+        self.thread_view.update(cx, |tv, cx| {
+            tv.select_in_last_reply(cx);
+            tv.mention_selection(cx);
+        });
+    }
+
     /// Screenshot helper (M2): Mention a selection inside the last reply, type
     /// two more lines and an "@" mention, and paste an image.
     #[cfg(feature = "screenshot")]
