@@ -1,0 +1,699 @@
+# Agent Studio — phased plan for the Rust + GPUI rewrite
+
+Status: proposal, 2026-12-26. Decision already taken: the desktop app is rewritten in
+Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
+
+Inputs: [FEATURES.md](FEATURES.md) (312 feature IDs, 307 to port, 5 dropped),
+[ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md), [ACCEPTANCE.md](ACCEPTANCE.md),
+[fixtures/](fixtures/), and the spike in [`app-rs/`](../../app-rs/README.md) (verdict: GO —
+12.5 MB binary, ~41 MB idle, engine contract tests pass from Rust).
+
+Contents:
+1. [Goals and principles](#1-goals-and-principles)
+2. [Architecture of app-rs](#2-architecture-of-app-rs)
+3. [Phases](#3-phases)
+4. [Hard features — options and recommendation](#4-hard-features--options-and-recommendation)
+5. [Risks and open decisions](#5-risks-and-open-decisions)
+6. [Milestone 1 brief](#6-milestone-1-brief-ready-to-run)
+7. [Feature → phase map](#7-feature--phase-map)
+
+---
+
+## 1. Goals and principles
+
+| # | Principle | What it means in practice |
+|---|---|---|
+| G1 | **Electron keeps shipping** until the Rust app has parity for what the user does daily. | Both apps live in this repo. The Rust app is installed side by side ("Agent Studio (Rust)", own bundle id) until cut-over (§3, Phase 6). Bug fixes go to Electron as needed; new features go to Rust once Phase 2 is done. |
+| G2 | **Engine unchanged**, or changed only additively. | The engine is the contract ([ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md)). Any engine change bumps `ENGINE_ID`, which gives a fresh daemon and re-provisions remotes, so: one engine change per release, never a breaking one, and the Electron and Rust builds of a release always ship the **same** engine build (§2.8). |
+| G3 | **Every phase is checked against ACCEPTANCE.md IDs.** | A phase is done when every ID it owns passes its ACCEPTANCE.md test on macOS arm64 and Linux, and is ticked in that phase's PR. Feature IDs appear in Rust test names and PR titles (`CHAT-011: …`). |
+| G4 | **Automated tests first for logic.** | All logic that does not draw pixels lives in GPUI-free crates and is covered by `cargo test`. The JSON fixtures in [fixtures/](fixtures/) stay the **single source of truth**: the TypeScript tests and the Rust tests read the same files; a behaviour change edits the fixture, and both sides must pass. |
+| G5 | **No fork of Zed's GPL code** into this MIT repo (see §4.0). | Use Apache-2.0 GPUI, Apache/MIT crates (gpui-component, alacritty_terminal, …) and our own code. |
+| G6 | **Small, daily-usable slices.** | Each milestone produces a runnable app; the user can try it against the real daemon (with the engine-id guard from §2.8). |
+
+Non-goals: Windows (Electron's Windows build keeps shipping as is; revisit after cut-over),
+re-designing features (port behaviour as specified; improvements come after parity), and
+porting the 5 dropped IDs.
+
+---
+
+## 2. Architecture of app-rs
+
+### 2.1 Crate layout
+
+```
+app-rs/
+  crates/
+    engine_client/   (exists) wire codec, IPC client, typed API, attach/seq, thread builder,
+                     sandbox daemon for tests. Gains: Hub (multi-host, reconnect/backoff),
+                     Transport trait (Unix socket | SSH stream). No GPUI.
+    core/            NEW. Pure app logic and models, no GPUI, no IO:
+                     needs-you, roster groups, recent sessions, session format, display title,
+                     resume command, login code, app messages, chat media rules, file refs,
+                     preview links, media url, fuzzy, git parse, link extraction, diff lines,
+                     markdown → block model (incremental), prefs stores + migrations,
+                     theme resolution (VS Code colour defaults). 100 % fixture/unit tested.
+    host/            NEW. Side effects behind traits, no GPUI: Provider trait (fs, git CLI,
+                     exec, pty) with Local and Ssh impls, settings/prefs persistence,
+                     Electron data import, OS notifications/badge, opener (default browser,
+                     reveal in file manager), keychain.
+    ssh/             NEW (Phase 3). russh client: auth, SFTP, streamlocal forward,
+                     provisioning (port of ssh-provision.ts). Runs its own tokio runtime.
+    ui/              NEW. Reusable GPUI widgets: selectable rich text, markdown view,
+                     multi-line editor, virtual list/tree, menus, popovers, dialogs, toasts,
+                     avatar with motion, tabs, sash, icons, theme tokens.
+    app/             (exists, becomes the shell) windows, layout, panels, routing, actions,
+                     keymap, feature views (chat, roster, board, editors, …).
+    webview/         NEW (Phase 5, optional). wry child-webview wrapper behind a feature flag.
+```
+
+Rules: `core` depends on nothing UI- or IO-related (serde only); `host` and
+`engine_client` never depend on `gpui`; `ui` never talks to the engine. This keeps ~60–70 %
+of the code testable with plain `cargo test` and no window.
+
+Whether `ui` builds on [gpui-component](https://github.com/longbridge/gpui-component)
+(Apache-2.0) or is fully own code is decided in Milestone 1 (§4.1, §5 D2).
+
+### 2.2 State management
+
+- **GPUI entities as stores.** One `Entity<HubState>` (hosts, connection state, the union
+  session list), one `Entity<ThreadState>` per attached session, one `Entity<Prefs>`
+  (view prefs, tags, characters, captures, bookmarks, recent commands, theme), one
+  `Entity<Workspaces>` (open folders, tabs per session). Views hold handles and
+  `cx.observe`/`cx.subscribe` to them.
+- **Pure reducers inside.** Each entity wraps a `core` struct whose state changes go through
+  pure functions (`ThreadModel::apply(event) -> Delta`, `NeedsYou::compute(...)`), so the
+  same code is fixture-tested without GPUI. Entities only add `cx.notify()` and emit typed
+  events.
+- **Derived data is computed, not stored** (needs-you lanes, roster groups, links), exactly
+  like the TS selectors; memoised per input version.
+
+### 2.3 Event flow and threading
+
+```
+engine socket ──reader thread──▶ channel ──▶ foreground task (cx.spawn)
+                                              │  ThreadModel::apply(ev) → Delta
+                                              │  ListState::splice(delta range)
+                                              ▼
+                                         cx.notify() → views re-render changed rows only
+UI action ──▶ background task (cx.background_spawn) ──▶ engine call ──▶ result ──▶ entity update
+```
+
+- Main thread: GPUI only. Never block it on IO.
+- One reader thread per engine connection (as in the spike); calls run on GPUI's background
+  executor. SSH runs on a dedicated tokio runtime thread (russh needs tokio); it exposes a
+  blocking/channel `Transport` to `engine_client`, so the client code is the same for local
+  and remote.
+- PTY reads (terminal) and file watching (`notify`) each get a thread and post batched
+  updates (≤ 60 Hz) to the foreground.
+- **Incremental thread** (fixes the spike's whole-thread rebuild): the thread builder becomes
+  an incremental reducer returning the changed item range; markdown is re-parsed only for the
+  last (streaming) block; the list re-measures only spliced items. A property test asserts
+  `fold(apply, events) == build_thread(events)` for every `build-thread.json` case.
+
+### 2.4 Persistence of settings and view prefs — and migration from Electron
+
+Where Electron keeps data today (`WIN-016`, `PREF-005`, `SSH-006`, `SKILL-001`):
+
+| Data | Electron location |
+|---|---|
+| userData dir | macOS `~/Library/Application Support/agent-studio/`, Linux `~/.config/agent-studio/` (pinned to `agent-studio` even though the app name is "Agent Studio") |
+| localStorage (`studio.colorTheme`, `agent-studio.view-prefs` v2, `agent-studio.tags`, `agent-studio.characters` v3, `agent-studio.captures`, `agent-studio.recent-commands`, `agent-studio.bookmarks`) | `<userData>/Local Storage/leveldb/` (Chromium LevelDB, origin `file://` in packaged builds) |
+| Saved SSH hosts | `<userData>/remote-hosts.json` (password encrypted with Electron `safeStorage`, only if available) |
+| Skills library | `<userData>/skills/` |
+| Engine state, accounts, agents | `~/.agent-studio/` — owned by the engine, shared, untouched |
+
+Rust app storage: `<userData>/app-rs/` (same parent dir, so one place to back up). Each
+localStorage key becomes a file `<key>.json` holding **the same JSON value** the TS store
+writes, so the TS store migrations (view-prefs v1→v2, characters → v3 with FNV-1a animal
+mapping) are ported 1:1 and fixture-tested. Writes are atomic (temp file + rename),
+debounced 250 ms. `remote-hosts.json` keeps its format; passwords move to the OS keychain
+(`keyring` crate: macOS Keychain, Linux Secret Service).
+
+Migration (first launch, and a "Re-import settings from Agent Studio (Electron)" command):
+
+1. **Preferred:** a small additive change in the Electron app (one release before Rust
+   ships): on start, export the seven localStorage keys to
+   `<userData>/electron-export.json` (`{ key: rawString }`, rewritten on change). The Rust app
+   reads that file. Robust, no LevelDB format knowledge.
+2. **Fallback** (user never ran the exporting Electron build): read
+   `<userData>/Local Storage/leveldb` directly with a pure-Rust LevelDB reader (read-only,
+   copy the folder to a temp dir first so a running Electron's lock is never touched).
+   Details and format in §4.9.
+3. `remote-hosts.json`: read hosts as is. Encrypted passwords are **not** migrated (Chromium
+   OSCrypt keys are per-app); the host falls back to key/agent auth and asks for the
+   password once (current behaviour when decryption fails, SSH-006).
+4. Skills library: used in place (`<userData>/skills/`), shared by both apps.
+
+Import never deletes or edits Electron's data. While both apps are installed, each owns its
+own prefs (no sync); the import command re-copies on demand.
+
+### 2.5 Theming
+
+`THEME-003` resolves VS Code colour JSONs into ~400 colours. Port `theme/resolve.ts` +
+registry defaults into `core::theme` (pure, fixture-tested: generate a fixture from the TS
+resolver for both built-in themes and assert equality), then map to a typed `Theme` struct
+used by `ui`. Token colours map TextMate scopes → tree-sitter highlight names.
+
+### 2.6 Packaging, signing, auto-update
+
+| | macOS arm64 | Linux (x64 + arm64) |
+|---|---|---|
+| Bundle | `.app` + `.dmg` via `cargo-packager` (or `cargo-bundle`; see §4.10) | AppImage + `.deb` (+ `.rpm` via fpm, as today) |
+| Contents | binary, `engine/dist`, `engine.tgz`, engine `node_modules` incl. Claude native binary, **a bundled Node runtime** (§5 D3), icons | same; `StartupWMClass agent-studio-rs` during transition, `agent-studio` after cut-over |
+| Signing | Same long-lived self-signed identity as Electron (`build/mac/sign.cjs`, `MAC_CERT_P12` secret) so TCC grants persist; Developer ID + notarisation is an open decision (§5 D4) | none (AppImage), deb/rpm unsigned as today |
+| Bundle id | `co.uk.wolflogic.agentstudio.rs` during transition → `co.uk.wolflogic.agentstudio` at cut-over | — |
+| Auto-update | Electron has none today. Phase 6: check GitHub Releases on start (once a day), banner "Update available" → download + verify SHA-256 → replace on restart (macOS: swap `.app`; AppImage: replace file). Until then: manual install, like today. | same |
+
+The Rust app spawns the bundled `node` for `connect-info` and the daemon
+(ENGINE-PROTOCOL §1.3), replacing `ELECTRON_RUN_AS_NODE=1`.
+
+### 2.7 CI
+
+New workflow `.github/workflows/app-rs.yml` (PRs touching `app-rs/`, `docs/rewrite/`,
+`engine/`):
+
+- `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-14`: `cargo fmt --check`, `cargo clippy -D warnings`,
+  `cargo test --workspace` (needs Node + `npm --prefix engine ci && npm --prefix engine run build`
+  for the contract tests), `npm test` (keeps the TS side and the fixtures in sync).
+- Screenshot smoke test: run the app with `--sandbox --demo` + `screenshot` feature
+  (offscreen `render_to_image`, as in the spike) and upload the PNGs as artifacts — cheap
+  visual review per PR.
+- `release.yml` gains Rust jobs (macOS arm64 dmg, Linux x64/arm64 AppImage+deb) on the
+  same tags, so each release carries both apps with one engine build.
+- Linux arm64 native runner replaces today's cross-build of the AppImage.
+
+### 2.8 Living next to the Electron app (engine id guard)
+
+Both apps talk to the same `~/.agent-studio` daemon. If their engine builds differ,
+whichever starts last **retires the other's daemon** (sessions survive as suspended, but it
+disrupts work). Rules:
+- Release builds of both apps are built from the same commit → same `ENGINE_ID` → they share
+  one daemon happily (the daemon supports several clients).
+- Dev builds of the Rust app default to `--engine-dir=<installed Electron app>/Resources/engine`
+  when present (the spike's `AGENT_STUDIO_ENGINE_DIR`), so trying a dev build never retires
+  the user's daemon. Starting a different engine requires an explicit `--own-engine` flag
+  and shows a confirm dialog.
+
+---
+
+## 3. Phases
+
+Sizes are for one developer working with an agent; S ≤ 2 weeks, M 2–4, L 4–8.
+Every phase ends with: ACCEPTANCE.md tests for its IDs passed on macOS arm64 + Linux,
+`cargo test` + `npm test` green in CI, a packaged build the user can install side by side.
+
+| Phase | Goal | Size | Cumulative |
+|---|---|---|---|
+| 0 | Foundations: crate split, CI, packaging skeleton, theme, prefs import | S (1.5 wk) | 1.5 wk |
+| 1 | Core chat daily-usable (local engine) | L (6–7 wk) | ~8 wk |
+| 2 | Roster, board, needs-you, agents & tasks, characters, accounts, notifications | L (5–6 wk) | ~14 wk |
+| 3 | SSH remotes | M (3 wk) | ~17 wk → **daily-driver point** |
+| 4 | Workspace: files, editors, git, terminal, skills, MCP panels | L (7–8 wk) | ~25 wk |
+| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~29 wk |
+| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~30 wk |
+
+Order change vs. the brief: a short **Phase 0** pulls the cross-cutting groundwork (crate
+split, theme, prefs import, packaging, CI) out of Phase 1 so Phase 1 is pure chat work, and
+a **Phase 6** makes the cut-over explicit. The daily-driver point is after Phase 3 because
+the user runs agents on SSH hosts (agent-vm1); before that the Rust app is useful only for
+local sessions.
+
+### Phase 0 — Foundations (S, 1.5 weeks)
+
+- **Goal:** the skeleton every later phase builds on; no new user-visible features beyond the
+  window itself.
+- **IDs:** WIN-001, WIN-002, WIN-003, WIN-015, WIN-016, WIN-017, WIN-019, NAV-001, UI-007,
+  THEME-002, THEME-003, PREF-001, PREF-005.
+- **Work:** split `core`/`host`/`ui` out of the spike; frameless window with custom controls
+  and drag region (GPUI `WindowDecorations::Client` + `start_window_move`; on macOS the
+  transparent titlebar with traffic lights); default app menu (Edit/View/Window via GPUI
+  `set_menus`); panic hook → error screen + log (UI-007); `core::theme` port + fixture;
+  prefs store + Electron import (§2.4); engine id guard (§2.8); bundled Node; `app-rs.yml` CI;
+  `cargo-packager` producing an unsigned `.app` and AppImage.
+- **Risks:** Linux client-side decorations on Wayland vs X11 (GPUI supports both; test GNOME
+  + KDE); finding the Chromium LevelDB format edge cases (fallback path only).
+- **Exit:** packaged app opens on both OSes with the user's theme imported from Electron;
+  `core::theme` fixture equals the TS resolver output; prefs import test with a captured
+  LevelDB folder fixture.
+
+### Phase 1 — Core chat, daily-usable (L, 6–7 weeks)
+
+- **Goal:** the user can do a full day of *local* agent chat in the Rust app: start/open
+  sessions, read rich answers, select and copy anything, write multi-line prompts with
+  images and slash commands, switch model/mode, answer permissions and questions, survive
+  daemon restarts.
+- **IDs:** WIN-005, WIN-006, WIN-013, WIN-014; UI-001…UI-005; SESS-001, SESS-002, SESS-004,
+  SESS-007…SESS-009, SESS-011, SESS-012; CHAT-001…CHAT-022; MEDIA-001…MEDIA-006;
+  TOOL-001…TOOL-006; PERM-001…PERM-005; COMP-001…COMP-009; CMD-001…CMD-007;
+  MODEL-001…MODEL-005; BROW-003.
+- **Key work (in milestone order):**
+  1. *M1* selectable rich text + markdown block model + incremental thread (§6).
+  2. *M2* multi-line composer: undo/redo, word motion, IME, paste images (COMP-004), drafts,
+     history, `@skill` and `/` autosuggest popovers.
+  3. *M3* full GFM: tables, task lists, links (web + file paths, CHAT-010/011/012), code blocks
+     with Copy and tree-sitter highlighting (an improvement: Electron has none), thinking
+     blocks, tool cards with inline diffs (TOOL-004 LCS in `core`), plan/todo cards, forms.
+  4. *M4* images: markdown/tool images, placeholders with reasons, lightbox gallery
+     (GPUI `img()` with file/`data:`/https sources, decoded off-thread).
+  5. *M5* Hub with reconnect + resync (CHAT-003/005), loading overlay, auto-scroll + jump,
+     bookmarks, selection popover Copy/Mention, model/mode/effort pickers, title bar pill and
+     session actions, New Session picker (local folders), dialogs/toasts/context menus.
+- **Mermaid fences** show highlighted source until Phase 5; **```html fences** show source with
+  "Open in browser" (writes a temp file, opens the system browser) until Phase 5.
+- **Risks:** text selection across many blocks in a virtual list (selection must survive
+  rows being unmounted → selection kept in model coordinates, not in elements); streaming
+  performance with long threads (bench: 5 000-item thread, 60 fps while streaming); IME.
+- **Exit:** all Phase 1 IDs pass ACCEPTANCE.md; `build-thread`, `chat-media`, `file-refs`,
+  `app-messages`, `resume-command` fixtures pass in Rust; a 2-hour real session without
+  restarts; bench numbers recorded in `app-rs/README.md`.
+
+### Phase 2 — Roster, board, agents & tasks, accounts (L, 5–6 weeks)
+
+- **Goal:** manage many sessions and agents the way the user does today.
+- **IDs:** WIN-004, WIN-007, WIN-008, WIN-010…WIN-012; NAV-002, NAV-004, NAV-007, NAV-009,
+  NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001, THEME-004; PREF-002…PREF-004;
+  NOTIF-001…NOTIF-005; STATUS-001, STATUS-004…STATUS-006; SESS-006, SESS-010, SESS-013,
+  SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-001…TAG-006;
+  AGENT-001…AGENT-007; CHAR-001…CHAR-007; ACCT-001…ACCT-007; LINK-001…LINK-005;
+  CHAT-023; PERM-006; STUDIO-001…STUDIO-008; GIT-011, GIT-012.
+- **Key work:** port `needs-you`, `roster-groups`, `recent-sessions`, `session-format`,
+  `display-title`, `login-code` logic to `core` against their fixtures; roster, RunningBar
+  (measured-width rule replaces container queries, WIN-012), board with host columns, pins,
+  filters, search; avatars (54 PNGs from `assets/animals/`, motion via GPUI
+  `with_animation`, reduced-motion respected); agents create/settings/delete dialogs, task
+  nesting and task-update cards; account picker, sign-in dialog with code field, usage
+  polling, status bar + popover + threshold toasts; OS notifications + dock badge
+  (macOS `NSUserNotification`/`UNUserNotificationCenter` via `notify-rust` or
+  `mac-notification-sys`; Linux D-Bus notifications; badge via `NSDockTile` / Unity
+  launcher D-Bus); command palette and session switcher; studio MCP relay answering
+  `list_sessions` … `cancel_turn` (STUDIO-*). LINK-003's "Open in app" item opens the
+  system browser until Phase 5.
+- **Risks:** notification click → focus the right session on Linux (D-Bus action
+  callbacks); badge "fit" counting needs text measurement before layout (use
+  `window.text_system().layout_line`).
+- **Exit:** IDs pass; fixtures `needs-you`, `roster-groups`, `recent-sessions`,
+  `session-format`, `display-title`, `login-code` pass in Rust; agents contract tests ported
+  to `engine_client` (create/open/update/delete, tasks, accounts, usage, studio relay).
+
+### Phase 3 — SSH remotes (M, 3 weeks)
+
+- **Goal:** everything from Phases 1–2 works for sessions on SSH hosts, with the same
+  provisioning and reconnect behaviour.
+- **IDs:** SSH-001…SSH-012.
+- **Key work:** `ssh` crate on russh: key/agent/password auth, SFTP upload of `engine.tgz`,
+  Node discovery and native-binary scripts (verbatim from `ssh-provision.ts`),
+  `direct-streamlocal@openssh.com` forward to the remote socket (§4.11), one connection per
+  host, health checks + backoff, saved hosts + auto-reconnect, remote folder picker; the
+  `host::Provider` SSH impl (fs over SFTP, git/exec over channels) for later phases;
+  PREF-004's "all remembered hosts connected" prune guard.
+- **Risks:** russh streamlocal support and auth edge cases (encrypted keys, agent on Linux,
+  `~/.ssh/config` aliases — ssh2 in Electron ignores `~/.ssh/config` too, so parity does
+  not need it); host-key verification is absent today (SSH-002) — keep parity, list as a
+  follow-up.
+- **Exit:** IDs pass against agent-vm1 and a macOS host; a contract test runs the sandbox
+  daemon behind a local `sshd` in CI (Linux job) and drives connect/provision/reconnect.
+- **→ Daily-driver point.** The user switches to the Rust app for chat/agents work; Electron
+  stays installed for files/editors/terminal until Phase 4–5.
+
+### Phase 4 — Workspace: files, editors, git, terminal, skills (L, 7–8 weeks)
+
+- **Goal:** the right-hand workspace: explorer, editors, diffs, git, terminal, skills
+  library and session MCP/Skills panels.
+- **IDs:** WIN-009, WIN-018; NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016;
+  UI-008, UI-009; STATUS-002, STATUS-003, STATUS-007; PROJ-001…PROJ-005, PROJ-007;
+  FILE-001…FILE-015; EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018; GIT-001…GIT-010;
+  TERM-001…TERM-008; MCP-001…MCP-008; SKILL-001…SKILL-013.
+- **Key work:** virtual tree with chain compression (FILE-001, GIT-001/002); tabs per session
+  with preview tabs; code editor (§4.2) with tree-sitter highlighting, undo, find, 5 MB/binary
+  guards; read-only side-by-side + inline diff with hunk navigation (§4.2); image viewer;
+  native markdown preview (re-uses Phase 1 markdown view); git via the `git` CLI as today
+  (`git-parse.json` fixture), Git Graph lanes drawn with GPUI `PathBuilder`; terminal on
+  `alacritty_terminal` + `portable-pty` / SSH PTY channel (§4.3); upload/download with
+  progress; Quick Open (`fuzzy.json`); Skills Manager and project skill injection.
+- **Risks:** the editor is the biggest single item (scope it to "VS Code-lite": no LSP,
+  no multi-cursor at first — Electron's Monaco has language workers only for
+  JSON/CSS/HTML/TS/JS, so "no LSP" loses diagnostics for those five; acceptable, see §4.2);
+  terminal correctness (vttest, full-screen TUIs like `htop`, `vim`, Claude Code itself).
+- **Exit:** IDs pass; `fuzzy`, `git-parse`, `media-url` fixtures pass in Rust; terminal runs
+  `vim`, `htop`, `claude` correctly on both OSes.
+
+### Phase 5 — Web-dependent features (M, 3–4 weeks)
+
+- **Goal:** the features that need a web engine or a heavy renderer.
+- **IDs:** MEDIA-007…MEDIA-010; EDIT-012, EDIT-013, EDIT-015, EDIT-016; BROW-001, BROW-002.
+- **Key work:** per §4: wry child webview for HTML previews and the in-app browser (with the
+  `preview-links.json` navigation rules enforced in the navigation handler); Mermaid →
+  SVG in-process with merman, drawn by GPUI `img()`; PDF via pdfium-render; video via the
+  system player.
+- **Risks:** webview z-order/focus/resizing inside a GPUI window, especially on Linux
+  (WebKitGTK needs GTK; GPUI is not a GTK app — §4.1); bundle size from pdfium.
+- **Exit:** IDs pass, or the fallback chosen in §4 is accepted by the user and recorded in
+  FEATURES.md for that ID.
+
+### Phase 6 — Cut-over (S, 1–2 weeks)
+
+- **Goal:** the Rust app becomes "Agent Studio"; Electron is retired.
+- **Work:** auto-update (§2.6); switch bundle id/name/WM_CLASS to the Electron values (the
+  data dir is already shared, prefs already imported); final re-import prompt; release notes;
+  move Electron sources to a `legacy/` branch or tag (no deletion of history); Windows
+  decision (§5 D6).
+- **Exit:** one full week of daily use with no regression reports; every non-dropped ID in
+  §7 passed or has a user-accepted deviation noted in FEATURES.md.
+
+---
+
+## 4. Hard features — options and recommendation
+
+Facts checked on 2026-12-26 (crates.io API for versions/licences, GitHub sources, Context7
+docs for gpui-kit). Versions move fast in this ecosystem; re-check when a phase starts.
+
+### 4.0 Licences: what we may reuse
+
+| Code | Licence | Use in this MIT repo |
+|---|---|---|
+| `gpui` 0.3.0, `gpui_platform` 0.3.0 (crates.io; source now in its own repo [zed-industries/gpui](https://github.com/zed-industries/gpui), which has only `LICENSE-APACHE`) | Apache-2.0 | ✅ dependency (already pinned) |
+| Zed app crates: `editor`, `markdown`, `markdown_preview`, `terminal`, `terminal_view`, `ui`, `theme`, `language`, `rope`, `text`, `multi_buffer`, `collab` ([zed/crates](https://github.com/zed-industries/zed/tree/main/crates), each `Cargo.toml`: `license = "GPL-3.0-or-later"`; repo root has `LICENSE-GPL` + `LICENSE-APACHE`) | GPL-3.0-or-later | ❌ **do not copy or depend on.** Linking or copying GPL code makes the distributed app a derivative work: the binary as a whole must ship under GPL-3 with source offered ([GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html)). Our own files could stay MIT, but the app could no longer be distributed under MIT. Reading Zed's code to learn techniques is fine; re-typing it line by line is copying. |
+| [gpui-component](https://github.com/longbridge/gpui-kit) 1.1.0 (repo now "gpui-kit"; pins `gpui = "=0.3.0"`) | Apache-2.0 | ✅ dependency candidate (editor, text view, lists, table, dock, diff) |
+| [gpui-webview](https://github.com/longbridge/gpui-kit/tree/main/crates/webview) 1.1.0 (wry wrapper, "still experimental") | Apache-2.0 | ✅ candidate (Phase 5) |
+| [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26.0 (Zed uses a fork of it) | Apache-2.0 | ✅ |
+| [wry](https://github.com/tauri-apps/wry) 0.58.2, [russh](https://github.com/Eugeny/russh) 0.67.1 + russh-sftp 4.0.0, [portable-pty](https://crates.io/crates/portable-pty) 0.9.0, pulldown-cmark 0.13, tree-sitter-highlight 0.27, syntect 5.3, resvg/usvg 0.51, [merman](https://docs.rs/crate/merman/latest) 0.14, [pdfium-render](https://crates.io/crates/pdfium-render) 0.9.8, rusty-leveldb 4.0, cargo-packager 0.11 | Apache-2.0 and/or MIT | ✅ |
+| `mupdf` crate 0.8 | AGPL-3.0 | ❌ |
+| GStreamer / FFmpeg libraries (via gstreamer-rs / ffmpeg-next) | LGPL (FFmpeg: LGPL or GPL by build) | ⚠️ possible with dynamic linking, but heavy; not recommended |
+
+Add `cargo deny` with a licence allow-list (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, MPL-2.0)
+to CI so a GPL crate cannot slip in transitively.
+
+### 4.1 HTML live preview and in-app browser (MEDIA-007…MEDIA-009, EDIT-015, EDIT-016, BROW-001, BROW-002, LINK-003 "Open in app")
+
+GPUI has no web engine. Options:
+
+| Option | macOS | Linux | Notes |
+|---|---|---|---|
+| A. Child webview inside the GPUI window ([gpui-webview](https://github.com/longbridge/gpui-kit/blob/main/website/docs/webview.md) / wry `build_as_child`) | WKWebView, works | **X11/XWayland only** — GTK cannot embed into another toolkit's Wayland surface; GPUI picks one display server for the whole app, so the *whole app* would have to run on XWayland | With GPUI's normal backend the native view sits above everything (covers GPUI menus/popovers/tooltips) and cannot be clipped — bad for inline previews in a scrolling chat. The "gpui-fast" backend can composite overlays above it. |
+| B. Separate top-level webview window (wry + its own window) | works | works on Wayland and X11 (own GTK window; needs `gtk::init` + pumping GTK events from a GPUI task) | No overlay/clipping problems; feels less integrated. |
+| C. System browser (write temp file / serve a localhost URL) | works | works | Loses sandbox and in-app link rules (EDIT-016), but simplest. |
+| D. CEF / Servo | heavy (CEF ≈ +200 MB) or immature | | Rejected. |
+
+**Recommendation:**
+- **EDIT-015/016 (HTML file preview):** option **B** — a preview window per file, wry with a
+  custom protocol serving the project root (port of `media-protocol.ts` `resolveSite`, 403 above
+  root) and a navigation handler implementing `preview-links.json` (external → OS, project file →
+  open tab in main window, `#anchor` → allow). On macOS, embed it as a tab with option A later if
+  wanted (tabs are full-pane, so the overlay limitation matters less).
+- **MEDIA-007…009 (```html in chat):** no inline auto-rendering. Show the highlighted source with
+  "Preview" (opens the option-B window with a `data:`-equivalent custom-protocol page, sandbox rules
+  of MEDIA-009) and Copy. This is a deliberate deviation (†): inline guests in a virtual,
+  scrolling list are exactly what option A cannot clip.
+- **BROW-001/002 and LINK-003 "Open in app":** option **C** (system browser) by default; the
+  in-app browser is low value next to a real browser. If the user wants it, reuse the option-B
+  window with a small nav bar (BROW-002) — about 1 week.
+- Gate all of it behind the `webview` crate/feature so Phase 1–4 builds don't need WebKitGTK.
+
+### 4.2 Monaco editor and diff view (EDIT-006, EDIT-017, SKILL-005/006, TOOL-004)
+
+| Option | Licence | Assessment |
+|---|---|---|
+| A. Zed `editor` crate | GPL-3.0-or-later | ❌ licence (§4.0), also pulls `language`, `multi_buffer`, `project`… |
+| B. [gpui-component](https://github.com/longbridge/gpui-kit) `input` in code-editor mode: rope (ropey), tree-sitter highlighting, LSP hooks (diagnostics/completion/hover via lsp-types), README claims stable at 200K lines; it also has `highlighter` and `diff` modules | Apache-2.0 | ✅ best fit; same `gpui =0.3.0` pin as ours |
+| C. Own editor on ropey + tree-sitter | MIT | 6–10 weeks just for a solid editor; only if B fails |
+
+**Recommendation:** **B.** Spike it in Phase 4 week 1 against EDIT-006's acceptance test
+(5 MB guard, undo per buffer, language from extension, save/dirty). Diff view (EDIT-017): try
+gpui-component's `diff`; if it lacks side-by-side + hunk navigation, build it from two read-only
+editor instances with a line-aligned diff from the `similar` crate (MIT/Apache) — ~1.5 weeks.
+No LSP at first (Electron only has Monaco's built-in JSON/CSS/HTML/TS/JS workers); LSP is a
+post-parity improvement. The Phase 1 composer (COMP-001) also uses B's multi-line input if
+Milestone 1 adopts gpui-component (§5 D2); TOOL-004's inline chat diff stays a simple custom
+element (LCS in `core`, fixture-tested).
+
+### 4.3 Terminal (TERM-001…TERM-008)
+
+| Option | Assessment |
+|---|---|
+| A. Zed `terminal` + `terminal_view` | ❌ GPL |
+| B. [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26 (VT parser + grid, Apache-2.0) + [portable-pty](https://crates.io/crates/portable-pty) 0.9 (MIT) locally / russh PTY channel for SSH + **own GPUI grid renderer** | ✅ the approach Zed uses (it renders alacritty's grid itself, on a fork) |
+| C. Ready GPUI components: [gpui-terminal](https://docs.rs/gpui-terminal) 0.1.0 (MIT/Apache, alacritty_terminal + portable-pty), [gpui_xterm](https://crates.io/crates/gpui_xterm) 0.3.0 (MIT, alacritty_terminal + gpui-component) | Young (0.x, few users); maturity not verified |
+
+**Recommendation:** **B**, starting from gpui_xterm or gpui-terminal as a reference or a
+vendored starting point (both permissively licensed; keep their licence notice). Renderer: batch
+cells into runs per row (`StyledText` runs), cursor, selection, 10 000-line scrollback, resize →
+PTY resize, clipboard keys (TERM-006). Note: TERM-005 uses VS Code's dark palette regardless of
+theme — keep that. ~2.5 weeks including SSH.
+
+### 4.4 Markdown rendering: selection, tables, streaming (CHAT-008…CHAT-012, CHAT-021, PERM-003, EDIT-014, SKILL-005)
+
+GPUI 0.3 core has **no selectable text**; Zed's `markdown` crate implements selection but is GPL.
+
+| Option | Assessment |
+|---|---|
+| A. gpui-component `TextView` (`markdown(...)`, `.selectable(true)`, parses with markdown-rs) | ✅ Apache-2.0; covers GFM + selection; unknown: streaming cost, cross-message selection, custom blocks (file links, images, code-block Copy, Mermaid placeholder) |
+| B. Own renderer: pulldown-cmark (GFM via `Options`: tables, task lists, strikethrough) → `core` block model → GPUI elements with an own selection model (`ui::SelectableText`: hit-test via `TextLayout::index_for_position`, selection kept in model coordinates `(item, block, offset)`, painted as quads) | ✅ full control; ~2–3 weeks more than A |
+
+**Recommendation:** Milestone 1 starts with a 2-day **bake-off**: render the `build-thread`
+fixture and a 5 000-item synthetic thread with A; check streaming (one re-parse per chunk of the
+last block only), selection across messages, and custom elements. If A passes, use it; otherwise
+B (the spike already has the pulldown-cmark half). Either way the **parsing/block model lives in
+`core`** so `file-refs.json`/`chat-media.json` rules are applied before rendering and stay
+fixture-tested. Code highlighting: tree-sitter-highlight with a small grammar set (rust, ts/js,
+json, python, bash, go, toml, yaml, md, html, css) — an improvement over Electron (none).
+
+### 4.5 Mermaid (MEDIA-010, EDIT-014 diagrams)
+
+| Option | Assessment |
+|---|---|
+| A. Render in Node (engine side) with the mermaid package | ❌ not headless: mermaid needs a real DOM/layout (`getBBox`); [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) and [mermaid-isomorphic](https://github.com/remcohaszing/mermaid-isomorphic) drive Chromium via Puppeteer/Playwright (+150 MB) |
+| B. Pure-Rust renderer [merman](https://docs.rs/crate/merman/latest) 0.14 (MIT/Apache, aims for mermaid@11 parity, SVG/PNG output; very young — 0.x, updated daily) or [mermaid-rs-renderer](https://github.com/1jehuang/mermaid-rs-renderer) 0.3 (MIT) → SVG → GPUI `img()` (renders SVG in colour through resvg/usvg, which GPUI already depends on) | ✅ in-process, offline, fast; fidelity risk |
+| C. Render inside a hidden webview (wry) and capture SVG | Works where the webview works; Linux Wayland caveats (§4.1) |
+| D. Show source only | Fallback |
+
+**Recommendation:** **B (merman)** behind a `core`-free `mermaid` module, debounced 150 ms, theme
+light/dark, with **D** as the automatic fallback on any render error (that is also today's
+behaviour for unparseable diagrams). Before committing, run it over a corpus of the diagram types
+the agents actually produce (flowchart, sequence, class, state, gantt, ER) and compare to
+mermaid@11 output; if fidelity is poor, use C on macOS + D on Linux.
+
+### 4.6 PDF viewer (EDIT-013)
+
+| Option | Assessment |
+|---|---|
+| A. [pdfium-render](https://crates.io/crates/pdfium-render) 0.9.8 (MIT/Apache) + a bundled pdfium shared library (prebuilt binaries, e.g. bblanchon/pdfium-binaries — not verified for licence; pdfium itself is BSD-3/Apache) | ✅ best quality; +~6 MB per platform; render visible pages to images off-thread, zoom, page nav |
+| B. [hayro](https://docs.rs/crate/hayro/latest) 0.10 (pure Rust) | Self-described experimental, incomplete |
+| C. mupdf | ❌ AGPL |
+| D. Open in the system viewer (Preview / default app; remote files downloaded to temp) | Trivial fallback |
+
+**Recommendation:** **A**, with "Open in default app" in the toolbar replacing Chromium's print
+(print = system viewer). If schedule is tight, ship **D** first (†) — PDFs are rarely opened in
+this app.
+
+### 4.7 Video viewer (EDIT-012)
+
+No GPUI video component exists. Options: gstreamer-rs (LGPL libs, big runtime dependency),
+ffmpeg-next (LGPL/GPL libs), a webview `<video>` (§4.1 limits), or the system player.
+**Recommendation:** **system player** (local: open the file; SSH: stream-download to temp with the
+transfer indicator, then open) (†). Revisit only if the user asks — video is a rare file type here.
+
+### 4.8 Other "hard in GPUI" items
+
+| IDs | Problem | Recommendation |
+|---|---|---|
+| WIN-001, WIN-003 | Frameless window + drag region | GPUI client-side decorations (`WindowDecorations::Client`), `window.start_window_move()` on title-bar mouse-down, macOS transparent titlebar with native traffic lights. No webview flags needed. Phase 0. |
+| WIN-012 | CSS container queries | Measure available width in a `canvas`/layout pass, drop Recent cards by the same thresholds (432/306/180 px) — a pure function in `core`, unit-tested. |
+| ROSTER-009, BOARD-005, CHAR-002 | CSS keyframe animations, reduced motion | GPUI `with_animation` (repeat, easing) for breathe/bob/wiggle/hop and dot pulse; read the OS reduced-motion setting (macOS `accessibilityDisplayShouldReduceMotion`, Linux `org.gnome.desktop.interface enable-animations`) at start. Badge "fit" counting via `text_system().layout_line` widths. |
+| THEME-003 | VS Code colour resolution | Pure port to `core::theme` + fixture generated from the TS resolver (§2.5). |
+| FILE-001, GIT-001, GIT-002 | VS Code tree widgets | Own virtual tree on `uniform_list` (flattened visible rows, chain compression in `core`, lazy load). gpui-component's virtual list/tree can replace it if adopted. |
+| GIT-010 | SVG lane graph | Lane layout already pure (`gitgraph/graph.ts`) → port to `core` with a fixture; draw with GPUI `canvas` + `PathBuilder` (lines and rounded curves). |
+| PERM-003, SKILL-005, EDIT-014 | Rich markdown | Same native markdown view as §4.4 (EDIT-014 adds Mermaid via §4.5, links inert, images via media rules). |
+
+### 4.9 Reading Electron's localStorage (for §2.4 fallback)
+
+[rusty-leveldb](https://github.com/dermesser/leveldb-rs) 4.0 (MIT, snappy supported) can read
+the Chromium LevelDB. Format (from Chromium's
+[`cached_storage_area.cc`](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/storage/cached_storage_area.cc)
+`StorageFormat {UTF16 = 0, Latin1 = 1}` and the older
+[`local_storage_context_mojo.cc`](https://chromium.googlesource.com/chromium/src/+/72.0.3626.96/content/browser/dom_storage/local_storage_context_mojo.cc)):
+key = `"_" + origin + "\x00" + <format byte> + key`, value = `<format byte> + bytes`
+(0x00 → UTF-16LE, 0x01 → Latin-1); plus `META:<origin>` and `VERSION` entries. The packaged
+origin is `file://`. Copy the folder first (LevelDB `LOCK`). Pin this with a fixture made from a
+real profile. This is why the Electron-side JSON export (§2.4 step 1) is preferred.
+
+### 4.10 Packaging tools
+
+[cargo-packager](https://github.com/crabnebula-dev/cargo-packager) 0.11 (Apache/MIT) builds
+`.app`/DMG/deb/AppImage, supports a macOS signing identity and notarisation (Apple ID or
+notarytool profile), and has `cargo-packager-updater` (own endpoint + signature key) — use it for
+both bundling and Phase 6 updates. Zed runs its own update server; not needed here (GitHub
+Releases is enough). Alternative: cargo-bundle 0.12 (no updater).
+
+### 4.11 SSH (Phase 3)
+
+[russh](https://github.com/Eugeny/russh) 0.67 (Apache-2.0) supports
+`channel_open_direct_streamlocal` (exactly what ENGINE-PROTOCOL §1.4 step 6 needs), password,
+keyboard-interactive, public key (incl. passphrase-protected keys and OpenSSH certificates) and
+ssh-agent (`SSH_AUTH_SOCK`); SFTP via russh-sftp 4.0. **Recommendation: russh** (parity with
+today's ssh2 behaviour, no dependency on a system `ssh` binary). Shelling out to OpenSSH
+(`ssh -L local.sock:remote.sock`, ControlMaster) would gain `~/.ssh/config` and known_hosts for
+free and is the fallback if russh misbehaves with a host.
+
+### Summary of recommendations
+
+| Feature | Recommendation | Parity |
+|---|---|---|
+| HTML file preview (EDIT-015/016) | wry webview in a separate window, custom protocol + link rules | full behaviour, different placement |
+| ```html in chat (MEDIA-007…009) | source + "Preview" button → webview window | † no inline auto-render |
+| In-app browser (BROW-001/002, LINK-003) | system browser; optional webview window later | † |
+| Code editor + diff (EDIT-006/017) | gpui-component editor (Apache-2.0); diff from it or two editors + `similar` | full (no LSP, as today minus Monaco's 5 workers) |
+| Terminal (TERM-*) | alacritty_terminal + portable-pty / russh PTY + own renderer | full |
+| Markdown (CHAT-008 etc.) | bake-off in M1: gpui-component TextView vs own pulldown-cmark + selection | full (+ code highlighting) |
+| Mermaid (MEDIA-010) | merman → SVG → `img()`, source fallback | full if fidelity OK |
+| PDF (EDIT-013) | pdfium-render + bundled pdfium; system viewer as fallback | full / † |
+| Video (EDIT-012) | system player | † |
+| Zed code | do not reuse (GPL-3.0-or-later); GPUI itself is Apache-2.0 | — |
+
+---
+
+## 5. Risks and open decisions
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| GPUI churn: 0.x, moved to its own repo, breaking releases; gpui-component pins an exact gpui | Pin exact versions (`=0.3.0`), upgrade deliberately once per phase, keep GPUI usage behind `ui` widgets. |
+| Two apps share one daemon; different engine builds retire each other's daemon | Same-commit releases; dev builds use the installed engine by default (§2.8). |
+| Selectable text + virtual list + streaming is harder than it looks | M1 tackles it first, with a bench; bake-off decides library vs own (§4.4). |
+| Editor scope creep (Phase 4) | "VS Code-lite" scope, gpui-component editor, LSP explicitly post-parity. |
+| Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
+| Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
+
+### Open decisions (each with my recommendation)
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | Inline ```html previews in chat and the in-app browser: accept the fallbacks in §4.1 (source + Preview window; system browser)? | **Yes.** Saves ~2–3 weeks and avoids the worst GPUI/webview problems; revisit after cut-over. |
+| D2 | Depend on gpui-component (Apache-2.0, large, exact gpui pin) for editor, text view, lists, or write our own widgets? | **Use it**, decided concretely by the M1 bake-off. It is the only permissive source of a code editor and selectable markdown for GPUI. |
+| D3 | Node for the engine: bundle a pinned Node runtime in the app (+~45 MB compressed) or require a system Node ≥ 18? | **Bundle** (today Electron *is* the Node; requiring Node would be a regression for users). |
+| D4 | macOS signing: keep the self-signed certificate (as Electron does today) or buy an Apple Developer ID ($99/year) for notarisation, which makes downloads open without Gatekeeper warnings and makes auto-update smooth? | **Keep self-signed** until cut-over; decide on Developer ID at Phase 6 (costs money → your call). |
+| D5 | Video and PDF: system viewer instead of in-app (†)? | **PDF in-app with pdfium; video → system player.** |
+| D6 | Windows: the Electron app has a Windows build today. Drop Windows, keep shipping the Electron Windows build, or port later (GPUI has a Windows backend)? | **Keep the Electron Windows build frozen** through cut-over, decide afterwards. |
+
+---
+
+## 6. Milestone 1 brief (ready to run)
+
+**Task: "M1 — crate split, selectable markdown thread, incremental thread model"**
+(first slice of Phase 1, together with the parts of Phase 0 it needs; ~2.5 weeks).
+Base: `feat/gpui-spike` (or `main` once the spike and docs are merged). Branch:
+`feat/app-rs-m1`. No engine changes; Electron app untouched.
+
+**Scope**
+1. **Crate split.** Create `app-rs/crates/core` (no gpui, no IO; `serde`, `serde_json`
+   only) and `app-rs/crates/ui` (gpui widgets). Move `engine_client/src/thread.rs`'s pure
+   parts (thread items, `buildThread` port, `recapOf`, `modelLabel`) into
+   `core::thread` and re-export from `engine_client` so existing tests keep passing.
+2. **Incremental thread model.** `core::thread::ThreadModel { items, … }` with
+   `apply(&mut self, ev: &Value) -> Delta` where `Delta { removed: Range<usize>, inserted: usize }`
+   (items replaced at the tail while streaming). `build_thread(events)` becomes
+   `fold(apply)`. The app's thread list uses `ListState::splice` with the delta instead of
+   rebuilding.
+3. **Markdown block model.** `core::markdown::parse(text) -> Vec<Block>` (pulldown-cmark with
+   GFM options: tables, task lists, strikethrough, autolinks; raw HTML shown as text like
+   today) and `reparse_tail(prev, text)` that re-parses only from the last block boundary
+   while streaming. Inline runs carry styles and link targets. File-path detection from
+   `fixtures/file-refs.json` (CHAT-011/012) applied in `core`.
+4. **Bake-off (2 days, first).** gpui-component `TextView` markdown with `.selectable(true)`
+   vs. own `ui::SelectableText`. Criteria: selection across several messages and across
+   rows that scroll out of view; copy as plain text; 60 fps streaming into a 5 000-item
+   thread; custom elements (code block with Copy, file link, image placeholder). Write the
+   result and the choice into `app-rs/docs/m1-bakeoff.md` and **stop and ask** before adding
+   gpui-component as a dependency (new dependency → user approval).
+5. **Rendering.** Headings, paragraphs, emphasis, inline code, lists (nested, ordered, task),
+   blockquotes, tables, horizontal rules, code blocks with Copy (no highlighting yet — that
+   is M3), web links opening in the system browser (CHAT-010), file links (click → log/route
+   stub until Phase 4), user bubbles (CHAT-007), thinking blocks collapsed (CHAT-013),
+   interrupted/error rows (CHAT-015/016), model notices (CHAT-017).
+6. **Selection & copy.** Drag to select across blocks/messages, Cmd/Ctrl+C, Cmd/Ctrl+A in the
+   thread, the CHAT-021 popover with **Copy** (Mention comes in M2 with the composer).
+7. **Auto-scroll** (CHAT-019): stick to bottom while streaming unless the user scrolled up;
+   "jump to bottom" button.
+
+**Files**
+- New: `app-rs/crates/core/{Cargo.toml,src/lib.rs,src/thread.rs,src/markdown.rs,src/file_refs.rs}`,
+  `app-rs/crates/core/tests/fixtures.rs`, `app-rs/crates/ui/{Cargo.toml,src/lib.rs,src/selectable_text.rs,src/markdown_view.rs}`,
+  `app-rs/docs/m1-bakeoff.md`.
+- Changed: `app-rs/Cargo.toml` (members), `app-rs/crates/engine_client/src/{thread.rs,lib.rs}`,
+  `app-rs/crates/app/src/{workspace.rs,markdown.rs (removed → ui)}`, `app-rs/README.md`.
+
+**Tests**
+- `core/tests/fixtures.rs`: every `build-thread.json` case through `build_thread` **and**
+  through event-by-event `apply` (must be equal; also after every prefix of the events);
+  `file-refs.json` cases.
+- `core` unit tests: markdown blocks for a GFM sample (table, task list, nested list, code
+  fence, autolink); `reparse_tail` equals full `parse` for every prefix of 20 streamed samples.
+- `engine_client` contract tests unchanged and passing.
+- A bench (`cargo bench` or an ignored test with timing output): apply 5 000 events + render
+  model; record numbers in README.
+- `npm test` still passes (fixtures untouched unless a TS change is made too).
+
+**Done when**
+- `cargo test --workspace` and `npm test` pass; `cargo clippy -D warnings` clean.
+- `--sandbox --demo` shows a seeded thread with a table, task list, nested list, code block and
+  file link; text can be selected across two messages and pasted elsewhere; Copy on a code
+  block works; streaming a long reply stays smooth and only the tail re-renders
+  (`AGENT_STUDIO_DEBUG=1` logs delta sizes).
+- ACCEPTANCE.md tests pass for CHAT-007, CHAT-008 (except images/highlighting), CHAT-010,
+  CHAT-013, CHAT-015, CHAT-016, CHAT-017, CHAT-019, CHAT-021 (Copy part); results listed in the
+  PR description.
+- Screenshot via the `screenshot` feature committed to `app-rs/docs/`.
+- Pushed on `feat/app-rs-m1`; no PR unless the user asks.
+
+---
+
+## 7. Feature → phase map
+
+Every feature ID in [FEATURES.md](FEATURES.md) appears exactly once below (checked by
+`tests/unit/docs.test.mjs`). `X-001…X-005` means the whole range. Columns P0–P6 are the
+phases of §3; "Dropped" are the 5 IDs not ported. Nothing is deferred beyond Phase 5: the
+features that may end up as a fallback instead of full parity are marked † (decided in §4,
+recorded in FEATURES.md when chosen).
+
+| Area | P0 | P1 | P2 | P3 | P4 | P5 | Dropped |
+|---|---|---|---|---|---|---|---|
+| WIN | WIN-001…WIN-003, WIN-015…WIN-017, WIN-019 | WIN-005, WIN-006, WIN-013, WIN-014 | WIN-004, WIN-007, WIN-008, WIN-010…WIN-012 | | WIN-009, WIN-018 | | |
+| NAV | NAV-001 | | NAV-002, NAV-004, NAV-007, NAV-009, NAV-011…NAV-014, NAV-017, NAV-018 | | NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016 | | |
+| UI | UI-007 | UI-001…UI-005 | UI-006 | | UI-008, UI-009 | | |
+| THEME | THEME-002, THEME-003 | | THEME-001, THEME-004 | | | | |
+| PREF | PREF-001, PREF-005 | | PREF-002…PREF-004 | | | | |
+| NOTIF | | | NOTIF-001…NOTIF-005 | | | | |
+| STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-003, STATUS-007 | | |
+| SESS | | SESS-001, SESS-002, SESS-004, SESS-007…SESS-009, SESS-011, SESS-012 | SESS-006, SESS-010, SESS-013, SESS-014 | | | | SESS-003, SESS-005 |
+| ROSTER | | | ROSTER-001…ROSTER-014 | | | | ROSTER-015, ROSTER-016 |
+| BOARD | | | BOARD-001…BOARD-013 | | | | |
+| TAG | | | TAG-001…TAG-006 | | | | |
+| AGENT | | | AGENT-001…AGENT-007 | | | | |
+| CHAR | | | CHAR-001…CHAR-007 | | | | |
+| ACCT | | | ACCT-001…ACCT-007 | | | | |
+| LINK | | | LINK-001…LINK-005 | | | | |
+| CHAT | | CHAT-001…CHAT-022 | CHAT-023 | | | | |
+| MEDIA | | MEDIA-001…MEDIA-006 | | | | MEDIA-007…MEDIA-010 † | |
+| TOOL | | TOOL-001…TOOL-006 | | | | | |
+| PERM | | PERM-001…PERM-005 | PERM-006 | | | | |
+| COMP | | COMP-001…COMP-009 | | | | | |
+| CMD | | CMD-001…CMD-007 | | | | | |
+| MODEL | | MODEL-001…MODEL-005 | | | | | |
+| MCP | | | | | MCP-001…MCP-008 | | |
+| STUDIO | | | STUDIO-001…STUDIO-008 | | | | |
+| PROJ | | | | | PROJ-001…PROJ-005, PROJ-007 | | PROJ-006 |
+| FILE | | | | | FILE-001…FILE-015 | | |
+| EDIT | | | | | EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018 | EDIT-012 †, EDIT-013 †, EDIT-015 †, EDIT-016 † | |
+| GIT | | | GIT-011, GIT-012 | | GIT-001…GIT-010 | | |
+| TERM | | | | | TERM-001…TERM-008 | | |
+| BROW | | BROW-003 | | | | BROW-001 †, BROW-002 † | |
+| SSH | | | | SSH-001…SSH-012 | | | |
+| SKILL | | | | | SKILL-001…SKILL-013 | | |
+
+Phase 6 owns no feature IDs (cut-over work only).
+
+Counts: P0 13 · P1 78 · P2 106 · P3 12 · P4 88 · P5 10 · Dropped 5 → 307 + 5 = 312.
+
+Interim behaviour of features whose full version comes later: LINK-003 "Open in app" →
+system browser until P5; PERM-003 "Open in tab" uses the native markdown view from P1;
+MEDIA-007/010 fences show source (+ "Open in browser" for html) from P1 until P5.

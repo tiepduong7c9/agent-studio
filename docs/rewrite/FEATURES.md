@@ -9,6 +9,7 @@ Companion documents:
 - [ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md) — the app ↔ engine contract the Rust client must implement.
 - [ACCEPTANCE.md](ACCEPTANCE.md) — manual test per feature ID (same IDs as here).
 - [fixtures/](fixtures/) — language-neutral test tables for the pure logic (see "Automated coverage").
+- [PLAN.md](PLAN.md) — phased rewrite plan; its §7 maps every ID here to a phase.
 
 ## Conventions
 
