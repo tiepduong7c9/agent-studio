@@ -436,7 +436,7 @@ const composerCases = {
     ['quoteSelection', 'draft without newline', ['hi', 'quote']],
     ['quoteSelection', 'draft ending with one newline', ['hi\n', 'quote']],
     ['quoteSelection', 'draft ending with a blank line', ['hi\n\n', 'quote']],
-    ['promptHistory', 'user items only, trimmed, no "<" or blank', [[
+    ['promptHistory', 'user items only, trimmed, no "<", "[Agent Studio]" or blank', [[
       { kind: 'user', id: 'u0', text: '  one ' }, { kind: 'assistant', id: 'a1', text: 'x' }, { kind: 'user', id: 'u2', text: '<system>x' },
       { kind: 'user', id: 'u3', text: '   ' }, { kind: 'user', id: 'u4', text: 'two\nlines' }, { kind: 'user', id: 'u5', text: '[Agent Studio] Task t1 finished its turn' },
     ]]],

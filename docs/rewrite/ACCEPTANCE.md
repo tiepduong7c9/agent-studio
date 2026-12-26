@@ -1282,7 +1282,7 @@ against the Electron app or a native rewrite.
 
 ### CHAT-022 App system messages
 1. Trigger an app-sent notice into a chat (e.g. a session receiving an "[Agent Studio] …" message from the app, such as a scheduled wake-up note).
-   - **Expect:** it renders as a single muted line "ⓘ Agent Studio <text>", not as your bubble; Up-arrow history does not recall it.
+   - **Expect:** it renders as a single muted line "ⓘ Agent Studio <text>", not as your bubble; Up-arrow history does not recall it (intended behaviour, agreed 2026-12-26; pinned by `composer.json` case "promptHistory: user items only…").
 
 ### CHAT-023 Task-update cards
 1. In an agent's front chat, ask the agent to start a task (e.g. 'start a task to list the files in this repo and report back').

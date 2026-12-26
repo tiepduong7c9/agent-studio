@@ -1071,7 +1071,7 @@
     },
     {
       "fn": "promptHistory",
-      "name": "user items only, trimmed, no \"<\" or blank",
+      "name": "user items only, trimmed, no \"<\", \"[Agent Studio]\" or blank",
       "args": [
         [
           {
@@ -1108,8 +1108,7 @@
       ],
       "expected": [
         "one",
-        "two\nlines",
-        "[Agent Studio] Task t1 finished its turn"
+        "two\nlines"
       ]
     },
     {

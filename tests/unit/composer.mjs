@@ -62,13 +62,15 @@ export function quoteSelection(draft, selection) {
   return `${draft}${sep}${quote}\n\n`;
 }
 
-// `promptHistory`: the thread's user items, trimmed, minus empty and "<…" ones.
+// `promptHistory`: the thread's user items, trimmed, minus empty, "<…" and
+// "[Agent Studio] …" ones (app notices are not the user's prompts; CHAT-022 —
+// agreed 2026-12-26, the Electron app gets the same change separately).
 export function promptHistory(items) {
   const out = [];
   for (const it of items) {
     if (it.kind !== 'user') continue;
     const t = it.text.trim();
-    if (t && !t.startsWith('<')) out.push(t);
+    if (t && !t.startsWith('<') && !t.startsWith('[Agent Studio]')) out.push(t);
   }
   return out;
 }

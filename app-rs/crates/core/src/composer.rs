@@ -244,13 +244,17 @@ pub fn quote_selection(draft: &str, selection: &str) -> String {
 
 /// Sent prompts, oldest first: user items, trimmed, minus blank and "<…"
 /// (system-injected) ones.
+/// Prompts the app (not the user) sent into a session start with this (`app-messages.ts`).
+pub const APP_PREFIX: &str = "[Agent Studio]";
+
 pub fn prompt_history(items: &[ThreadItem]) -> Vec<String> {
     items
         .iter()
         .filter_map(|it| match it {
             ThreadItem::User { text, .. } => {
                 let t = text.trim();
-                (!t.is_empty() && !t.starts_with('<')).then(|| t.to_string())
+                // App notices ("[Agent Studio] …") are not the user's prompts (CHAT-022).
+                (!t.is_empty() && !t.starts_with('<') && !t.starts_with(APP_PREFIX)).then(|| t.to_string())
             }
             _ => None,
         })

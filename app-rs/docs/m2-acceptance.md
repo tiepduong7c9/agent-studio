@@ -100,5 +100,7 @@ Enter again (sends).
   `promptHistory` only skips texts starting with `<`, so today it does. The
   port follows the code (the fixture pins it: case "user items only…").
   Recommend excluding them (one-line change in `prompt_history`, both apps).
+  **Resolved in M3:** agreed with the user; `prompt_history` now skips them
+  and the fixture was regenerated.
 - The Electron app keeps recent commands in local storage; the Rust app keeps
   its own file until the prefs import exists.

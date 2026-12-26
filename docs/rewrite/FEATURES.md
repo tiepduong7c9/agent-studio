@@ -1010,7 +1010,7 @@ Conventions used below:
 - **Uses:** renderer only
 
 ### CHAT-022 App system messages
-- **What:** A user-role prompt whose text starts with `[Agent Studio]` (and isn't a task update) renders as a quiet system line "ⓘ Agent Studio <text>" instead of a user bubble, and is excluded from prompt history.
+- **What:** A user-role prompt whose text starts with `[Agent Studio]` (and isn't a task update) renders as a quiet system line "ⓘ Agent Studio <text>" instead of a user bubble, and is excluded from prompt history (intended behaviour, agreed 2026-12-26: the Electron app's `promptHistory` only skipped `<…` texts until its fix; the `composer.json` fixture pins the exclusion).
 - **Where:** `src/renderer/src/acp/app-messages.ts` (`parseAppMessage`), `src/renderer/src/components/AppMessageCard.tsx`
 - **Uses:** renderer only
 
@@ -1168,7 +1168,7 @@ Conventions used below:
 - **Uses:** renderer only
 
 ### COMP-006 Prompt history with Up / Down
-- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<`); at the oldest entry Up is swallowed; typing resets the position.
+- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<` or `[Agent Studio]` — the latter is intended behaviour agreed 2026-12-26, see CHAT-022); at the oldest entry Up is swallowed; typing resets the position.
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`promptHistory`, `recallHistory`, `caretOnFirstLine`, `caretOnLastLine`)
 - **Uses:** renderer only
 
