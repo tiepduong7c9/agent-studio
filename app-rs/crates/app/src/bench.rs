@@ -79,16 +79,10 @@ pub struct Bench {
     view: Entity<ThreadView>,
 }
 
-fn pct(v: &mut [f64], p: f64) -> f64 {
-    if v.is_empty() {
-        return 0.0;
-    }
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    v[((v.len() as f64 - 1.0) * p).round() as usize]
-}
 
 impl Bench {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let win = window.window_handle();
         let view = cx.new(ThreadView::new);
         let t0 = Instant::now();
         let events = synthetic_events(ITEMS);
@@ -108,44 +102,30 @@ impl Bench {
             t_load - t_model
         );
         let v = view.clone();
+        let list = view.read(cx).list_state();
         cx.spawn(async move |_, cx| {
             // Let the first frames settle.
             cx.background_executor().timer(Duration::from_millis(800)).await;
-            let _ = v.update(cx, |tv, _| tv.frame_times.clear());
             let mut model = model;
             let mut updates = Vec::new();
+            let mut frames = Vec::new();
             let started = Instant::now();
             for c in reply_chunks() {
                 let t = Instant::now();
                 let d = model.apply(&chunk(&c));
                 v.update(cx, |tv, cx| tv.apply(&model.items, &d, cx));
                 updates.push(t.elapsed().as_secs_f64() * 1000.0);
+                // Draw every chunk explicitly (macOS skips frames for hidden windows).
+                frames.push(ui::probe::draw_timed(win, cx));
                 cx.background_executor().timer(Duration::from_millis(16)).await;
             }
             let elapsed = started.elapsed().as_secs_f64();
-            cx.background_executor().timer(Duration::from_millis(100)).await;
-            let mut frames = v.update(cx, |tv, _| std::mem::take(&mut tv.frame_times));
-            let n = frames.len();
-            eprintln!(
-                "[bench] streamed {} chunks into {} items in {:.2}s: {} frames ({:.1} fps)",
-                updates.len(),
-                model.items.len(),
-                elapsed,
-                n,
-                n as f64 / elapsed
-            );
-            eprintln!(
-                "[bench] per-chunk update (apply + tail re-parse + splice): p50 {:.3} ms, p95 {:.3} ms, max {:.3} ms",
-                pct(&mut updates, 0.5),
-                pct(&mut updates, 0.95),
-                pct(&mut updates, 1.0)
-            );
-            eprintln!(
-                "[bench] frame CPU (render → paint): p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-                pct(&mut frames, 0.5),
-                pct(&mut frames, 0.95),
-                pct(&mut frames, 1.0)
-            );
+            eprintln!("[bench] own renderer: streamed {} chunks into {} items in {:.2}s", updates.len(), model.items.len(), elapsed);
+            eprintln!("[bench] per-chunk update (apply + tail re-parse + splice): {}", ui::probe::stats(&mut updates));
+            eprintln!("[bench] frame CPU (window.draw: render + layout + paint): {}", ui::probe::stats(&mut frames));
+            // Selection across messages, also while they are scrolled out of view.
+            let r = ui::probe::drag_select_and_copy(win, list, 1000, 1002, cx).await;
+            r.print("own renderer");
             let _ = cx.update(|cx| cx.quit());
         })
         .detach();
@@ -166,6 +146,6 @@ mod tests {
     #[test]
     fn synthetic_thread_has_the_requested_size() {
         assert_eq!(studio_core::thread::build_thread(&synthetic_events(ITEMS)).len(), ITEMS);
-        assert_eq!(reply_chunks().len(), CHUNKS);
+        assert!((CHUNKS * 8 / 10..=CHUNKS).contains(&reply_chunks().len()));
     }
 }

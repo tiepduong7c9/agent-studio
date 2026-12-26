@@ -70,9 +70,6 @@ pub struct ThreadView {
     cwd: Option<String>,
     working: bool,
     debug: bool,
-    /// Last frame's CPU time (render start → paint end), for the bench.
-    pub frame_start: Option<Instant>,
-    pub frame_times: Vec<f64>,
 }
 
 /// Resolves file paths against the index; unindexed file-shaped paths are
@@ -112,8 +109,6 @@ impl ThreadView {
             cwd: None,
             working: false,
             debug: std::env::var_os("AGENT_STUDIO_DEBUG").is_some(),
-            frame_start: None,
-            frame_times: Vec::new(),
         }
     }
 
@@ -166,6 +161,10 @@ impl ThreadView {
             }
         }
         cx.notify();
+    }
+
+    pub fn list_state(&self) -> ListState {
+        self.list.clone()
     }
 
     /// Re-stick to the bottom (sending a prompt, CHAT-019).
@@ -669,7 +668,6 @@ fn tool_text(content: &[Value]) -> String {
 
 impl Render for ThreadView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.frame_start = Some(Instant::now());
         // The popover is placed from last frame's text positions; then start a fresh registry.
         let popover = self.render_popover(cx);
         self.registry.clear();
@@ -702,20 +700,6 @@ impl Render for ThreadView {
         )
         .absolute()
         .size_full();
-
-        let weak = cx.entity().downgrade();
-        let frame_end = canvas(
-            |_, _, _| {},
-            move |_, (), _, cx| {
-                let _ = weak.update(cx, |this, _| {
-                    if let Some(t) = this.frame_start.take() {
-                        this.frame_times.push(t.elapsed().as_secs_f64() * 1000.0);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_0();
 
         div()
             .id("chat-thread")
@@ -757,6 +741,5 @@ impl Render for ThreadView {
                 )
             })
             .children(popover)
-            .child(frame_end)
     }
 }

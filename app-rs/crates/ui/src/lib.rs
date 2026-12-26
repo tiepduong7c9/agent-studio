@@ -2,6 +2,7 @@
 //! markdown view. Never talks to the engine.
 
 pub mod markdown_view;
+pub mod probe;
 pub mod selectable_text;
 pub mod theme;
 

@@ -102,7 +102,7 @@ fn main() {
             let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(900.), px(800.)));
             cx.open_window(
                 WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), focus: true, ..Default::default() },
-                |_, cx| cx.new(bench::Bench::new),
+                |window, cx| cx.new(|cx| bench::Bench::new(window, cx)),
             )
             .detach_and_log_err(cx);
             cx.activate(true);
