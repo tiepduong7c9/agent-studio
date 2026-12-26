@@ -203,7 +203,7 @@ pub fn fragments(blocks: &[Block]) -> Vec<Fragment<'_>> {
 }
 
 pub fn options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES
 }
 
 type TableState = (Vec<Align>, Vec<Inline>, Vec<Vec<Inline>>, bool);
@@ -226,6 +226,11 @@ struct Builder {
     depth: u32,
     top: usize,
     base: usize,
+    /// GFM footnotes: labels in order of first reference, the definition being
+    /// read (label, first block index), and the finished definitions.
+    fn_order: Vec<String>,
+    fn_open: Option<(String, usize)>,
+    footnotes: Vec<(String, Vec<Block>)>,
 }
 
 impl Builder {
@@ -449,7 +454,28 @@ impl Builder {
                 self.flush();
                 self.out.push(Block { body: Body::Rule, quote: self.quote, indent: self.indent(), top: self.top + self.base });
             }
-            Event::FootnoteReference(t) => self.text(&format!("[{t}]"), false),
+            // Footnotes are numbered by first reference (as remark-gfm does).
+            Event::FootnoteReference(t) => {
+                let n = match self.fn_order.iter().position(|l| l.as_str() == &*t) {
+                    Some(i) => i + 1,
+                    None => {
+                        self.fn_order.push(t.to_string());
+                        self.fn_order.len()
+                    }
+                };
+                self.text(&format!("[{n}]"), false)
+            }
+            Event::Start(Tag::FootnoteDefinition(label)) => {
+                self.flush();
+                self.fn_open = Some((label.to_string(), self.out.len()));
+            }
+            Event::End(TagEnd::FootnoteDefinition) => {
+                self.flush();
+                if let Some((label, start)) = self.fn_open.take() {
+                    let blocks = self.out.split_off(start.min(self.out.len()));
+                    self.footnotes.push((label, blocks));
+                }
+            }
             Event::InlineMath(t) | Event::DisplayMath(t) => self.text(&t, true),
             _ => {}
         }
@@ -474,6 +500,9 @@ fn parse_at(md: &str, base: usize) -> Vec<Block> {
         depth: 0,
         top: 0,
         base,
+        fn_order: Vec::new(),
+        fn_open: None,
+        footnotes: Vec::new(),
     };
     for (ev, range) in Parser::new_ext(md, options()).into_offset_iter() {
         b.event(ev, range.start);
@@ -483,6 +512,27 @@ fn parse_at(md: &str, base: usize) -> Vec<Block> {
         b.event(Event::End(TagEnd::CodeBlock), md.len());
     }
     b.flush();
+    // Referenced footnotes go to the end, numbered, under a rule (remark-gfm's
+    // "Footnotes" section; unreferenced definitions are dropped as there).
+    let mut notes = std::mem::take(&mut b.footnotes);
+    notes.retain(|(l, _)| b.fn_order.contains(l));
+    notes.sort_by_key(|(l, _)| b.fn_order.iter().position(|x| x == l));
+    if !notes.is_empty() {
+        let top = base + md.len();
+        b.out.push(Block { body: Body::Rule, quote: 0, indent: 0, top });
+        for (n, (_, blocks)) in notes.into_iter().enumerate() {
+            for (i, mut blk) in blocks.into_iter().enumerate() {
+                blk.top = top;
+                match &mut blk.body {
+                    Body::Text { kind: kind @ BlockKind::Paragraph, .. } if i == 0 => {
+                        *kind = BlockKind::Item { depth: 0, marker: Marker::Ordered(n as u64 + 1) }
+                    }
+                    _ => blk.indent += 1,
+                }
+                b.out.push(blk);
+            }
+        }
+    }
     for block in b.out.iter_mut() {
         autolink_block(block);
     }
@@ -818,6 +868,19 @@ mod tests {
             }
             assert!(checked > 10);
         }
+    }
+
+    #[test]
+    fn footnotes_numbered_at_the_end() {
+        let b = parse("Second[^b] and first[^a], again[^b].\n\n[^a]: Note A.\n[^b]: Note B\n    with more.\n[^unused]: Dropped.\n\nAfter.");
+        let texts: Vec<&str> = b.iter().map(text_of).collect();
+        assert_eq!(texts, ["Second[1] and first[2], again[1].", "After.", "", "Note B\nwith more.", "Note A."]);
+        assert_eq!(b[2].body, Body::Rule);
+        assert!(matches!(&b[3].body, Body::Text { kind: BlockKind::Item { marker: Marker::Ordered(1), .. }, .. }));
+        assert!(matches!(&b[4].body, Body::Text { kind: BlockKind::Item { marker: Marker::Ordered(2), .. }, .. }));
+        // Streaming text with footnotes is always parsed whole.
+        let md = "x[^1]\n\n[^1]: y";
+        assert_eq!(reparse_tail(&parse("x[^1]"), md), parse(md));
     }
 
     #[test]
