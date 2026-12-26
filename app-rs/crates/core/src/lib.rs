@@ -5,5 +5,6 @@
 pub mod composer;
 pub mod file_refs;
 pub mod markdown;
+pub mod resume;
 pub mod selection;
 pub mod thread;

@@ -175,6 +175,35 @@ fn run(fun: &str, a: &[Value]) -> Value {
 }
 
 #[test]
+fn resume_command_fixture() {
+    use studio_core::resume::*;
+    let f = fixture("resume-command.json");
+    let cases = f["cases"].as_array().unwrap();
+    let entries = |v: &Value| -> Vec<ResumeEntry> { serde_json::from_value(v.clone()).unwrap() };
+    for c in cases {
+        let a = c["args"].as_array().unwrap();
+        let got = match s(&c["fn"]) {
+            "parseResume" => json!(parse_resume(s(&a[0]))),
+            "filterConversations" => {
+                let l = entries(&a[0]);
+                json!(filter_conversations(&l, s(&a[1])).iter().map(|c| c.session_id.clone()).collect::<Vec<_>>())
+            }
+            "resolveResumeId" => {
+                let l = entries(&a[0]);
+                json!(resolve_resume_id(&l, s(&a[1])).map(|c| c.session_id.clone()))
+            }
+            "isSessionId" => json!(is_session_id(s(&a[0]))),
+            "timeAgo" => json!(time_ago(a[0].as_f64().unwrap(), a[1].as_f64().unwrap())),
+            "resumeDetail" => json!(resume_detail(&serde_json::from_value(a[0].clone()).unwrap(), a[1].as_f64().unwrap())),
+            "formatSize" => json!(format_size(a[0].as_f64().unwrap())),
+            o => panic!("fn {o}"),
+        };
+        assert_eq!(got, c["expected"], "{}: {}", s(&c["fn"]), s(&c["name"]));
+    }
+    assert_eq!(cases.len(), 24);
+}
+
+#[test]
 fn composer_fixture() {
     let f = fixture("composer.json");
     let cases = f["cases"].as_array().unwrap();
