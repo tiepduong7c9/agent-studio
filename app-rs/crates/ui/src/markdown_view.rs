@@ -3,6 +3,7 @@
 //! one [`SelectableText`] fragment, numbered in `Block::fragments()` order so
 //! the view's selection maps 1:1 onto what is drawn.
 
+use crate::code::{self, HighlightCache};
 use crate::selectable_text::{FragKey, SelectableText, TextColors, TextRegistry};
 use crate::theme;
 use gpui::{div, prelude::*, px, rgb, AnyElement, App, ClipboardItem, FontWeight, SharedString, Window};
@@ -15,10 +16,47 @@ pub const MONO: &str = "Menlo";
 /// What a markdown view needs from its owner.
 pub struct MdContext<'a> {
     pub row: usize,
+    /// Fragment number of the first block (when the row has text before the markdown).
+    pub first_frag: usize,
     /// Prefix for element ids (unique per row, e.g. the item id).
     pub id: &'a str,
     pub selection: Option<Selection>,
     pub registry: &'a TextRegistry,
+    pub highlights: &'a HighlightCache,
+}
+
+/// A code block's text: syntax-highlighted when the language is known.
+pub fn code_text(key: FragKey, lang: &str, text: &str, ctx: &MdContext<'_>) -> SelectableText {
+    let hl = ctx.highlights.get(lang, text).map(|h| code::styles(&h)).unwrap_or_default();
+    let sel = ctx.selection.and_then(|s| s.frag_range(key.row, key.frag, text));
+    SelectableText::highlighted(key, text.to_string(), hl, ctx.registry).selected(sel).selection_color(text_colors().selection)
+}
+
+/// `html` fences: until the in-app preview (Phase 5, MEDIA-007) the source is
+/// shown and "Open in browser" writes it to a temp file for the system browser.
+fn open_html_button(id: SharedString, source: String) -> AnyElement {
+    div()
+        .id(id)
+        .px_2()
+        .py(px(1.))
+        .rounded_md()
+        .text_size(px(11.))
+        .text_color(rgb(theme::DIM))
+        .cursor_pointer()
+        .hover(|d| d.bg(rgb(theme::SURFACE)))
+        .child("Open in browser")
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, _, cx| {
+            let doc = studio_core::html::html_document(&source);
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(&doc, &mut h);
+            let path = std::env::temp_dir().join(format!("agent-studio-html-{:016x}.html", std::hash::Hasher::finish(&h)));
+            match std::fs::write(&path, doc) {
+                Ok(()) => cx.open_url(&format!("file://{}", path.display())),
+                Err(e) => eprintln!("[html] can't write {}: {e}", path.display()),
+            }
+        })
+        .into_any_element()
 }
 
 pub fn text_colors() -> TextColors {
@@ -67,7 +105,7 @@ pub fn copy_button(id: SharedString, text: String, window: &mut Window, cx: &mut
 
 pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &mut App) -> AnyElement {
     let colors = text_colors();
-    let mut frag = 0usize;
+    let mut frag = ctx.first_frag;
     let mut next = |len: usize| {
         let k = FragKey { row: ctx.row, frag };
         frag += 1;
@@ -102,7 +140,7 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                             .flex()
                             .flex_row()
                             .gap_2()
-                            .pl(px(16. * *depth as f32))
+                            .pl(px(22. * *depth as f32))
                             .child(div().flex_none().min_w(px(16.)).text_color(rgb(color)).child(m))
                             .child(div().flex_1().min_w_0().child(text))
                             .into_any_element()
@@ -111,11 +149,16 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
             }
             Body::Code { lang, text, file } => {
                 let (k, _) = next(text.len());
-                let mut st = SelectableText::new(k, text.clone(), ctx.registry).selected(sel(k, text)).selection_color(colors.selection);
-                if file.is_some() {
-                    st = st.whole_link(true, text.len());
-                }
+                let st = if file.is_some() {
+                    SelectableText::new(k, text.clone(), ctx.registry)
+                        .selected(sel(k, text))
+                        .selection_color(colors.selection)
+                        .whole_link(true, text.len())
+                } else {
+                    code_text(k, lang, text, ctx)
+                };
                 let id = SharedString::from(format!("{}-code{bi}", ctx.id));
+                let html = studio_core::html::is_html_lang(lang).then(|| open_html_button(format!("{id}-html").into(), text.clone()));
                 div()
                     .flex()
                     .flex_col()
@@ -131,7 +174,7 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                             .px_2()
                             .pt_1()
                             .child(div().text_size(px(11.)).text_color(rgb(theme::DIM)).child(lang.clone()))
-                            .child(copy_button(id, text.clone(), window, cx)),
+                            .child(div().flex().gap_1().children(html).child(copy_button(id, text.clone(), window, cx))),
                     )
                     .child(
                         div()

@@ -46,6 +46,9 @@ pub struct Workspace {
     composer: Entity<Composer>,
     status: Option<String>,
     select_first: bool,
+    /// AGENT_STUDIO_SESSION=<name>: open the session with this name once it is listed (screenshots).
+    select_name: Option<String>,
+    named: bool,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -144,6 +147,7 @@ impl Workspace {
         let thread_view = cx.new(ThreadView::new);
         cx.subscribe_in(&thread_view, window, |this, _, ev: &ThreadEvent, window, cx| match ev {
             ThreadEvent::Answer { request_id, option } => this.answer(request_id.clone(), option.clone(), cx),
+            ThreadEvent::Elicit { request_id, response } => this.answer_form(request_id.clone(), response.clone(), cx),
             // The editor comes in Phase 4; until then a file link only logs (route stub).
             ThreadEvent::OpenFile(f) => eprintln!("[open-file] {} ({})", f.rel, f.abs),
             ThreadEvent::Mention(text) => this.composer.update(cx, |c, cx| c.mention(text, window, cx)),
@@ -171,11 +175,13 @@ impl Workspace {
             composer,
             status: None,
             select_first: s.select_first,
+            select_name: std::env::var("AGENT_STUDIO_SESSION").ok(),
+            named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
         }
     }
 
     fn push_delta(&mut self, d: Delta, cx: &mut Context<Self>) {
-        let working = self.thread.is_working();
+        let working = self.thread.claude_status.as_deref() == Some("working");
         let items = self.thread.thread_items();
         self.thread_view.update(cx, |tv, cx| {
             tv.apply(items, &d, cx);
@@ -274,13 +280,19 @@ impl Workspace {
                         self.select(first, window, cx);
                     }
                 }
+                if let Some(name) = self.select_name.clone() {
+                    if let Some(sid) = self.sessions.iter().find(|m| m.name == name).map(|m| m.id.clone()) {
+                        self.select_name = None;
+                        self.select(sid, window, cx);
+                    }
+                }
             }
             Msg::Event(sid, ev) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match self.thread.apply_event(ev) {
                         Some(d) => self.push_delta(d, cx),
                         None => {
-                            let working = self.thread.is_working();
+                            let working = self.thread.claude_status.as_deref() == Some("working");
                             self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
                             self.sync_composer(cx);
                         }
@@ -306,7 +318,9 @@ impl Workspace {
             }
             Msg::Error(e) => self.status = Some(e),
             Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect yet)".into()),
-            Msg::Select(sid) => self.select(sid, window, cx),
+            // The demo's default session, unless one was asked for by name.
+            Msg::Select(sid) if !self.named => self.select(sid, window, cx),
+            Msg::Select(_) => {}
             Msg::Skills(sid, list) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     self.composer.update(cx, |c, cx| c.set_skills(list, cx));
@@ -369,6 +383,21 @@ impl Workspace {
         });
     }
 
+    /// PERM-005: stamp the form answered locally (the engine sends no live
+    /// "resolved" event), then send the response.
+    fn answer_form(&mut self, request_id: String, response: Value, cx: &mut Context<Self>) {
+        let Some(sid) = self.selected.clone() else { return };
+        let d = self.thread.resolve_elicitation(&request_id, &response);
+        self.push_delta(d, cx);
+        cx.notify();
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            if let Err(e) = c.elicitation_response(&sid, &request_id, response) {
+                let _ = t.unbounded_send(Msg::Error(e.message));
+            }
+        });
+    }
+
     fn answer(&mut self, request_id: String, option: Option<String>, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
         let d = self.thread.resolve_permission(&request_id, option.as_deref());
@@ -397,6 +426,12 @@ impl Workspace {
     #[cfg(feature = "screenshot")]
     pub fn demo_select(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.thread_view.update(cx, |tv, cx| tv.select_across_last_reply(cx));
+    }
+
+    /// Screenshot helper (M3): expand every tool card that has a body.
+    #[cfg(feature = "screenshot")]
+    pub fn demo_expand(&mut self, cx: &mut Context<Self>) {
+        self.thread_view.update(cx, |tv, cx| tv.expand_all_tools(cx));
     }
 
     #[cfg(feature = "screenshot")]
@@ -594,6 +629,44 @@ fn main() {
 
 > Raw HTML like <b>this</b> stays text.";
 
+/// M3 demo: highlighted code in a few languages, a table and nested GFM.
+pub const DEMO_CODE: &str = "here are the pieces, **highlighted**:
+
+```rust
+/// Parses `key = value`.
+pub fn parse_line(line: &str) -> Option<(&str, &str)> {
+    let (k, v) = line.split_once('=')?; // split once
+    Some((k.trim(), v.trim()))
+}
+```
+
+```ts
+export async function load(path: string): Promise<Config> {
+  const text = await fs.readFile(path, 'utf8')
+  return { ...DEFAULTS, ...JSON.parse(text), loadedAt: Date.now() }
+}
+```
+
+```python
+def fib(n: int) -> int:
+    \"\"\"Naive Fibonacci.\"\"\"
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+```
+
+```bash
+cargo test --workspace && echo \"ok: $(date)\" # run everything
+```
+
+| Language | Highlighter | Status |
+|:--|:--:|--:|
+| Rust | syntect | ✅ |
+| TypeScript | JavaScript grammar | ~~missing~~ partial |
+| Mermaid | — (Phase 5) | source only |
+
+> 1. quoted list
+>    - [x] nested task
+>    - [ ] with `code` and a [link](https://example.com)";
+
 /// A small gradient PNG (stored, uncompressed) for the screenshot's pasted image.
 #[cfg(feature = "screenshot")]
 fn demo_png(w: u32, h: u32) -> Vec<u8> {
@@ -685,6 +758,21 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
             wait_ready(&m.id);
             let _ = c.prompt_text(&m.id, "hello there");
             idle(&m.id);
+        }
+    }
+    // M3: one session per card type (the fake adapter's demo prompts).
+    for (name, prompts) in [
+        ("M3 code & tables", &["Show me some code", DEMO_CODE][..]),
+        ("M3 tool cards", &["Fix CRLF handling in the parser", "demo-tools"][..]),
+        ("M3 plan approval", &["Plan the highlighting work first", "demo-plan"][..]),
+        ("M3 question form", &["Ask me what you need to know", "form"][..]),
+    ] {
+        if let Ok(m) = c.create_session(cwd, Some(name)) {
+            wait_ready(&m.id);
+            for p in prompts {
+                let _ = c.prompt(&m.id, json!([{ "type": "text", "text": p }]));
+                idle(&m.id);
+            }
         }
     }
     if let Ok(m) = c.create_session(cwd, Some("M1 thread demo")) {

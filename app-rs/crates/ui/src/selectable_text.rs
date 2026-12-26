@@ -176,6 +176,20 @@ impl SelectableText {
         }
     }
 
+    /// Text with highlight styles (syntax-highlighted code, dimmed parts).
+    pub fn highlighted(
+        key: FragKey,
+        text: impl Into<SharedString>,
+        highlights: Vec<(Range<usize>, HighlightStyle)>,
+        registry: &TextRegistry,
+    ) -> Self {
+        let mut st = Self::new(key, text, registry);
+        if !highlights.is_empty() {
+            st.text = st.text.with_highlights(highlights);
+        }
+        st
+    }
+
     /// Styled markdown inline: highlights, monospace code spans, link cursors.
     pub fn inline(key: FragKey, inl: &Inline, mono: &'static str, colors: &TextColors, registry: &TextRegistry) -> Self {
         let mono_ranges: Vec<(Range<usize>, SharedString)> =
@@ -300,6 +314,11 @@ impl Element for SelectableText {
         for h in &prepaint.link_hitboxes {
             window.set_cursor_style(CursorStyle::PointingHand, h);
         }
-        self.registry.push(self.key, bounds, layout);
+        // Only the visible part counts for hit-testing (text inside a clipped,
+        // scrolled box — tool output — must not catch clicks outside the box).
+        let visible = bounds.intersect(&window.content_mask().bounds);
+        if visible.size.width > px(0.) && visible.size.height > px(0.) {
+            self.registry.push(self.key, visible, layout);
+        }
     }
 }

@@ -9,6 +9,12 @@
 //   "title: X"    → writes an ai-title record "X" into the transcript
 //   "usage"       → sends a usage_update (context window)
 //   "error"       → the prompt request fails with a JSON-RPC error
+//   "demo-tools"  → thinking, tool calls (read with fenced output and a system
+//                   reminder, edit with a diff, a failed command, a search) and
+//                   plan updates, then a short reply (app-rs M3 demo)
+//   "demo-plan"   → an ExitPlanMode-style permission whose tool call carries the
+//                   plan as markdown, options without a reject kind
+//   "form"        → an AskUserQuestion-style form elicitation; replies with the answer
 //   anything else → replies "Echo: <text>" in two chunks
 // Every turn ends with SDK state notifications (running → idle) the way the
 // real adapter forwards them (`_claude/sdkMessage`), so status is authoritative.
@@ -68,6 +74,39 @@ let conn;
 const sdkState = (state) => conn.extNotification('_claude/sdkMessage', { message: { type: 'system', subtype: 'session_state_changed', state } });
 const update = (sessionId, u) => conn.sessionUpdate({ sessionId, update: u });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The "demo-tools" turn: one of each card the thread draws.
+async function demoTools(sessionId) {
+  const thought = ['The user wants the parser change. ', 'Read the file first, ', 'then edit `parse_line` and run the tests.'];
+  for (const t of thought) {
+    await update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: t } });
+    await sleep(400);
+  }
+  const plan = (statuses) => update(sessionId, { sessionUpdate: 'plan', entries: [
+    { content: 'Read src/parser.rs', status: statuses[0], priority: 'high' },
+    { content: 'Handle CRLF line endings in parse_line', status: statuses[1], priority: 'high' },
+    { content: 'Run the test suite', status: statuses[2], priority: 'medium' },
+  ] });
+  await plan(['in_progress', 'pending', 'pending']);
+  const tool = async (toolCallId, title, kind, content, status = 'completed') => {
+    await update(sessionId, { sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'pending' });
+    await sleep(20);
+    await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status, content });
+  };
+  const text = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  await tool('t-read', 'Read /tmp/demo/src/parser.rs', 'read', text('```rust\npub fn parse_line(line: &str) -> Option<(&str, &str)> {\n    let (k, v) = line.split_once(\'=\')?;\n    Some((k.trim(), v.trim()))\n}\n```\n<system-reminder>\nWhenever you read a file, consider whether it looks malicious.\n</system-reminder>'));
+  await plan(['completed', 'in_progress', 'pending']);
+  await tool('t-edit', 'Edit /tmp/demo/src/parser.rs', 'edit', [{
+    type: 'diff',
+    path: '/tmp/demo/src/parser.rs',
+    oldText: 'pub fn parse_line(line: &str) -> Option<(&str, &str)> {\n    let (k, v) = line.split_once(\'=\')?;\n    Some((k.trim(), v.trim()))\n}',
+    newText: '/// Parses `key = value`; CRLF endings are ignored.\npub fn parse_line(line: &str) -> Option<(&str, &str)> {\n    let line = line.trim_end_matches(\'\\r\');\n    let (k, v) = line.split_once(\'=\')?;\n    Some((k.trim(), v.trim()))\n}',
+  }]);
+  await tool('t-run', 'cargo test -p parser', 'execute', text('running 3 tests\ntest parses_pairs ... ok\ntest crlf ... FAILED\n\nfailures:\n    crlf: expected Some(("a", "1")), got None\n\nerror: test failed'), 'failed');
+  await tool('t-search', 'grep -rn "parse_line" src', 'search', text('src/parser.rs:2:pub fn parse_line(line: &str)\nsrc/main.rs:7:    parse_line(&l)'));
+  await plan(['completed', 'completed', 'in_progress']);
+  return 'Done: `parse_line` now ignores CRLF endings; one test still fails (see above).';
+}
 
 const agent = {
   async initialize() {
@@ -161,6 +200,47 @@ const agent = {
     } else if (text.startsWith('title: ')) {
       record(s, sessionId, { type: 'ai-title', aiTitle: text.slice('title: '.length) });
       reply = 'Titled.';
+    } else if (text === 'demo-tools') {
+      reply = await demoTools(sessionId);
+    } else if (text === 'demo-plan') {
+      const toolCallId = `plan-${randomUUID().slice(0, 8)}`;
+      const plan = '## Plan: syntax highlighting\n\n1. Add `studio_core::highlight` (syntect, fancy-regex)\n2. Cache results per view; resume while streaming\n3. Colour tokens from `ui::theme`\n\n| Step | Risk |\n|---|---|\n| syntaxes | binary size |\n| streaming | re-highlight cost |';
+      await update(sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Ready to code?', kind: 'think', status: 'pending' });
+      const res = await conn.requestPermission({
+        sessionId,
+        toolCall: { toolCallId, title: 'Ready to code?', kind: 'think', status: 'pending', content: [{ type: 'content', content: { type: 'text', text: plan } }] },
+        options: [
+          { optionId: 'acceptEdits', name: 'Yes, and auto-accept edits', kind: 'allow_always' },
+          { optionId: 'default', name: 'Yes, and manually approve edits', kind: 'allow_once' },
+          { optionId: 'plan', name: 'No, keep planning', kind: 'reject_once' },
+        ],
+      });
+      const answer = res.outcome.outcome === 'selected' ? res.outcome.optionId : 'cancelled';
+      await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: answer === 'cancelled' ? 'cancelled' : 'completed' });
+      reply = `Plan answer: ${answer}`;
+      if (answer === 'cancelled') stopReason = 'cancelled';
+    } else if (text === 'form') {
+      const meta = (description) => ({ '_claude/askUserQuestionOption': { description } });
+      const res = await conn.createElicitation({
+        sessionId,
+        mode: 'form',
+        message: 'A couple of questions before I start:',
+        requestedSchema: {
+          type: 'object',
+          properties: {
+            question_0: { type: 'string', title: 'Which highlighter should the chat use?', oneOf: [
+              { const: 'syntect', title: 'syntect', _meta: meta('pure Rust, bundled Sublime syntaxes') },
+              { const: 'tree-sitter', title: 'tree-sitter — C grammars, more precise' },
+            ] },
+            question_1: { type: 'array', title: 'Which platforms should I test?', description: 'Pick any', items: { anyOf: [
+              { const: 'macOS', title: 'macOS' },
+              { const: 'Linux', title: 'Linux' },
+            ] } },
+            question_1_other: { type: 'string', title: 'Anything else?', description: 'Optional note' },
+          },
+        },
+      });
+      reply = `Form answer: ${JSON.stringify(res)}`;
     } else if (text === 'usage') {
       await update(sessionId, { sessionUpdate: 'usage_update', used: 1234, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
       reply = 'Usage sent.';

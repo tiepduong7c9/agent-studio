@@ -16,3 +16,15 @@ pub const YELLOW: u32 = 0xf9e2af;
 pub const CODE_FG: u32 = 0xf5c2e7;
 /// RGBA.
 pub const SELECTION: u32 = 0x89b4fa59;
+
+// Syntax colours (code blocks).
+pub const SYN_COMMENT: u32 = 0x7f849c;
+pub const SYN_KEYWORD: u32 = 0xcba6f7;
+pub const SYN_OPERATOR: u32 = 0x89dceb;
+pub const SYN_VARIABLE: u32 = 0xeba0ac;
+
+// Diff rows (TOOL-004), RGBA tints over the panel.
+pub const DIFF_ADD_BG: u32 = 0xa6e3a126;
+pub const DIFF_DEL_BG: u32 = 0xf38ba826;
+/// Failed tool card tint (TOOL-002).
+pub const FAILED_BG: u32 = 0xf38ba814;

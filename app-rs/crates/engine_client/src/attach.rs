@@ -68,7 +68,15 @@ impl SessionThread {
 
     /// Apply one live event. `None`: nothing to re-render; `Some(delta)`: the
     /// list range that changed.
-    pub fn apply_event(&mut self, e: Value) -> Option<Delta> {
+    pub fn apply_event(&mut self, mut e: Value) -> Option<Delta> {
+        // Arrival time of live events (as the Electron store stamps them): thinking
+        // blocks show "Thought for Ns" from it (CHAT-013). History keeps none.
+        if let Some(o) = e.as_object_mut() {
+            if !o.contains_key("rxAt") {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+                o.insert("rxAt".into(), Value::from(now));
+            }
+        }
         if !self.has_snapshot {
             self.pending.push(e);
             return None;

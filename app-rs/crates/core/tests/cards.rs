@@ -67,6 +67,18 @@ fn tool_cards_fixture() {
 }
 
 #[test]
+fn chat_media_html_document_cases() {
+    let fx = fixture("chat-media.json");
+    let mut n = 0;
+    for c in arr(&fx["cases"]).iter().filter(|c| c["fn"] == "htmlDocument") {
+        let got = studio_core::html::html_document(c["args"][0].as_str().unwrap());
+        assert_eq!(json!(got), c["expected"], "{}", c["name"]);
+        n += 1;
+    }
+    assert!(n >= 2);
+}
+
+#[test]
 fn form_values_accept_shape() {
     let mut v = FormValues::default();
     v.set("question_0", json!("Rust"));

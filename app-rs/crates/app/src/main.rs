@@ -64,6 +64,8 @@ fn screenshot_after_delay(cx: &mut App) {
         // AGENT_STUDIO_SCREENSHOT_SELECT=1: select text across two messages first.
         // AGENT_STUDIO_SCREENSHOT_COMPOSER=1: instead Mention a line of the reply,
         // type two more lines and "@", paste an image (M2), wait for the skills.
+        // AGENT_STUDIO_SCREENSHOT_EXPAND=1: expand every tool card first (M3).
+        let expand = std::env::var_os("AGENT_STUDIO_SCREENSHOT_EXPAND").is_some();
         let select = std::env::var_os("AGENT_STUDIO_SCREENSHOT_SELECT").is_some();
         let composer = std::env::var_os("AGENT_STUDIO_SCREENSHOT_COMPOSER").is_some();
         let redraw = |w: gpui::AnyWindowHandle, cx: &mut App| {
@@ -81,6 +83,20 @@ fn screenshot_after_delay(cx: &mut App) {
             Some((w, ws))
         });
         if let Some((w, ws)) = found {
+            if expand {
+                cx.update(|cx| {
+                    ws.update(cx, |ws, cx| ws.demo_expand(cx));
+                    redraw(w, cx);
+                });
+                // Rows are re-measured over a few frames; let the list settle at the end.
+                for _ in 0..4 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                    cx.update(|cx| {
+                        ws.update(cx, |ws, cx| ws.demo_expand(cx));
+                        redraw(w, cx)
+                    });
+                }
+            }
             if composer {
                 cx.update(|cx| {
                     let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_composer(window, cx)));
@@ -169,8 +185,10 @@ fn main() {
     };
     eprintln!("connected in {:?}", t0.elapsed());
 
-    application().with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
+    application().with_assets(ui::assets::Assets).with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
         gpui_component::init(cx);
+        // Decompress the syntax definitions off the UI thread before the first code block.
+        cx.background_executor().spawn(async { studio_core::highlight::warm_up() }).detach();
         apply_theme(cx);
         thread_view::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
@@ -180,7 +198,7 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M2)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M3)".into()), ..Default::default() }),
                 focus: true,
                 ..Default::default()
             },

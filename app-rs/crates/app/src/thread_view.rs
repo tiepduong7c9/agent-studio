@@ -8,22 +8,43 @@
 //! window level while a drag is in progress, so dragging outside the thread
 //! (or the window) keeps extending the selection.
 
+mod cards;
+
 use gpui::{
-    anchored, canvas, deferred, div, list, point, prelude::*, px, rgb, AnyElement, App, ClipboardItem, Context, EventEmitter, FocusHandle,
-    FollowMode, FontWeight, KeyBinding, ListAlignment, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    SharedString, Window,
+    anchored, canvas, deferred, div, list, point, prelude::*, pulsating_between, px, relative, rgb, Animation, AnimationExt, AnyElement,
+    App, ClipboardItem, Context, EventEmitter, FocusHandle, FollowMode, KeyBinding, ListAlignment, ListState, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Window,
 };
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use studio_core::cards::{plan_text, working_row, CardSection, ToolCard, WorkingRow};
 use studio_core::file_refs::{FileMatch, FileMatcher};
 use studio_core::markdown::{self, Block, Fragment, Link};
 use studio_core::selection::{SelPos, Selection};
 use studio_core::thread::{Delta, ThreadItem};
-use ui::markdown_view::{self, MdContext, MONO};
+use ui::assets::icon;
+use ui::code::HighlightCache;
+use ui::markdown_view::{self, MdContext};
 use ui::selectable_text::{FragKey, SelectableText, TextRegistry};
 use ui::theme::*;
+
+/// The item kind as buildThread.ts names it (`working_row` wants it).
+fn kind_of(it: &ThreadItem) -> &'static str {
+    match it {
+        ThreadItem::User { .. } => "user",
+        ThreadItem::Assistant { .. } => "assistant",
+        ThreadItem::Thought { .. } => "thought",
+        ThreadItem::Tool { .. } => "tool",
+        ThreadItem::Plan { .. } => "plan",
+        ThreadItem::Permission { .. } => "permission",
+        ThreadItem::Elicitation { .. } => "elicitation",
+        ThreadItem::Notice { .. } => "notice",
+        ThreadItem::Interrupted { .. } => "interrupted",
+        ThreadItem::Error { .. } => "error",
+    }
+}
 
 gpui::actions!(chat_thread, [CopySelection, SelectAllText, ClearSelection]);
 
@@ -43,6 +64,11 @@ pub enum ThreadEvent {
         request_id: String,
         option: Option<String>,
     },
+    /// PERM-005: a question form was submitted (`{action:'accept',content}`) or skipped.
+    Elicit {
+        request_id: String,
+        response: Value,
+    },
     OpenFile(FileMatch),
     /// CHAT-021: quote the selected text into the composer.
     Mention(String),
@@ -52,7 +78,10 @@ impl EventEmitter<ThreadEvent> for ThreadView {}
 
 struct Row {
     item: ThreadItem,
+    /// Markdown of an assistant reply, or of a permission's plan (PERM-003).
     blocks: Option<Rc<Vec<Block>>>,
+    /// What a tool card draws (TOOL-001…005), computed when the item changes.
+    card: Option<Rc<ToolCard>>,
 }
 
 /// The project file index used to link file paths (CHAT-011/012).
@@ -74,6 +103,11 @@ pub struct ThreadView {
     files: Option<Rc<FileIndex>>,
     cwd: Option<String>,
     working: bool,
+    /// CHAT-013/014: the pulsing thought, and whether "Working…" shows.
+    live: WorkingRow,
+    highlights: HighlightCache,
+    /// PERM-005: the answers typed into open question forms, by request id.
+    forms: HashMap<String, cards::Form>,
     debug: bool,
 }
 
@@ -113,7 +147,22 @@ impl ThreadView {
             files: None,
             cwd: None,
             working: false,
+            live: WorkingRow { show_working: false, live_thought: None },
+            highlights: HighlightCache::default(),
+            forms: HashMap::new(),
             debug: std::env::var_os("AGENT_STUDIO_DEBUG").is_some(),
+        }
+    }
+
+    fn update_live(&mut self) {
+        let live = working_row(self.rows.iter().map(|r| (kind_of(&r.item), r.item.id())), self.working);
+        if live != self.live {
+            // The live thought's label and the old one's change.
+            let ids = [self.live.live_thought.clone(), live.live_thought.clone()];
+            for ix in ids.iter().flatten().filter_map(|id| self.rows.iter().position(|r| r.item.id() == id)) {
+                self.list.remeasure_items(ix..ix + 1);
+            }
+            self.live = live;
         }
     }
 
@@ -144,6 +193,20 @@ impl ThreadView {
         self.set_selection(Some(Selection { anchor: SelPos::new(r, f, 0), head: SelPos::new(r, f, len) }), cx);
     }
 
+    /// Expand every tool card with a body and scroll to the end (screenshots, M3).
+    #[cfg(feature = "screenshot")]
+    pub fn expand_all_tools(&mut self, cx: &mut Context<Self>) {
+        for r in &self.rows {
+            if let (ThreadItem::Tool { id, .. }, Some(c)) = (&r.item, &r.card) {
+                if c.has_content {
+                    self.expanded_tools.insert(id.clone());
+                }
+            }
+        }
+        self.list.remeasure();
+        self.stick_to_bottom(cx);
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         let n = self.rows.len();
         self.rows.clear();
@@ -151,7 +214,9 @@ impl ThreadView {
         self.selection = None;
         self.expanded_tools.clear();
         self.collapsed_thoughts.clear();
+        self.forms.clear();
         self.files = None;
+        self.update_live();
         self.list.set_follow_mode(FollowMode::Tail);
         cx.notify();
     }
@@ -159,6 +224,7 @@ impl ThreadView {
     pub fn set_working(&mut self, working: bool, cx: &mut Context<Self>) {
         if self.working != working {
             self.working = working;
+            self.update_live();
             cx.notify();
         }
     }
@@ -177,6 +243,7 @@ impl ThreadView {
                 markdown::link_files(Rc::make_mut(b).as_mut_slice(), &matcher);
             }
         }
+        self.list.remeasure();
         cx.notify();
     }
 
@@ -207,6 +274,7 @@ impl ThreadView {
             .iter()
             .enumerate()
             .map(|(k, item)| {
+                let mut card = None;
                 let blocks = match item {
                     ThreadItem::Assistant { id, text } => {
                         let prev = old.get(k).filter(|r| r.item.id() == id).and_then(|r| r.blocks.clone());
@@ -220,9 +288,27 @@ impl ThreadView {
                         }
                         Some(Rc::new(b))
                     }
+                    // PERM-003: a plan in the permission request, as markdown.
+                    ThreadItem::Permission { id, request, .. } => {
+                        let prev = old.get(k).filter(|r| r.item.id() == id).and_then(|r| r.blocks.clone());
+                        prev.or_else(|| {
+                            let t = plan_text(request);
+                            (!t.is_empty()).then(|| {
+                                let mut b = markdown::parse(&t);
+                                if let Some(m) = &matcher {
+                                    markdown::link_files(&mut b, m);
+                                }
+                                Rc::new(b)
+                            })
+                        })
+                    }
+                    ThreadItem::Tool { title, status, tool_kind, content, .. } => {
+                        card = Some(Rc::new(ToolCard::new(tool_kind.as_deref(), title, status, content)));
+                        None
+                    }
                     _ => None,
                 };
-                Row { item: item.clone(), blocks }
+                Row { item: item.clone(), blocks, card }
             })
             .collect();
         drop(matcher);
@@ -242,6 +328,11 @@ impl ThreadView {
                 }
             }
         }
+        // Answered forms drop their typed state.
+        self.forms.retain(|rid, _| {
+            self.rows.iter().any(|r| matches!(&r.item, ThreadItem::Elicitation { request_id, resolved: None, .. } if request_id == rid))
+        });
+        self.update_live();
         if self.debug {
             eprintln!(
                 "[thread] delta {:?} +{} → {} rows ({} markdown re-parsed) in {:?}",
@@ -271,8 +362,33 @@ impl ThreadView {
             }
             ThreadItem::Notice { text, .. } => vec![plain(text)],
             ThreadItem::Error { message, .. } => vec![plain(message)],
-            ThreadItem::Tool { title, .. } => vec![plain(title)],
-            _ => Vec::new(),
+            // Must list exactly what cards.rs draws as selectable text, in order.
+            ThreadItem::Tool { id, .. } => {
+                let Some(card) = r.card.as_deref() else { return Vec::new() };
+                let mut v = vec![plain(&card.title)];
+                if card.has_content && self.expanded_tools.contains(id) {
+                    for s in &card.sections {
+                        match s {
+                            CardSection::Diff { path, rows } => {
+                                v.extend(path.as_deref().map(plain));
+                                v.extend(rows.iter().map(|d| plain(&d.text)));
+                            }
+                            CardSection::Output(o) => v.push(plain(&o.body)),
+                        }
+                    }
+                }
+                v
+            }
+            ThreadItem::Plan { entries, .. } => entries.iter().map(|e| plain(e["content"].as_str().unwrap_or(""))).collect(),
+            ThreadItem::Permission { request, .. } => {
+                let mut v: Vec<Fragment<'_>> = request.pointer("/toolCall/title").and_then(Value::as_str).map(plain).into_iter().collect();
+                v.extend(r.blocks.as_deref().map(|b| markdown::fragments(b)).unwrap_or_default());
+                v
+            }
+            ThreadItem::Elicitation { request, .. } => {
+                request["message"].as_str().filter(|m| !m.is_empty()).map(plain).into_iter().collect()
+            }
+            ThreadItem::Interrupted { .. } => Vec::new(),
         }
     }
 
@@ -400,9 +516,18 @@ impl ThreadView {
     }
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.rows.get(ix) else { return div().into_any_element() };
-        let is_last = ix + 1 == self.rows.len();
+        let Some(kind) = self.rows.get(ix).map(|r| kind_of(&r.item)) else { return div().into_any_element() };
+        let card = match kind {
+            "thought" => Some(self.render_thought(ix, cx)),
+            "tool" => Some(self.render_tool(ix, window, cx)),
+            "plan" => Some(self.render_plan(ix)),
+            "permission" => Some(self.render_permission(ix, window, cx)),
+            "elicitation" => Some(self.render_elicitation(ix, window, cx)),
+            _ => None,
+        };
+        let row = &self.rows[ix];
         let body: AnyElement = match &row.item {
+            _ if card.is_some() => card.unwrap_or_else(|| div().into_any_element()),
             ThreadItem::User { text, images, .. } => div()
                 .flex()
                 .flex_col()
@@ -419,176 +544,43 @@ impl ThreadView {
                 .into_any_element(),
             ThreadItem::Assistant { id, .. } => {
                 let blocks = row.blocks.clone().unwrap_or_default();
-                let ctx = MdContext { row: ix, id, selection: self.selection, registry: &self.registry };
+                let ctx = MdContext {
+                    row: ix,
+                    first_frag: 0,
+                    id,
+                    selection: self.selection,
+                    registry: &self.registry,
+                    highlights: &self.highlights,
+                };
                 markdown_view::render(&blocks, &ctx, window, cx)
             }
-            ThreadItem::Thought { id, text, started_at, ended_at } => {
-                let collapsed = self.collapsed_thoughts.contains(id);
-                let empty = text.trim().is_empty();
-                let live = is_last && self.working;
-                let label = if live {
-                    "Thinking…".to_string()
-                } else {
-                    match (started_at.as_ref().and_then(|n| n.as_f64()), ended_at.as_ref().and_then(|n| n.as_f64())) {
-                        (Some(a), Some(b)) => format!("Thought for {}s", (((b - a) / 1000.0).round() as i64).max(1)),
-                        _ => "Thinking".to_string(),
-                    }
-                };
-                let key = id.clone();
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("thought-{id}")))
-                            .flex()
-                            .gap_2()
-                            .text_color(rgb(DIM))
-                            .when(!empty, |d| d.cursor_pointer())
-                            .child(if empty {
-                                "·"
-                            } else if collapsed {
-                                "▸"
-                            } else {
-                                "▾"
-                            })
-                            .child(div().when(live, |d| d.text_color(rgb(ACCENT))).child(format!("✦ {label}")))
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .when(!empty, |d| {
-                                d.on_click(cx.listener(move |this, _, _, cx| {
-                                    if !this.collapsed_thoughts.remove(&key) {
-                                        this.collapsed_thoughts.insert(key.clone());
-                                    }
-                                    this.selection = None;
-                                    this.list.remeasure_items(ix..ix + 1);
-                                    cx.notify();
-                                }))
-                            }),
-                    )
-                    .when(!collapsed && !empty, |d| {
-                        d.child(
-                            div().pl_4().border_l_2().border_color(rgb(SURFACE)).italic().text_color(rgb(DIM)).child(self.text(ix, text)),
-                        )
-                    })
-                    .into_any_element()
-            }
-            ThreadItem::Tool { id, title, status, content, .. } => {
-                let open = self.expanded_tools.contains(id);
-                let key = id.clone();
-                let color = match status.as_str() {
-                    "completed" => GREEN,
-                    "failed" => RED,
-                    "cancelled" => FAINT,
-                    _ => ACCENT,
-                };
-                let mark = match status.as_str() {
-                    "completed" => "✓",
-                    "failed" | "cancelled" => "×",
-                    _ => "…",
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .text_color(rgb(DIM))
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("tool-{id}")))
-                                    .cursor_pointer()
-                                    .child(if open { "▾" } else { "▸" })
-                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if !this.expanded_tools.remove(&key) {
-                                            this.expanded_tools.insert(key.clone());
-                                        }
-                                        this.list.remeasure_items(ix..ix + 1);
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(div().text_color(rgb(TEXT)).child(self.text(ix, title)))
-                            .child(div().text_color(rgb(color)).child(mark)),
-                    )
-                    .when(open, |d| {
-                        d.child(
-                            div().mt_1().p_2().bg(rgb(PANEL)).rounded_md().font_family(MONO).text_size(px(12.)).child(tool_text(content)),
-                        )
-                    })
-                    .into_any_element()
-            }
-            ThreadItem::Plan { entries, .. } => div()
-                .flex()
-                .flex_col()
-                .child(div().text_color(rgb(DIM)).child("Plan"))
-                .children(entries.iter().map(|e| {
-                    let mark = match e["status"].as_str() {
-                        Some("completed") => "☑",
-                        Some("in_progress") => "◐",
-                        _ => "☐",
-                    };
-                    format!("{mark} {}", e["content"].as_str().unwrap_or(""))
-                }))
-                .into_any_element(),
-            ThreadItem::Permission { request_id, request, resolved, .. } => {
-                let title = request["toolCall"]["title"].as_str().unwrap_or("A tool").to_string();
-                let mut card = div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(rgb(ORANGE))
-                    .child(div().font_weight(FontWeight::BOLD).child(format!("Permission: {title}")));
-                match resolved {
-                    Some(r) => {
-                        let label = if r == "__cancelled__" { "Cancelled".to_string() } else { format!("Answered: {r}") };
-                        card = card.child(div().text_color(rgb(DIM)).child(label));
-                    }
-                    None => {
-                        let mut bar = div().flex().gap_2();
-                        for o in request["options"].as_array().cloned().unwrap_or_default() {
-                            let oid = o["optionId"].as_str().unwrap_or("").to_string();
-                            let name = o["name"].as_str().unwrap_or(&oid).to_string();
-                            let color = if o["kind"].as_str().is_some_and(|k| k.starts_with("allow")) { GREEN } else { RED };
-                            let rid = request_id.clone();
-                            bar = bar.child(
-                                crate::workspace::button(SharedString::from(format!("{request_id}-{oid}")), name, color)
-                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        cx.emit(ThreadEvent::Answer { request_id: rid.clone(), option: Some(oid.clone()) })
-                                    })),
-                            );
-                        }
-                        card = card.child(bar);
-                    }
-                }
-                card.into_any_element()
-            }
-            ThreadItem::Elicitation { request, .. } => div()
-                .text_color(rgb(DIM))
-                .child(format!("Form: {} (forms come in M3)", request["message"].as_str().unwrap_or("")))
-                .into_any_element(),
+            ThreadItem::Thought { .. }
+            | ThreadItem::Tool { .. }
+            | ThreadItem::Plan { .. }
+            | ThreadItem::Permission { .. }
+            | ThreadItem::Elicitation { .. } => div().into_any_element(),
             // CHAT-017: quiet inline notice.
             ThreadItem::Notice { text, notice, .. } => div()
                 .flex()
+                .justify_center()
+                .items_center()
                 .gap_2()
                 .text_size(px(12.))
                 .text_color(rgb(DIM))
-                .child(match notice.as_deref() {
-                    Some("model") => "◆",
-                    Some("effort") => "◔",
-                    _ => "ⓘ",
-                })
+                .child(icon(if notice.as_deref() == Some("effort") { "gauge" } else { "cpu" }, px(12.), rgb(DIM)))
                 .child(self.text(ix, text))
                 .into_any_element(),
             // CHAT-015
-            ThreadItem::Interrupted { .. } => {
-                div().text_size(px(12.)).text_color(rgb(DIM)).child("⏹ Interrupted by user").into_any_element()
-            }
+            ThreadItem::Interrupted { .. } => div()
+                .flex()
+                .justify_center()
+                .items_center()
+                .gap_1()
+                .text_size(px(11.))
+                .text_color(rgb(DIM))
+                .child(icon("circle-slash", px(11.), rgb(DIM)))
+                .child("Interrupted by user")
+                .into_any_element(),
             // CHAT-016
             ThreadItem::Error { message, .. } => div()
                 .flex()
@@ -600,11 +592,44 @@ impl ThreadView {
                 .border_1()
                 .border_color(rgb(ORANGE))
                 .text_color(rgb(YELLOW))
-                .child("⚠")
-                .child(self.text(ix, message))
+                .child(icon("triangle-alert", px(14.), rgb(YELLOW)))
+                .child(div().flex_1().min_w_0().child(self.text(ix, message)))
                 .into_any_element(),
         };
-        div().w_full().px_5().py_2().child(body).into_any_element()
+        // CHAT-018: a timeline dot in the gutter (tools green, failed red; none for
+        // user bubbles, notices and interrupted rows); the live thought's pulses.
+        let dot = match &row.item {
+            ThreadItem::User { .. } | ThreadItem::Notice { .. } | ThreadItem::Interrupted { .. } => None,
+            ThreadItem::Tool { status, .. } if matches!(status.as_str(), "failed" | "cancelled") => Some(RED),
+            ThreadItem::Tool { .. } => Some(GREEN),
+            ThreadItem::Error { .. } => Some(0x9c5a6e),
+            _ => Some(FAINT),
+        };
+        let pulse = matches!(&row.item, ThreadItem::Thought { id, .. } if self.live.live_thought.as_deref() == Some(id.as_str()));
+        let user = matches!(row.item, ThreadItem::User { .. });
+        div()
+            .w_full()
+            .pl(px(34.))
+            .pr_5()
+            .py_1p5()
+            .relative()
+            .when_some(dot, |d, c| {
+                let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT } else { c }));
+                d.child(if pulse {
+                    dot.with_animation(
+                        SharedString::from(format!("dot-{}", row.item.id())),
+                        Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.3, 1.0)),
+                        |d, t| d.opacity(t),
+                    )
+                    .into_any_element()
+                } else {
+                    dot.into_any_element()
+                })
+            })
+            // User prompts sit on the right (CHAT-007).
+            .when(user, |d| d.flex().justify_end())
+            .child(if user { div().max_w(relative(0.85)).child(body).into_any_element() } else { body })
+            .into_any_element()
     }
 
     fn render_popover(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -661,36 +686,6 @@ fn word_at(text: &str, ix: usize) -> (usize, usize) {
     (a, b)
 }
 
-fn tool_text(content: &[Value]) -> String {
-    let mut s = String::new();
-    for c in content {
-        match c["type"].as_str() {
-            Some("content") => s.push_str(c["content"]["text"].as_str().unwrap_or("")),
-            Some("diff") => s.push_str(&format!(
-                "diff {}\n- {}\n+ {}",
-                c["path"].as_str().unwrap_or(""),
-                c["oldText"].as_str().unwrap_or(""),
-                c["newText"].as_str().unwrap_or("")
-            )),
-            _ => s.push_str(&c.to_string()),
-        }
-        s.push('\n');
-    }
-    if s.len() > 4000 {
-        let mut cut = 4000;
-        while !s.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        s.truncate(cut);
-        s.push_str("\n…");
-    }
-    if s.trim().is_empty() {
-        "(no output)".into()
-    } else {
-        s.trim_end().to_string()
-    }
-}
-
 impl Render for ThreadView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The popover is placed from last frame's text positions; then start a fresh registry.
@@ -741,7 +736,25 @@ impl Render for ThreadView {
             .cursor_text()
             .child(mouse_layer)
             .child(list(self.list.clone(), cx.processor(|this, ix: usize, window, cx| this.render_row(ix, window, cx))).flex_1())
-            .when(self.working, |d| d.child(div().px_5().py_1().text_size(px(12.)).text_color(rgb(ACCENT)).child("✦ Working…")))
+            // CHAT-014: not while the live thought already says "Thinking…".
+            .when(self.live.show_working, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .pl(px(34.))
+                        .py_1()
+                        .text_size(px(12.))
+                        .text_color(rgb(ACCENT))
+                        .child(icon("sparkle", px(12.), rgb(ACCENT)).with_animation(
+                            "working-sparkle",
+                            Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.3, 1.0)),
+                            |d, t| d.opacity(t),
+                        ))
+                        .child("Working…"),
+                )
+            })
             // CHAT-019: jump to bottom when scrolled up.
             .when(!following, |d| {
                 d.child(

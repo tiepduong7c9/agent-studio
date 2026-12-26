@@ -1,6 +1,6 @@
 [package]
 name = "studio_core"
-description = "Agent Studio app logic and models: thread model, markdown block model, file refs, selection. No GPUI, no IO."
+description = "Agent Studio app logic and models: thread model, markdown block model, file refs, selection, cards, highlighting. No GPUI, no IO."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,15 @@ license.workspace = true
 # The directory is crates/core (PLAN.md §2.1); the crate can't be called `core`.
 path = "src/lib.rs"
 
+[features]
+default = ["highlight"]
+# Code-block syntax highlighting (syntect); engine_client builds without it.
+highlight = ["dep:syntect"]
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
+# MIT. Bundled Sublime syntaxes (~370 KB packdump) + pure-Rust fancy-regex: no C
+# toolchain, no oniguruma, no themes (colours come from ui::theme).
+syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"], optional = true }

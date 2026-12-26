@@ -9,4 +9,4 @@ license.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-studio_core = { path = "../core" }
+studio_core = { path = "../core", default-features = false }

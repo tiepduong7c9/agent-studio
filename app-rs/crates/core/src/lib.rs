@@ -5,6 +5,9 @@
 pub mod cards;
 pub mod composer;
 pub mod file_refs;
+#[cfg(feature = "highlight")]
+pub mod highlight;
+pub mod html;
 pub mod markdown;
 pub mod resume;
 pub mod selection;

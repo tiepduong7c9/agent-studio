@@ -225,7 +225,7 @@ pub struct ToolOutput {
     pub parts: Vec<OutputPart>,
 }
 
-/// JS `^```([\w+-]*)\n([\s\S]*?)\n?```$` on the trimmed text.
+/// JS ``/^```([\w+-]*)\n([\s\S]*?)\n?```$/`` on the trimmed text.
 fn unfence(t: &str) -> Option<(&str, &str)> {
     let rest = t.strip_prefix("```")?;
     let lang_len = rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-')).count();
@@ -584,7 +584,10 @@ mod tests {
             Some("edit"),
             "Edit src/a.rs",
             "completed",
-            &[json!({"type":"diff","path":"/p/src/a.rs","oldText":"a\nb","newText":"a\nc"}), json!({"type":"content","content":{"type":"text","text":"```rust\nok\n```"}})],
+            &[
+                json!({"type":"diff","path":"/p/src/a.rs","oldText":"a\nb","newText":"a\nc"}),
+                json!({"type":"content","content":{"type":"text","text":"```rust\nok\n```"}}),
+            ],
         );
         assert_eq!(c.title, "Edit a.rs");
         assert_eq!(c.stat, Some(DiffStat { add: 1, del: 1 }));
