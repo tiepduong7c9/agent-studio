@@ -2,6 +2,7 @@
 //! Everything here is covered by `cargo test` (unit tests + the shared JSON
 //! fixtures in docs/rewrite/fixtures).
 
+pub mod composer;
 pub mod file_refs;
 pub mod markdown;
 pub mod selection;
