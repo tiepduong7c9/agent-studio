@@ -88,7 +88,11 @@ impl Inline {
     }
 
     fn trim_end_newlines(&mut self) {
-        let n = self.text.trim_end_matches('\n').len();
+        self.trim_end_by(|c| c == '\n')
+    }
+
+    fn trim_end_by(&mut self, f: impl Fn(char) -> bool) {
+        let n = self.text.trim_end_matches(f).len();
         self.text.truncate(n);
         self.runs.retain_mut(|r| {
             r.range.end = r.range.end.min(n);
@@ -141,6 +145,14 @@ pub enum Body {
         rows: Vec<Vec<Inline>>,
     },
     Rule,
+    /// A markdown image (MEDIA-001), on its own line like Electron's
+    /// block-level `<img>`; `src` as written (classified by `media`).
+    /// Images in table cells and headings stay a linked "🖼 alt" text.
+    Image {
+        src: String,
+        alt: String,
+        title: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,9 +204,17 @@ impl Block {
                 .chain(rows.iter())
                 .flat_map(|row| row.iter().enumerate().map(move |(i, c)| inl(c, if i == 0 { "\n" } else { "\t" })))
                 .collect(),
-            Body::Rule => Vec::new(),
+            Body::Rule | Body::Image { .. } => Vec::new(),
         }
     }
+}
+
+/// The images of a block list in order: (src, alt, title).
+pub fn images(blocks: &[Block]) -> impl Iterator<Item = (&str, &str, &str)> {
+    blocks.iter().filter_map(|b| match &b.body {
+        Body::Image { src, alt, title } => Some((src.as_str(), alt.as_str(), title.as_str())),
+        _ => None,
+    })
 }
 
 /// All fragments of a block list, in order.
@@ -222,7 +242,12 @@ struct Builder {
     /// (aligns, header, rows, in header)
     table: Option<TableState>,
     cell: Option<Inline>,
+    /// Inline images (cells, headings): "🖼 alt" linked to the source.
     image: u32,
+    /// A block image being read: (src, title, alt so far).
+    img: Option<(String, String, String)>,
+    /// Just after a block image: the paragraph's next text drops its leading spaces.
+    after_img: bool,
     depth: u32,
     top: usize,
     base: usize,
@@ -243,6 +268,7 @@ impl Builder {
     }
 
     fn flush(&mut self) {
+        self.after_img = false;
         if let Some((kind, mut inline)) = self.cur.take() {
             inline.trim_end_newlines();
             if !inline.text.trim().is_empty() {
@@ -256,6 +282,15 @@ impl Builder {
     }
 
     fn text(&mut self, t: &str, code: bool) {
+        if let Some((_, _, alt)) = self.img.as_mut() {
+            alt.push_str(t);
+            return;
+        }
+        let t = if self.after_img && self.cur.is_none() && self.cell.is_none() { t.trim_start() } else { t };
+        if t.is_empty() {
+            return;
+        }
+        self.after_img = false;
         let style = self.style(code);
         let link = self.link.last().cloned().flatten();
         if let Some(cell) = self.cell.as_mut() {
@@ -430,15 +465,31 @@ impl Builder {
             Event::End(TagEnd::Link) => {
                 self.link.pop();
             }
-            // Images come in M4: show the alt text, linked to the source.
-            Event::Start(Tag::Image { dest_url, .. }) => {
-                self.image += 1;
-                self.link.push(Some(Link::Url(dest_url.to_string())));
-                self.text("🖼 ", false);
+            // MEDIA-001: an image becomes its own block, splitting the paragraph
+            // around it. In a table cell or heading (or nested in an image's alt)
+            // it stays inline: the alt text, linked to the source.
+            Event::Start(Tag::Image { dest_url, title, .. }) => {
+                if self.cell.is_some() || self.heading.is_some() || self.img.is_some() || self.image > 0 {
+                    self.image += 1;
+                    self.link.push(Some(Link::Url(dest_url.to_string())));
+                    self.text("🖼 ", false);
+                } else {
+                    // The text around the image loses the spaces next to it.
+                    if let Some((_, inl)) = self.cur.as_mut() {
+                        inl.trim_end_by(char::is_whitespace);
+                    }
+                    self.flush();
+                    self.img = Some((dest_url.to_string(), title.to_string(), String::new()));
+                }
             }
             Event::End(TagEnd::Image) => {
-                self.image = self.image.saturating_sub(1);
-                self.link.pop();
+                if self.image > 0 {
+                    self.image -= 1;
+                    self.link.pop();
+                } else if let Some((src, title, alt)) = self.img.take() {
+                    self.out.push(Block { body: Body::Image { src, alt, title }, quote: self.quote, indent: self.indent(), top: self.top + self.base });
+                    self.after_img = true;
+                }
             }
             Event::Text(t) => self.text(&t, false),
             Event::Code(t) => self.text(&t, true),
@@ -497,6 +548,8 @@ fn parse_at(md: &str, base: usize) -> Vec<Block> {
         table: None,
         cell: None,
         image: 0,
+        img: None,
+        after_img: false,
         depth: 0,
         top: 0,
         base,
@@ -707,7 +760,7 @@ pub fn link_files(blocks: &mut [Block], m: &FileMatcher<'_>) {
                     *file = m.resolve(t);
                 }
             }
-            Body::Rule => {}
+            Body::Rule | Body::Image { .. } => {}
         }
     }
 }
@@ -868,6 +921,32 @@ mod tests {
             }
             assert!(checked > 10);
         }
+    }
+
+    #[test]
+    fn images_are_blocks() {
+        let b = parse("Look: ![a shot](docs/shot.png \"T\") and more.\n\n| x |\n|---|\n| ![c](c.png) |\n\n## ![h](h.png)\n\n> ![q](q.png)");
+        let kinds: Vec<_> = b.iter().map(|b| std::mem::discriminant(&b.body)).collect();
+        assert_eq!(kinds.len(), 6, "{b:?}");
+        assert_eq!(text_of(&b[0]), "Look:");
+        assert_eq!(b[1].body, Body::Image { src: "docs/shot.png".into(), alt: "a shot".into(), title: "T".into() });
+        assert_eq!(text_of(&b[2]), "and more.");
+        // In a table cell and a heading: linked alt text.
+        let Body::Table { rows, .. } = &b[3].body else { panic!() };
+        assert_eq!(rows[0][0].text, "🖼 c");
+        assert_eq!(rows[0][0].link_at(3), Some(&Link::Url("c.png".into())));
+        assert_eq!(text_of(&b[4]), "🖼 h");
+        assert_eq!((&b[5].body, b[5].quote), (&Body::Image { src: "q.png".into(), alt: "q".into(), title: String::new() }, 1));
+        assert_eq!(images(&b).map(|(s, _, _)| s).collect::<Vec<_>>(), ["docs/shot.png", "q.png"]);
+        assert!(b[1].fragments().is_empty());
+        let streamed = "Intro\n\n![one](a.png)\n\n- item ![two `x`](b.png) tail\n\ntext ![](c.png)";
+        let mut prev = Vec::new();
+        for end in 1..=streamed.len() {
+            let inc = reparse_tail(&prev, &streamed[..end]);
+            assert_eq!(inc, parse(&streamed[..end]), "prefix {:?}", &streamed[..end]);
+            prev = inc;
+        }
+        assert_eq!(images(&prev).map(|(_, a, _)| a).collect::<Vec<_>>(), ["one", "two x", ""]);
     }
 
     #[test]

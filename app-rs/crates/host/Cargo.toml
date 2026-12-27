@@ -1,0 +1,8 @@
+[package]
+name = "host"
+description = "Agent Studio side effects behind traits, no GPUI: media reads through a provider (local now, SSH in Phase 3), https fetch."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
