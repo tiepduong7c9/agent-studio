@@ -624,7 +624,180 @@ const toolCardCases = {
   ],
 };
 
+// ── M5: pickers, bookmarks, New Session, title bar ───────────────────────────
+const modes = {
+  currentModeId: 'default',
+  availableModes: [
+    { id: 'default', name: 'Default', description: 'Ask before edits' },
+    { id: 'acceptEdits', name: 'Accept Edits', description: 'Auto-accept edits' },
+    { id: 'plan', name: 'Plan' },
+  ],
+};
+const models = {
+  currentModelId: 'default',
+  availableModels: [
+    { id: 'default', name: 'Default (recommended)', description: 'Opus 4.7 with 1M context' },
+    { id: 'sonnet', name: 'Sonnet', description: 'Everyday tasks' },
+    { id: 'opus[1m]', name: 'Opus (1M context)' },
+    { id: 'claude-opus-4-6', name: 'Opus 4.6', description: 'Legacy' },
+    { id: 'claude-sonnet-4-5-20250929', name: 'Sonnet 4.5' },
+    { id: 'claude-opus-4-1[1m]', name: 'Opus 4.1 (1M)' },
+  ],
+};
+const efforts = { currentEffortId: 'high', availableEfforts: [{ id: 'low', name: 'Low', description: 'Fastest' }, { id: 'high', name: 'High' }] };
+const pickerCases = {
+  description: 'Mode / model / effort pickers (MODEL-001…MODEL-005): the toolbar and menus are inline in AcpThread.tsx, transcribed in tests/unit/pickers.mjs; pickerState drives the real acp/store.ts (setHistory, appendEvent, set*Local) for one session.',
+  cases: [
+    ['isLegacyModel', 'pinned ids vs aliases', [['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'Claude-Haiku-4-5', 'claude-opus-4-1[1m]', 'opus', 'sonnet[1m]', 'default', 'claude-opus', 'claude-3-opus']]],
+    ['toolbar', 'nothing reported yet: placeholders', [{}]],
+    ['toolbar', 'model id only: read-only pill (MODEL-003)', [{ model: 'claude-opus-4-6-20260101' }]],
+    ['toolbar', 'unknown family pill shows the raw id', [{ model: 'gpt-x' }]],
+    ['toolbar', 'family without version', [{ model: 'sonnet' }]],
+    ['toolbar', 'all three pickers', [{ modeState: modes, modelState: models, effortState: efforts, model: 'default' }]],
+    ['toolbar', 'current model is legacy: More models starts open', [{ modelState: { ...models, currentModelId: 'claude-opus-4-6' }, model: 'claude-opus-4-6' }]],
+    ['toolbar', 'unknown current mode id → label is the id', [{ modeState: { ...modes, currentModeId: 'bypass' } }]],
+    ['toolbar', 'unknown current model → modelLabel, else "Model"', [{ modelState: { ...models, currentModelId: 'claude-haiku-9-9' }, model: 'claude-haiku-9-9' }]],
+    ['toolbar', 'unknown current model, no model → "Model"', [{ modelState: { ...models, currentModelId: 'x' } }]],
+    ['toolbar', 'empty model list falls back to the pill', [{ modelState: { currentModelId: 'm', availableModels: [] }, model: 'claude-sonnet-4-5' }]],
+    ['toolbar', 'effort: null or empty hides it; unknown current → "Effort"', [{ modeState: modes, effortState: { currentEffortId: 'max', availableEfforts: efforts.availableEfforts } }]],
+    ['toolbar', 'empty efforts hide the picker', [{ modeState: modes, effortState: { currentEffortId: 'low', availableEfforts: [] } }]],
+    ['pickerState', 'snapshot, optimistic mode, model confirm, effort, reset', [[
+      { snapshot: { events: [], acpSessionId: 'a1', modeState: modes, model: 'default', modelState: models, effortState: efforts } },
+      { local: ['mode', 'plan'] },
+      { event: { type: 'acp_mode', modeState: { ...modes, currentModeId: 'acceptEdits' } } },
+      { local: ['model', 'sonnet'] },
+      { event: { type: 'acp_model', model: 'sonnet', modelState: { ...models, currentModelId: 'sonnet' } } },
+      { event: { type: 'acp_effort', effortState: null } },
+      { local: ['effort', 'low'] },
+      { event: { type: 'acp_effort', effortState: efforts } },
+      { event: { type: 'acp_model', model: 'opus[1m]' } },
+      { event: { type: 'acp_reset', acpSessionId: 'a2' } },
+    ]]],
+    ['pickerState', 'no mode state: optimistic mode is a no-op; snapshot without pickers', [[
+      { snapshot: { events: [], acpSessionId: null } },
+      { local: ['mode', 'plan'] },
+      { local: ['model', 'x'] },
+      { snapshot: { events: [], acpSessionId: null, model: 'claude-opus-4-6' } },
+    ]]],
+  ],
+};
+
+const bmItems = [
+  { kind: 'user', id: 'u1', text: '## Please **fix** the `login` bug\n\nand   add tests' },
+  { kind: 'assistant', id: 'a1', text: '' },
+  { kind: 'assistant', id: 'a2', text: 'x'.repeat(30) + ' ' + 'y'.repeat(50) },
+  { kind: 'thought', id: 't1', text: 'hmm' },
+  { kind: 'tool', id: 'k1', title: 'Read `src/main.rs`' },
+  { kind: 'tool', id: 'k2', title: '' },
+  { kind: 'plan', id: 'p1' },
+  { kind: 'permission', id: 'q1' },
+  { kind: 'elicitation', id: 'e1' },
+  { kind: 'notice', id: 'n1', text: 'Switched to Opus' },
+  { kind: 'interrupted', id: 'i1' },
+  { kind: 'error', id: 'r1', message: '' },
+  { kind: 'user', id: 'u2', text: '   ' },
+  { kind: 'error', id: 'r2', message: 'Failed to set model: *boom*' },
+];
+const bm = (itemId, label, offset = 0, createdAt = NOW) => ({ itemId, offset, label, createdAt });
+const bmOrder = ['u1', 'a2', 'k1', 'n1', 'r2'];
+const bookmarkCases = {
+  description: 'Reading bookmarks (CHAT-020): bookmarkLabel / visibleBookmarks / readingSpot / previousBookmark are inline in AcpThread.tsx (tests/unit/bookmarks.mjs); store drives the real acp/bookmarks-store.ts (persisted as agent-studio.bookmarks).',
+  cases: [
+    ['bookmarkLabel', 'every item kind', [bmItems]],
+    ['visibleBookmarks', 'missing items and changed labels are hidden; clipped labels match by prefix', [[
+      bm('u1', 'Please fix the login bug and add tests'),
+      bm('gone', 'whatever'),
+      bm('a2', `${'x'.repeat(30)} ${'y'.repeat(38)}…`),
+      bm('k1', 'Read something else'),
+      bm('n1', 'Switched'),
+    ], bmItems]],
+    ['readingSpot', 'first row reaching 24 px below the top', [[{ id: 'a', top: -300, bottom: -10 }, { id: 'b', top: -10, bottom: 20 }, { id: 'c', top: 20, bottom: 400 }], 0]],
+    ['readingSpot', 'offset into a tall row', [[{ id: 'a', top: -120.4, bottom: 300 }], 0]],
+    ['readingSpot', 'row starting below the top: offset 0', [[{ id: 'a', top: 30, bottom: 90 }], 0]],
+    ['readingSpot', 'nothing', [[], 0]],
+    ['previousBookmark', 'nearest above the reading spot', [[bm('u1', 'a'), bm('k1', 'b'), bm('r2', 'c')], bmOrder, { itemId: 'n1', offset: 0 }]],
+    ['previousBookmark', 'same item, more than 4 px above', [[bm('u1', 'a'), bm('k1', 'b', 10)], bmOrder, { itemId: 'k1', offset: 20 }]],
+    ['previousBookmark', 'same item within 4 px is not "above"', [[bm('u1', 'a'), bm('k1', 'b', 10)], bmOrder, { itemId: 'k1', offset: 13 }]],
+    ['previousBookmark', 'above the first: wrap to the last', [[bm('k1', 'b'), bm('r2', 'c')], bmOrder, { itemId: 'u1', offset: 0 }]],
+    ['previousBookmark', 'no spot: the last', [[bm('u1', 'a'), bm('k1', 'b')], bmOrder, null]],
+    ['previousBookmark', 'none', [[], bmOrder, null]],
+    ['store', 'add keeps thread order, re-add moves, remove, prune', [[
+      ['add', 's1', bm('k1', 'b', 5, NOW), bmOrder],
+      ['add', 's1', bm('u1', 'a', 0, NOW + 1), bmOrder],
+      ['add', 's2', bm('r2', 'c', 0, NOW + 2), bmOrder],
+      ['add', 's1', bm('k1', 'b', 40, NOW + 3), bmOrder],
+      ['remove', 's1', 'u1'],
+      ['remove', 's2', 'r2'],
+      ['add', 's3', bm('n1', 'd', 0, NOW + 4), bmOrder],
+      ['prune', ['s1']],
+    ]]],
+  ],
+};
+
+const nsInput = {
+  workspaces: [{ id: 'w1', name: 'agent-studio', rootPath: '/u/agent-studio/', host: null }],
+  projects: [
+    { cwd: '/u/agent-studio', name: 'agent-studio', conversations: [] },
+    { cwd: '/u/blog', name: 'blog', conversations: [] },
+    { cwd: '/srv/api', name: 'api', host: 'me@vm1', conversations: [] },
+  ],
+  sessions: [
+    meta('s1', { cwd: '/u/blog' }),
+    meta('s2', { cwd: '/u/scratch/notes' }),
+    meta('s3', { cwd: '/srv/api/', host: 'me@vm1' }),
+    meta('s4', { cwd: '/srv/worker', host: 'me@vm1' }),
+    meta('s5', { cwd: '/u/scratch/notes/' }),
+  ],
+  remoteHosts: ['me@vm1'],
+};
+const newSessionCases = {
+  description: 'New Session picker targets (SESS-001/002): inline in CommandPalette.tsx, transcribed in tests/unit/new-session.mjs (open folders, then discovered projects, then live-session folders, deduped by host + normRoot(path); "Browse folder…" per host; optional host scope). `action` stands for each row\'s run().',
+  cases: [
+    ['newSessionTargets', 'all sources, deduped, browse rows last', [nsInput]],
+    ['newSessionTargets', 'scoped to the local machine', [{ ...nsInput, scope: { host: null } }]],
+    ['newSessionTargets', 'scoped to a remote host', [{ ...nsInput, scope: { host: 'me@vm1' } }]],
+    ['newSessionTargets', 'nothing known: just Browse (local)', [{}]],
+    ['rankTargets', 'empty query keeps the order', ['', nsInput]],
+    ['rankTargets', 'label hits first (highlighted), then path/host hits', ['api', nsInput]],
+    ['rankTargets', 'host name finds remote rows', ['vm1', nsInput]],
+    ['rankTargets', 'path segment', ['scratch', nsInput]],
+    ['rankTargets', 'no match', ['zzz', nsInput]],
+    ['keepsPaletteOpen', 'navigation vs leaf rows', [['new-session', 'browse:local', 'browse:me@vm1', 'proj:local:/u/blog', 'ws:w1']]],
+  ],
+};
+
+const titleBarCases = {
+  description: 'Title-bar session pill status (WIN-005; TitleBar.tsx sessionStatus, inline) with laneOf (needs-you.ts) for its dot, and the connection banner (CHAT-005; acp-ipc.ts backoff, App.tsx onEngineStatus, AcpThread.tsx banner). Transcribed in tests/unit/title-bar.mjs. Cases with `now` pin the clock.',
+  cases: [
+    ['sessionStatus', 'exited', [meta('a', { status: 'exited', claudeStatus: 'waiting' }), false]],
+    ['sessionStatus', 'needs you', [meta('a', { claudeStatus: 'waiting' }), true]],
+    ['sessionStatus', 'running', [meta('a', { claudeStatus: 'working' }), true]],
+    ['sessionStatus', 'done', [meta('a', { claudeStatus: 'idle' }), true]],
+    ['sessionStatus', 'scheduled', [meta('a', { claudeStatus: 'idle', schedule: sched }), false]],
+    ['sessionStatus', 'idle · rel time', [meta('a', { claudeStatus: 'idle', lastAttachedAt: iso(NOW - 7 * MIN) }), false], NOW],
+    ['sessionStatus', 'suspended · rel time', [meta('a', { status: 'suspended', createdAt: iso(NOW - 3 * DAY) }), false], NOW],
+    ['sessionStatus', 'idle, unparseable time', [meta('a', { createdAt: 'nope' }), false], NOW],
+    ['pillStatus', 'a running session action wins', [meta('a', { claudeStatus: 'working' }), false, 'restarting']],
+    ['pillStatus', 'no action', [meta('a', { claudeStatus: 'working' }), false, null]],
+    ['laneOf', 'waiting', [meta('a', { claudeStatus: 'waiting' }), false, false]],
+    ['laneOf', 'done', [meta('a', { claudeStatus: 'idle' }), true, false]],
+    ['laneOf', 'exited, not seen', [meta('a', { status: 'exited' }), false, false]],
+    ['laneOf', 'exited, seen', [meta('a', { status: 'exited' }), false, true]],
+    ['laneOf', 'agent task done is not needs-you', [meta('a', { agentId: 'x', agentTask: 't1', claudeStatus: 'idle' }), true, false]],
+    ['laneOf', 'working', [meta('a', { claudeStatus: 'working' }), false, false]],
+    ['laneOf', 'scheduled', [meta('a', { schedule: sched }), false, false]],
+    ['laneOf', 'idle', [meta('a'), false, false]],
+    ['engineStatus', 'pushes → status', [[{ connected: true }, { connected: false }, { connected: false, permanent: true }, { connected: true, permanent: true }]]],
+    ['connectionBanner', 'status → banner', [['connected', 'reconnecting', 'lost']]],
+    ['reconnectPlan', 'backoff before each of the 10 attempts', []],
+  ],
+};
+
 export const INPUTS = {
+  'pickers.json': pickerCases,
+  'bookmarks.json': bookmarkCases,
+  'new-session.json': newSessionCases,
+  'title-bar.json': titleBarCases,
   'tool-cards.json': toolCardCases,
   'composer.json': composerCases,
   'needs-you.json': needsYou,

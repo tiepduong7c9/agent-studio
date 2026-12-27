@@ -19,6 +19,8 @@
 //                   folder, a tool call that returns a screenshot image block,
 //                   then markdown with images that load (file, svg, data:, https)
 //                   and ones that can't, one per placeholder reason (app-rs M4)
+//   "stream N"    → N small reply chunks 40 ms apart (cancellable; app-rs M5
+//                   reconnect tests drop the connection / kill the daemon mid-reply)
 //   anything else → replies "Echo: <text>" in two chunks
 // Every turn ends with SDK state notifications (running → idle) the way the
 // real adapter forwards them (`_claude/sdkMessage`), so status is authoritative.
@@ -47,7 +49,11 @@ const MODES = {
 const MODELS = [
   { value: 'fake-sonnet', name: 'Fake Sonnet', description: 'test model' },
   { value: 'fake-opus', name: 'Fake Opus', description: 'bigger test model' },
+  // A version-pinned id: the app's model picker tucks it under "More models"
+  // (MODEL-002), and it has no effort levels (MODEL-004 hides the picker).
+  { value: 'claude-opus-4-1', name: 'Opus 4.1', description: 'older model, no effort levels' },
 ];
+const LEGACY_NO_EFFORT = new Set(['claude-opus-4-1']);
 const EFFORTS = [
   { value: 'low', name: 'Low' },
   { value: 'high', name: 'High' },
@@ -57,10 +63,9 @@ const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.cla
 const sessions = new Map(); // sessionId -> { cwd, model, effort, mode, pendingCancel }
 
 function configOptions(s) {
-  return [
-    { id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: s.model, options: MODELS },
-    { id: 'effort', type: 'select', category: 'thought_level', name: 'Effort', currentValue: s.effort, options: EFFORTS },
-  ];
+  const model = { id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: s.model, options: MODELS };
+  if (LEGACY_NO_EFFORT.has(s.model)) return [model];
+  return [model, { id: 'effort', type: 'select', category: 'thought_level', name: 'Effort', currentValue: s.effort, options: EFFORTS }];
 }
 
 function transcript(s, sessionId) {
@@ -328,6 +333,24 @@ const agent = {
         },
       });
       reply = `Form answer: ${JSON.stringify(res)}`;
+    } else if (/^stream \d+$/.test(text)) {
+      // Many small chunks, 40 ms apart, so a client can drop its connection or
+      // have the daemon killed mid-reply (app-rs M5 reconnect tests); cancellable.
+      const n = Number(text.slice('stream '.length));
+      const messageId = randomUUID();
+      let cancelled = false;
+      s.pendingCancel = () => { cancelled = true; };
+      const parts = [];
+      for (let i = 1; i <= n && !cancelled; i++) {
+        const part = `chunk ${i} `;
+        parts.push(part);
+        await update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: part } });
+        await sleep(40);
+      }
+      s.pendingCancel = null;
+      record(s, sessionId, { type: 'assistant', message: { role: 'assistant', model: s.model, content: [{ type: 'text', text: parts.join('') }] } });
+      if (cancelled) stopReason = 'cancelled';
+      reply = null;
     } else if (text === 'usage') {
       await update(sessionId, { sessionUpdate: 'usage_update', used: 1234, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
       reply = 'Usage sent.';
