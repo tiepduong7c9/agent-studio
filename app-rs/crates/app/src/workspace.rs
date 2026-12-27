@@ -25,6 +25,8 @@ pub enum Msg {
     Event(String, Value),
     Snapshot(String, Option<Snapshot>),
     Files(String, FileIndex),
+    /// MEDIA-003: an agent session's extra image folders.
+    AgentRoots(String, Vec<String>),
     Error(String),
     Disconnected,
     Select(String),
@@ -150,6 +152,7 @@ impl Workspace {
             ThreadEvent::Elicit { request_id, response } => this.answer_form(request_id.clone(), response.clone(), cx),
             // The editor comes in Phase 4; until then a file link only logs (route stub).
             ThreadEvent::OpenFile(f) => eprintln!("[open-file] {} ({})", f.rel, f.abs),
+            ThreadEvent::OpenImage(p) => eprintln!("[open-file] {p}"),
             ThreadEvent::Mention(text) => this.composer.update(cx, |c, cx| c.mention(text, window, cx)),
         })
         .detach();
@@ -257,6 +260,7 @@ impl Workspace {
                 Msg::Event(s, e) => eprintln!("[ui] event {s}: {}", e["type"]),
                 Msg::Snapshot(s, snap) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
                 Msg::Files(s, f) => eprintln!("[ui] files {s}: {} under {}", f.files.len(), f.root),
+                Msg::AgentRoots(s, r) => eprintln!("[ui] agent roots {s}: {r:?}"),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Disconnected => eprintln!("[ui] disconnected"),
                 Msg::Select(s) => eprintln!("[ui] select {s}"),
@@ -316,6 +320,11 @@ impl Workspace {
                     self.thread_view.update(cx, |tv, cx| tv.set_files(index, cx));
                 }
             }
+            Msg::AgentRoots(sid, roots) => {
+                if self.selected.as_deref() == Some(sid.as_str()) {
+                    self.thread_view.update(cx, |tv, cx| tv.set_extra_roots(roots, cx));
+                }
+            }
             Msg::Error(e) => self.status = Some(e),
             Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect yet)".into()),
             // The demo's default session, unless one was asked for by name.
@@ -347,7 +356,7 @@ impl Workspace {
         let cwd = self.sessions.iter().find(|m| m.id == sid).map(|m| m.cwd.clone());
         self.thread_view.update(cx, |tv, cx| {
             tv.clear(cx);
-            tv.set_cwd(cwd.clone());
+            tv.set_cwd(cwd.clone(), cx);
         });
         let t = self.tx.clone();
         let s2 = sid.clone();
@@ -364,6 +373,16 @@ impl Workspace {
             };
             let _ = t.unbounded_send(m);
         });
+        // MEDIA-003: an agent's session also shows images from the agent's home
+        // and allowed folders (those not under the session folder).
+        if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {
+            let (c, t, s4, root) = (self.client.clone(), self.tx.clone(), sid.clone(), cwd.clone());
+            bg_spawn(cx, move || {
+                let Some(a) = c.list_agents().ok().and_then(|l| l.into_iter().find(|a| a.id == agent)) else { return };
+                let roots = studio_core::media::agent_roots(&a.home, &a.allowed_folders, root.as_deref());
+                let _ = t.unbounded_send(Msg::AgentRoots(s4, roots));
+            });
+        }
         // Project file index for file links (local sessions; SSH comes in Phase 3).
         if let Some(cwd) = cwd.filter(|c| Path::new(c).is_dir()) {
             let t = self.tx.clone();
@@ -702,7 +721,7 @@ cargo test --workspace && echo \"ok: $(date)\" # run everything
 
 /// A small gradient PNG (stored, uncompressed) for the screenshot's pasted image.
 #[cfg(feature = "screenshot")]
-fn demo_png(w: u32, h: u32) -> Vec<u8> {
+pub fn demo_png(w: u32, h: u32) -> Vec<u8> {
     fn crc32(data: &[u8]) -> u32 {
         let mut c = 0xffff_ffffu32;
         for &b in data {
@@ -727,11 +746,15 @@ fn demo_png(w: u32, h: u32) -> Vec<u8> {
             raw.extend([(80 + x * 3) as u8, (120 + y * 3) as u8, 0xf0]);
         }
     }
-    // zlib: header, one stored block (raw < 64 KiB here), adler32.
-    let mut z = vec![0x78, 0x01, 0x01];
-    z.extend((raw.len() as u16).to_le_bytes());
-    z.extend((!(raw.len() as u16)).to_le_bytes());
-    z.extend(&raw);
+    // zlib: header, stored blocks of at most 64 KiB, adler32.
+    let mut z = vec![0x78, 0x01];
+    let blocks: Vec<&[u8]> = raw.chunks(0xffff).collect();
+    for (i, blk) in blocks.iter().enumerate() {
+        z.push(u8::from(i + 1 == blocks.len()));
+        z.extend((blk.len() as u16).to_le_bytes());
+        z.extend((!(blk.len() as u16)).to_le_bytes());
+        z.extend(*blk);
+    }
     let (mut a, mut b) = (1u32, 0u32);
     for &x in &raw {
         a = (a + u32::from(x)) % 65521;

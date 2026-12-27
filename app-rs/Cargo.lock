@@ -87,6 +87,8 @@ dependencies = [
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "host",
+ "image",
  "serde_json",
  "studio_core",
  "ui",

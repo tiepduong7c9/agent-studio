@@ -73,6 +73,19 @@ impl Usage {
     }
 }
 
+/// `AgentInfo` (ENGINE-PROTOCOL §5), the fields the app uses so far.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInfo {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub home: String,
+    #[serde(default)]
+    pub allowed_folders: Vec<String>,
+}
+
 fn decode<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, EngineError> {
     serde_json::from_value(v).map_err(|e| EngineError { kind: 0, message: format!("bad engine reply: {e}"), name: None, data: Value::Null })
 }
@@ -151,6 +164,11 @@ impl Client {
     /// (`studio_core::composer::skills_for_project`).
     pub fn list_skills(&self, extra_cwd: Option<&str>) -> Result<Vec<SkillRef>, EngineError> {
         decode(self.call(SM, "listSkills", extra_cwd.map(|c| json!(c)))?)
+    }
+
+    /// The agents on this host (MEDIA-003 reads their home and allowed folders).
+    pub fn list_agents(&self) -> Result<Vec<AgentInfo>, EngineError> {
+        decode(self.call(SM, "listAgents", None)?)
     }
 
     pub fn kill(&self, sid: &str) -> Result<bool, EngineError> {

@@ -25,3 +25,7 @@ futures = "0.3"
 gpui-component = "=1.1.0"
 studio_core = { path = "../core" }
 ui = { path = "../ui" }
+host = { path = "../host" }
+# Chat image decoding (M4). The same version gpui links, a subset of the formats
+# it already enables: no new crate, no extra code in the binary.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }

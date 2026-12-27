@@ -9,15 +9,22 @@
 //! (or the window) keeps extending the selection.
 
 mod cards;
+mod media;
 
+use crate::images::{ImageLoaded, ImageRef, ImageStore};
 use gpui::{
     anchored, canvas, deferred, div, list, point, prelude::*, pulsating_between, px, relative, rgb, Animation, AnimationExt, AnyElement,
-    App, ClipboardItem, Context, EventEmitter, FocusHandle, FollowMode, KeyBinding, ListAlignment, ListState, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Window,
+    App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, FollowMode, KeyBinding, ListAlignment, ListState, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Subscription, Window,
 };
+use host::media::{LocalFs, MediaProvider};
+use media::ImgStyle;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
+use studio_core::media::ImageSrcOptions;
 use std::time::{Duration, Instant};
 use studio_core::cards::{plan_text, working_row, CardSection, ToolCard, WorkingRow};
 use studio_core::file_refs::{FileMatch, FileMatcher};
@@ -57,6 +64,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-a", SelectAllText, c),
         KeyBinding::new("escape", ClearSelection, c),
     ]);
+    media::bind_keys(cx);
 }
 
 pub enum ThreadEvent {
@@ -70,6 +78,8 @@ pub enum ThreadEvent {
         response: Value,
     },
     OpenFile(FileMatch),
+    /// MEDIA-006 "Open file" on a lightbox image (absolute path).
+    OpenImage(String),
     /// CHAT-021: quote the selected text into the composer.
     Mention(String),
 }
@@ -82,6 +92,8 @@ struct Row {
     blocks: Option<Rc<Vec<Block>>>,
     /// What a tool card draws (TOOL-001…005), computed when the item changes.
     card: Option<Rc<ToolCard>>,
+    /// The images the row draws, in order (MEDIA-001/004, COMP-004 in bubbles).
+    images: Vec<ImageRef>,
 }
 
 /// The project file index used to link file paths (CHAT-011/012).
@@ -108,6 +120,13 @@ pub struct ThreadView {
     highlights: HighlightCache,
     /// PERM-005: the answers typed into open question forms, by request id.
     forms: HashMap<String, cards::Form>,
+    /// Image loading and cache (shared by every row).
+    images: Entity<ImageStore>,
+    /// MEDIA-003: an agent session's home and allowed folders.
+    extra_roots: Vec<String>,
+    lightbox: Option<media::Lightbox>,
+    lightbox_focus: FocusHandle,
+    _subs: Vec<Subscription>,
     debug: bool,
 }
 
@@ -125,6 +144,7 @@ impl ThreadView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let list = ListState::new(0, ListAlignment::Top, px(600.));
         list.set_follow_mode(FollowMode::Tail);
+        let images = cx.new(|_| ImageStore::new());
         let weak = cx.entity().downgrade();
         list.set_scroll_handler(move |ev, _window, cx| {
             if ev.is_scrolled {
@@ -151,7 +171,62 @@ impl ThreadView {
             highlights: HighlightCache::default(),
             forms: HashMap::new(),
             debug: std::env::var_os("AGENT_STUDIO_DEBUG").is_some(),
+            _subs: vec![cx.subscribe(&images, Self::image_loaded)],
+            images,
+            extra_roots: Vec::new(),
+            lightbox: None,
+            lightbox_focus: cx.focus_handle(),
         }
+    }
+
+    /// An image finished loading: the rows showing it change height.
+    fn image_loaded(&mut self, _: Entity<ImageStore>, ev: &ImageLoaded, cx: &mut Context<Self>) {
+        for (ix, r) in self.rows.iter().enumerate() {
+            if r.images.iter().any(|i| i.key == ev.0) {
+                self.list.remeasure_items(ix..ix + 1);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Where the session's images may be read from (MEDIA-001/003): the
+    /// session folder (root and cwd, as for file links) and an agent's extra
+    /// folders, each through its own local provider.
+    fn media_opts(&self) -> (Option<String>, Vec<String>) {
+        (self.cwd.clone(), self.extra_roots.clone())
+    }
+
+    fn refresh_media(&mut self, cx: &mut Context<Self>) {
+        let (root, extra) = self.media_opts();
+        let providers: Vec<Arc<dyn MediaProvider>> =
+            root.iter().chain(extra.iter()).map(|r| Arc::new(LocalFs::new(r)) as Arc<dyn MediaProvider>).collect();
+        self.images.update(cx, |s, _| s.set_providers(providers));
+        let opts = ImageSrcOptions { root: root.as_deref(), cwd: root.as_deref(), extra_roots: &extra };
+        for row in self.rows.iter_mut() {
+            row.images = media::row_images(&row.item, row.blocks.as_deref().map(Vec::as_slice), &opts);
+        }
+        self.list.remeasure();
+        cx.notify();
+    }
+
+    /// MEDIA-003: the agent's home and allowed folders not under the session root.
+    pub fn set_extra_roots(&mut self, roots: Vec<String>, cx: &mut Context<Self>) {
+        if roots != self.extra_roots {
+            self.extra_roots = roots;
+            self.refresh_media(cx);
+        }
+    }
+
+    /// The image store (probe).
+    #[cfg(feature = "screenshot")]
+    pub fn image_store(&self) -> Entity<ImageStore> {
+        self.images.clone()
+    }
+
+    /// Every image the thread draws: (row, raw src, key) (probe).
+    #[cfg(feature = "screenshot")]
+    pub fn image_refs(&self) -> Vec<(usize, ImageRef)> {
+        self.rows.iter().enumerate().flat_map(|(i, r)| r.images.iter().map(move |m| (i, m.clone()))).collect()
     }
 
     fn update_live(&mut self) {
@@ -231,6 +306,7 @@ impl ThreadView {
         self.expanded_tools.clear();
         self.collapsed_thoughts.clear();
         self.forms.clear();
+        self.lightbox = None;
         self.files = None;
         self.update_live();
         self.list.set_follow_mode(FollowMode::Tail);
@@ -245,8 +321,12 @@ impl ThreadView {
         }
     }
 
-    pub fn set_cwd(&mut self, cwd: Option<String>) {
+    /// The session folder: file links and images resolve against it. Agent
+    /// folders are reset until the workspace knows them (MEDIA-003).
+    pub fn set_cwd(&mut self, cwd: Option<String>, cx: &mut Context<Self>) {
         self.cwd = cwd;
+        self.extra_roots.clear();
+        self.refresh_media(cx);
     }
 
     /// Install the project file index and link file paths in all rows.
@@ -285,6 +365,8 @@ impl ThreadView {
         let files = self.files.clone();
         let cwd = self.cwd.clone();
         let matcher = files.as_deref().map(|f| matcher_for(f, cwd.as_deref()));
+        let (root, extra) = self.media_opts();
+        let opts = ImageSrcOptions { root: root.as_deref(), cwd: root.as_deref(), extra_roots: &extra };
         let mut reparsed = 0;
         let new_rows: Vec<Row> = items[d.inserted_range()]
             .iter()
@@ -324,7 +406,9 @@ impl ThreadView {
                     }
                     _ => None,
                 };
-                Row { item: item.clone(), blocks, card }
+                // Same sources → same refs (a streaming reply keeps its images' keys).
+                let images = media::row_images(item, blocks.as_deref().map(Vec::as_slice), &opts);
+                Row { item: item.clone(), blocks, card, images }
             })
             .collect();
         drop(matcher);
@@ -541,10 +625,16 @@ impl ThreadView {
             "elicitation" => Some(self.render_elicitation(ix, window, cx)),
             _ => None,
         };
+        // MEDIA-001/COMP-004: the row's images, drawn before the row borrows self.
+        let images = match self.rows.get(ix).map(|r| &r.item) {
+            Some(ThreadItem::User { .. }) => self.image_els(ix, ImgStyle::User, cx),
+            Some(ThreadItem::Assistant { .. }) => self.image_els(ix, ImgStyle::Markdown, cx),
+            _ => Vec::new(),
+        };
         let row = &self.rows[ix];
         let body: AnyElement = match &row.item {
             _ if card.is_some() => card.unwrap_or_else(|| div().into_any_element()),
-            ThreadItem::User { text, images, .. } => div()
+            ThreadItem::User { text, .. } => div()
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -552,14 +642,12 @@ impl ThreadView {
                 .rounded_lg()
                 .px_3()
                 .py_2()
-                .when_some(images.as_ref(), |d, imgs| {
-                    // Thumbnails come with the media work (M4).
-                    d.child(div().text_size(px(11.)).text_color(rgb(DIM)).child(format!("🖼 {} image(s) attached", imgs.len())))
-                })
-                .child(self.text(ix, text))
+                .when(!images.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).children(images)))
+                .when(!text.is_empty(), |d| d.child(self.text(ix, text)))
                 .into_any_element(),
             ThreadItem::Assistant { id, .. } => {
                 let blocks = row.blocks.clone().unwrap_or_default();
+                let images = RefCell::new(images.into_iter().map(Some).collect());
                 let ctx = MdContext {
                     row: ix,
                     first_frag: 0,
@@ -567,6 +655,7 @@ impl ThreadView {
                     selection: self.selection,
                     registry: &self.registry,
                     highlights: &self.highlights,
+                    images: Some(&images),
                 };
                 markdown_view::render(&blocks, &ctx, window, cx)
             }
@@ -703,9 +792,10 @@ fn word_at(text: &str, ix: usize) -> (usize, usize) {
 }
 
 impl Render for ThreadView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The popover is placed from last frame's text positions; then start a fresh registry.
         let popover = self.render_popover(cx);
+        let lightbox = self.render_lightbox(window, cx);
         self.registry.clear();
         let weak = cx.entity().downgrade();
         let following = self.list.is_following_tail() || self.list.is_scrolled_to_end() != Some(false);
@@ -793,5 +883,6 @@ impl Render for ThreadView {
                 )
             })
             .children(popover)
+            .children(lightbox)
     }
 }

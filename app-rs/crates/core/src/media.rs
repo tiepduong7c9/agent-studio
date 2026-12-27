@@ -196,6 +196,18 @@ pub fn classify_image_src(src: Option<&str>, opts: &ImageSrcOptions<'_>) -> Imag
     }
 }
 
+/// MEDIA-003: the extra folders an agent's session reads images from — the
+/// agent's home and allowed folders, minus those already under the
+/// workspace root (`agentRootCovered` in AcpThread.tsx).
+pub fn agent_roots<'a>(home: &'a str, allowed: &'a [String], ws_root: Option<&str>) -> Vec<String> {
+    let covered = |root: &str| {
+        let Some(w) = ws_root else { return false };
+        let (r, w) = (trim_root(root), trim_root(w));
+        r == w || w == "/" || r.strip_prefix(&w).is_some_and(|x| x.starts_with('/'))
+    };
+    std::iter::once(home).chain(allowed.iter().map(String::as_str)).filter(|r| !r.is_empty() && !covered(r)).map(str::to_string).collect()
+}
+
 /// How far loading a classified image got.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Load {
@@ -439,6 +451,17 @@ mod tests {
         assert_eq!(lightbox_bar(&two, 0), Some((Some("1 / 2".into()), "a".into(), Some("/p/a.png".into()))));
         assert_eq!(lightbox_bar(&two, 1), Some((Some("2 / 2".into()), "/p/b.png".into(), None)));
         assert_eq!(lightbox_bar(&[], 0), None);
+    }
+
+    #[test]
+    fn agent_roots_skip_covered_folders() {
+        let allowed = vec!["/home/u/proj/sub".to_string(), "/srv/shared/".to_string(), String::new()];
+        assert_eq!(agent_roots("/home/u/.agent-studio/agents/x", &allowed, Some("/home/u/proj")), ["/home/u/.agent-studio/agents/x", "/srv/shared/"]);
+        // A task's cwd is a worktree under the agent's home: home is covered by nothing, but the root is under it.
+        assert_eq!(agent_roots("/a/home", &[], Some("/a/home/work/t1")), ["/a/home"]);
+        assert_eq!(agent_roots("/a/home", &[], Some("/a/home/")), Vec::<String>::new());
+        assert_eq!(agent_roots("/a/home", &[], Some("/")), Vec::<String>::new());
+        assert_eq!(agent_roots("/a/home", &[], None), ["/a/home"]);
     }
 
     #[test]

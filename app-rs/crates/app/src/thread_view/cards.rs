@@ -7,8 +7,8 @@
 //! `ThreadView::fragments` lists them — keep the two in step.
 
 use super::*;
-use gpui::{Entity, FontWeight, HighlightStyle, StrikethroughStyle};
-use gpui_component::input::{Textarea, TextareaState};
+use gpui::{FontWeight, HighlightStyle, StrikethroughStyle};
+use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use studio_core::cards::{self as logic, DiffKind, FieldKind, FormValues};
 use ui::code;
 use ui::markdown_view::{copy_button, MONO};
@@ -18,6 +18,8 @@ pub struct Form {
     pub values: FormValues,
     /// Text fields, by property key.
     pub inputs: HashMap<String, Entity<TextareaState>>,
+    /// Each text field's edits go into `values` as they happen (PERM-005).
+    subs: Vec<Subscription>,
 }
 
 /// A rounded, bordered card at 85 % of the thread width (as in the Electron app).
@@ -122,6 +124,8 @@ impl ThreadView {
     // ── TOOL-001…005 tool cards ─────────────────────────────────────────────
 
     pub(super) fn render_tool(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // MEDIA-004: images the tool returned, under the header even while collapsed.
+        let tool_images = self.image_els(ix, super::media::ImgStyle::Tool, cx);
         let row = &self.rows[ix];
         let (ThreadItem::Tool { id, .. }, Some(tc)) = (&row.item, row.card.clone()) else { return div().into_any_element() };
         let id = id.clone();
@@ -293,6 +297,7 @@ impl ThreadView {
             .relative()
             .when(tint, |d| d.bg(gpui::rgba(FAILED_BG)))
             .child(header)
+            .when(!tool_images.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).px(px(9.)).pb(px(9.)).children(tool_images)))
             .when(open, |d| d.child(body))
             // TOOL-002: a pulsing line along the bottom while running.
             .when(running, |d| {
@@ -341,6 +346,7 @@ impl ThreadView {
     // ── PERM-001/002/003 permission requests ────────────────────────────────
 
     pub(super) fn render_permission(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let plan_images = std::cell::RefCell::new(self.image_els(ix, super::media::ImgStyle::Markdown, cx).into_iter().map(Some).collect());
         let row = &self.rows[ix];
         let ThreadItem::Permission { id, request_id, request, resolved } = &row.item else { return div().into_any_element() };
         let title = request.pointer("/toolCall/title").and_then(Value::as_str);
@@ -364,6 +370,7 @@ impl ThreadView {
                 selection: self.selection,
                 registry: &self.registry,
                 highlights: &self.highlights,
+                images: Some(&plan_images),
             };
             c = c.child(
                 div()
@@ -427,11 +434,21 @@ impl ThreadView {
             return c.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(logic::elicitation_resolved(r))).into_any_element();
         }
         let fields = logic::form_fields(&request);
-        let form = self.forms.entry(request_id.clone()).or_insert_with(|| Form { values: FormValues::default(), inputs: HashMap::new() });
+        let form =
+            self.forms.entry(request_id.clone()).or_insert_with(|| Form { values: FormValues::default(), inputs: HashMap::new(), subs: Vec::new() });
         for f in fields.iter().filter(|f| f.kind == FieldKind::Text) {
             if !form.inputs.contains_key(&f.key) {
                 let ph = f.placeholder.clone().unwrap_or_default();
                 let st = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6).placeholder(ph));
+                // Like the Electron input's onChange: every edit sets the value, so a
+                // field typed in and cleared again is sent as "" (never typed: absent).
+                let (rid, key) = (request_id.clone(), f.key.clone());
+                form.subs.push(cx.subscribe(&st, move |this, st, ev: &InputEvent, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        let v = st.read(cx).value().to_string();
+                        this.form_text(&rid, &key, v);
+                    }
+                }));
                 form.inputs.insert(f.key.clone(), st);
             }
         }
@@ -561,17 +578,23 @@ impl ThreadView {
         self.forms.get(request_id)?.inputs.get(key).cloned()
     }
 
-    /// Submit: the picked options plus every non-empty text field.
+    /// A text field changed (every keystroke, as Electron's onChange).
+    fn form_text(&mut self, request_id: &str, key: &str, value: String) {
+        if let Some(form) = self.forms.get_mut(request_id) {
+            form.values.set(key, Value::String(value));
+        }
+    }
+
+    /// The answers a submit would send now (probe).
+    #[cfg(feature = "screenshot")]
+    pub fn form_answer(&self, request_id: &str) -> Option<Value> {
+        self.forms.get(request_id).map(|f| f.values.accept())
+    }
+
+    /// Submit: what was picked and typed, in first-edit order (PERM-005).
     pub fn form_submit(&mut self, request_id: &str, cx: &mut Context<Self>) {
         let Some(form) = self.forms.get(request_id) else { return };
-        let mut values = form.values.clone();
-        for (k, st) in &form.inputs {
-            let v = st.read(cx).value().to_string();
-            if !v.is_empty() {
-                values.set(k, Value::String(v));
-            }
-        }
-        cx.emit(ThreadEvent::Elicit { request_id: request_id.to_string(), response: values.accept() });
+        cx.emit(ThreadEvent::Elicit { request_id: request_id.to_string(), response: form.values.accept() });
     }
 
     /// Skip declines; the turn goes on (PERM-005).

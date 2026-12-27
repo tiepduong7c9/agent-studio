@@ -11,6 +11,7 @@
 
 mod bench;
 mod composer;
+mod images;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod thread_view;

@@ -7,6 +7,7 @@ use crate::code::{self, HighlightCache};
 use crate::selectable_text::{FragKey, SelectableText, TextColors, TextRegistry};
 use crate::theme;
 use gpui::{div, prelude::*, px, rgb, AnyElement, App, ClipboardItem, FontWeight, SharedString, Window};
+use std::cell::RefCell;
 use std::time::Duration;
 use studio_core::markdown::{Align, Block, BlockKind, Body, Marker};
 use studio_core::selection::Selection;
@@ -23,6 +24,9 @@ pub struct MdContext<'a> {
     pub selection: Option<Selection>,
     pub registry: &'a TextRegistry,
     pub highlights: &'a HighlightCache,
+    /// The rendered images of these blocks, in `markdown::images` order
+    /// (MEDIA-001; the owner loads and draws them). Taken as they're placed.
+    pub images: Option<&'a RefCell<Vec<Option<AnyElement>>>>,
 }
 
 /// A code block's text: syntax-highlighted when the language is known.
@@ -113,6 +117,7 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
     };
     let sel = |k: FragKey, text: &str| ctx.selection.and_then(|s| s.frag_range(k.row, k.frag, text));
     let mut children: Vec<AnyElement> = Vec::with_capacity(blocks.len());
+    let mut image_ix = 0;
     for (bi, b) in blocks.iter().enumerate() {
         let el: AnyElement = match &b.body {
             Body::Text { kind, inline } => {
@@ -218,6 +223,11 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                 table.into_any_element()
             }
             Body::Rule => div().my_1().h(px(1.)).bg(rgb(theme::BORDER)).into_any_element(),
+            Body::Image { alt, .. } => {
+                let el = ctx.images.and_then(|v| v.borrow_mut().get_mut(image_ix).and_then(Option::take));
+                image_ix += 1;
+                el.unwrap_or_else(|| div().text_color(rgb(theme::DIM)).child(format!("🖼 {alt}")).into_any_element())
+            }
         };
         let el = if b.quote > 0 {
             div()
