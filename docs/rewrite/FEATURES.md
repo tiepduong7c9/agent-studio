@@ -193,7 +193,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** main process only (`shell.openExternal`)
 
 ### WIN-014 Native link context menu
-- **What:** Right-clicking an actual hyperlink anywhere in the app shows a native menu: "Open in System Browser", "Open in New Window", "Copy Link". Right-clicks that aren't on a link fall through to the app's own menus.
+- **What:** Right-clicking an actual hyperlink anywhere in the app shows a native menu: "Open in System Browser", "Open in New Window", "Copy Link". Right-clicks that aren't on a link fall through to the app's own menus. **Rust app (decided 2026-12-27, D9):** the menu is drawn by the app (same items), not a native menu; this is the intended behaviour, and the same holds for the app's other context menus.
 - **Where:** `src/main/index.ts` (`context-menu` handler)
 - **Uses:** main process only (`Menu.popup`, `clipboard`)
 
@@ -518,7 +518,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `acp:create` → engine `create({cwd,name})`; `window.studio.acp.resumeConversation` → `acp:resumeConversation` → engine `resumeConversation`
 
 ### SESS-006 Session context menu
-- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath.
+- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27.)
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`useSessionMenu`), `src/renderer/src/components/SessionRoster.tsx`, `src/renderer/src/components/SessionsBoard.tsx`, `src/renderer/src/components/TitleBar.tsx`
 - **Uses:** renderer only (items call the IPCs in SESS-007..011, BOARD-012, BOARD-013, TAG-001, CHAR-003, AGENT-004/005)
 
@@ -528,7 +528,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `window.studio.acp.rename` → `acp:rename` → engine `rename`
 
 ### SESS-008 Regenerate a session title
-- **What:** "Regenerate title" asks the engine to produce a new title from the conversation; while pending the row/card status reads "generating title…" and the item is disabled.
+- **What:** "Regenerate title" asks the engine to produce a new title from the conversation; while pending the row/card status reads "generating title…" and the item is disabled. **Rust app (decided 2026-12-27, D9):** when the engine returns no title, a warning toast "Couldn't generate a title" shows (Electron is silent); intended behaviour.
 - **Where:** `src/renderer/src/components/session-actions.tsx`
 - **Uses:** `window.studio.acp.regenerateTitle` → `acp:regenerateTitle` → engine `regenerateTitle`
 
@@ -921,7 +921,7 @@ Conventions used below:
 - **Uses:** push `acp:resync {sid, snapshot}` ← engine `snapshot`; `acp:restart` → `restart`
 
 ### CHAT-004 Loading overlay while history streams in
-- **What:** When a snapshot reports `loading` (resumed / reconnected conversation replaying), a spinner overlay covers the thread; it lifts after the item count has been stable for 500 ms, or after a 12 s hard cap.
+- **What:** When a snapshot reports `loading` (resumed / reconnected conversation replaying), a spinner overlay covers the thread; it lifts after the item count has been stable for 500 ms, or after a 12 s hard cap. **Rust app (decided 2026-12-27, D9):** the overlay also covers a `/resume` replay, and the 12 s cap counts from when the overlay appeared (Electron restarts it with every change); both are the intended behaviour.
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`resuming` state, `.acp-overlay`)
 - **Uses:** renderer only (snapshot `loading` flag)
 

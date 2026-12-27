@@ -1,6 +1,6 @@
 # Agent Studio — phased plan for the Rust + GPUI rewrite
 
-Status: agreed 2026-12-26 (decisions D1–D7 in §5). Decision already taken: the desktop app is rewritten in
+Status: agreed 2026-12-26 (decisions D1–D9 in §5). Decision already taken: the desktop app is rewritten in
 Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
 
 Inputs: [FEATURES.md](FEATURES.md) (312 feature IDs, 307 to port, 5 dropped),
@@ -606,7 +606,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7 and D8 on 2026-12-27)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -618,6 +618,7 @@ free and is the fallback if russh misbehaves with a host.
 | D6 | Windows: the Electron app has a Windows build today. Drop Windows, keep shipping the Electron Windows build, or port later (GPUI has a Windows backend)? | **Keep the Electron Windows build frozen** through cut-over, decide afterwards. | **Decided (2026-12-26): keep the Electron Windows build frozen.** |
 | D7 | Chat code highlighting: syntect instead of tree-sitter, and keep highlighting in chat code blocks although Electron has none (CHAT-009)? | **Yes to both** (pure Rust, no C toolchain, +1.2 MB). | **Decided (2026-12-27): syntect approved; highlighting in chat code blocks is the intended behaviour** (ACCEPTANCE/FEATURES CHAT-009 updated). |
 | D8 | https chat images (MEDIA-001): keep fetching through the system `curl` (M4) or add a Rust TLS client now (ureq + rustls, ~1.5–2.5 MB and a C-compiled crypto crate)? | **Keep `curl` until Phase 3**; revisit when the SSH crate (russh) brings a crypto crate anyway. | **Decided (2026-12-27): keep the system `curl` until Phase 3; no TLS crate now.** Revisit together with russh. |
+| D9 | The four M5 differences from Electron (`app-rs/docs/m5-acceptance.md` "Differences"): (1) the loading overlay also covers a `/resume` replay; (2) its 12 s cap counts from when it appeared (Electron restarts the cap on every change); (3) "Regenerate title" that yields no title shows a warning toast (Electron is silent); (4) menus (link menu, session menu) are drawn by the app, not native. | **Accept all four** as the Rust app's intended behaviour. | **Decided (2026-12-27): all four accepted as intended** (FEATURES/ACCEPTANCE CHAT-004, WIN-014, SESS-006, SESS-008 updated). |
 
 ---
 

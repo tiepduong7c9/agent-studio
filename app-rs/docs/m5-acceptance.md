@@ -110,7 +110,10 @@ bookmarks, new_session, fuzzy, session, overlay}`, `engine_client::hub`,
 
 Binary: release `agent-studio-gpui` **29,996,160 → 30,944,336 bytes (+948 KB, +3.2 %)** (M4 binary from the same toolchain), from the new code and icons only.
 
-## Differences from the Electron app (to confirm)
+## Differences from the Electron app
+
+The user accepted the overlay (both points), the regenerate-title toast and the
+app-drawn menus as intended on 2026-12-27 (PLAN.md §5, D9).
 
 - The overlay's 12 s cap counts from when it appeared (FEATURES.md wording);
   Electron restarts it with every item-count change, so there it never fires.
