@@ -13,10 +13,9 @@
 //!   duplicates or gaps.
 
 use crate::client::{Client, EngineError, Subscription};
-use crate::engine;
+pub use crate::guard::GuardError;
 use crate::Snapshot;
 use serde_json::Value;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 pub use studio_core::session::{reconnect_delay_ms, EngineStatus, MAX_RECONNECT_ATTEMPTS, RECONNECT_JITTER_MS};
@@ -24,14 +23,9 @@ pub use studio_core::session::{reconnect_delay_ms, EngineStatus, MAX_RECONNECT_A
 /// Makes a fresh connection to one host's daemon.
 pub type Connector = Arc<dyn Fn() -> anyhow::Result<Client> + Send + Sync>;
 
-/// The local engine: `connect-info` (ensures the daemon) + handshake.
-pub fn local_connector(node: PathBuf, engine_dir: PathBuf, ctx: &str) -> Connector {
-    let ctx = ctx.to_string();
-    Arc::new(move || {
-        let info = engine::connect_info(&node, &engine_dir)?;
-        Client::connect(&info.socket, &ctx)
-    })
-}
+// The local engine's connector is `guard::LocalEngine::connector`: it runs the
+// engine guard before every `connect-info`, so a reconnect never retires a
+// daemon of another build. There is deliberately no unguarded one.
 
 /// 0..=400 ms without a random-number crate (the clock's low bits are plenty).
 pub fn jitter_ms() -> u64 {
@@ -39,24 +33,52 @@ pub fn jitter_ms() -> u64 {
     u64::from(nanos) % (RECONNECT_JITTER_MS + 1)
 }
 
+/// How a reconnect loop ended.
+pub enum Reconnect {
+    Connected(Client),
+    /// All attempts failed, or `sleep` abandoned the loop.
+    GaveUp,
+    /// The engine guard refused: another engine build runs now and connecting
+    /// would retire it (`crate::guard`). Not retried — waiting won't change it.
+    Refused(GuardError),
+}
+
 /// Retry `connect` with backoff. `sleep` returns false to abandon (app quit);
-/// `on_attempt(n)` runs before attempt n (1-based). None = gave up.
+/// `on_attempt(n)` runs before attempt n (1-based). None = gave up or refused.
 pub fn reconnect(
+    connect: &dyn Fn() -> anyhow::Result<Client>,
+    sleep: impl FnMut(Duration) -> bool,
+    jitter: impl FnMut() -> u64,
+    on_attempt: impl FnMut(u32),
+) -> Option<Client> {
+    match reconnect_guarded(connect, sleep, jitter, on_attempt) {
+        Reconnect::Connected(c) => Some(c),
+        Reconnect::GaveUp | Reconnect::Refused(_) => None,
+    }
+}
+
+/// [`reconnect`], telling a guard refusal apart (it stops at once).
+pub fn reconnect_guarded(
     connect: &dyn Fn() -> anyhow::Result<Client>,
     mut sleep: impl FnMut(Duration) -> bool,
     mut jitter: impl FnMut() -> u64,
     mut on_attempt: impl FnMut(u32),
-) -> Option<Client> {
+) -> Reconnect {
     for attempt in 0..MAX_RECONNECT_ATTEMPTS {
         if !sleep(Duration::from_millis(reconnect_delay_ms(attempt) + jitter())) {
-            return None;
+            return Reconnect::GaveUp;
         }
         on_attempt(attempt + 1);
-        if let Ok(c) = connect() {
-            return Some(c);
+        match connect() {
+            Ok(c) => return Reconnect::Connected(c),
+            Err(e) => {
+                if let Some(g) = e.downcast_ref::<GuardError>() {
+                    return Reconnect::Refused(g.clone());
+                }
+            }
         }
     }
-    None
+    Reconnect::GaveUp
 }
 
 /// Subscribe to the session's events, then fetch its snapshot (§5.1). The
@@ -119,6 +141,20 @@ mod tests {
         );
         assert!(got.is_none());
         assert_eq!(*tries.borrow(), 2, "the third wait was abandoned");
+    }
+
+    #[test]
+    fn a_guard_refusal_stops_at_once() {
+        use studio_core::engine_guard::{Conflict, RunningDaemon};
+        let tries = RefCell::new(0);
+        let refuse = || -> anyhow::Result<Client> {
+            *tries.borrow_mut() += 1;
+            let c = Conflict { selected: "a".into(), running: vec![RunningDaemon { pid: 9, id: Some("b".into()) }] };
+            Err(GuardError::Conflict(c).into())
+        };
+        let got = reconnect_guarded(&refuse, |_| true, || 0, |_| {});
+        assert!(matches!(got, Reconnect::Refused(GuardError::Conflict(ref c)) if c.selected == "a"));
+        assert_eq!(*tries.borrow(), 1, "not retried");
     }
 
     #[test]

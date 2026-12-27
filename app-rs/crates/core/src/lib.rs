@@ -5,6 +5,7 @@
 pub mod bookmarks;
 pub mod cards;
 pub mod composer;
+pub mod engine_guard;
 pub mod file_refs;
 pub mod fuzzy;
 #[cfg(feature = "highlight")]

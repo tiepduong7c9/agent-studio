@@ -75,7 +75,9 @@ impl Sandbox {
         let home = root.join("h");
         let state_dir = home.join(".agent-studio");
         let claude_dir = home.join(".claude");
-        let engine_dir = root.join("engine");
+        // Laid out like an installed app's engine, so engine builds in this sandbox
+        // recognise each other's daemons as the engine does (`…/Resources/engine/dist`).
+        let engine_dir = root.join("a/Resources/engine");
         fs::create_dir_all(&claude_dir)?;
 
         copy_dir_js(&engine_src.join("dist"), &engine_dir.join("dist"))?;
@@ -170,6 +172,72 @@ impl Sandbox {
         })
     }
 
+    /// This sandbox's engine as a guarded [`crate::guard::LocalEngine`] (the
+    /// app's `--sandbox` mode connects through it, like the real mode).
+    pub fn local_engine(&self, allow_restart: bool) -> crate::guard::LocalEngine {
+        self.engine_at(self.engine_dir.clone(), allow_restart)
+    }
+
+    fn engine_at(&self, engine_dir: PathBuf, allow_restart: bool) -> crate::guard::LocalEngine {
+        let real_home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        crate::guard::LocalEngine {
+            node: self.node.clone(),
+            engine_dir,
+            state_dir: self.state_dir.clone(),
+            default_state_dir: real_home.join(".agent-studio"),
+            env: Some(self.env.clone()),
+            allow_restart,
+        }
+    }
+
+    /// A second engine build in this sandbox (same HOME and state dir): a copy
+    /// of the sandbox engine whose BUILD_ID is replaced by `build_id` (8 hex
+    /// chars), so its ENGINE_ID differs. Only the copy under /tmp is altered.
+    pub fn other_build(&self, build_id: &str, allow_restart: bool) -> Result<crate::guard::LocalEngine> {
+        let id = String::from_utf8(self.cli(&["version"])?.stdout)?.trim().to_string();
+        let Some((_, old)) = id.split_once('+') else { bail!("unexpected engine id {id:?}") };
+        if old.len() != build_id.len() {
+            bail!("build id {build_id:?} must have {} chars like {old:?}", old.len());
+        }
+        let dir = self.root.join(format!("{build_id}/Resources/engine"));
+        fs::create_dir_all(dir.join("dist"))?;
+        for e in fs::read_dir(self.engine_dir.join("dist"))? {
+            let p = e?.path();
+            if p.extension().is_some_and(|x| x == "js") {
+                let text = fs::read_to_string(&p)?.replace(&format!("\"{old}\""), &format!("\"{build_id}\""));
+                fs::write(dir.join("dist").join(p.file_name().unwrap()), text)?;
+            }
+        }
+        fs::copy(self.engine_dir.join("package.json"), dir.join("package.json"))?;
+        std::os::unix::fs::symlink(self.engine_dir.join("node_modules"), dir.join("node_modules"))?;
+        let eng = self.engine_at(dir, allow_restart);
+        let got = eng.engine_id()?;
+        if got == id {
+            bail!("patching the build id didn't change the engine id ({got})");
+        }
+        Ok(eng)
+    }
+
+    /// Stop every engine daemon on this sandbox's state dir (several builds may run).
+    pub fn stop_all_daemons(&mut self) {
+        let eng = self.local_engine(false);
+        if let Ok(ds) = eng.running_daemons() {
+            for d in &ds {
+                let _ = Command::new("kill").arg("-TERM").arg(d.pid.to_string()).status();
+            }
+            for d in &ds {
+                for _ in 0..100 {
+                    let alive = Command::new("kill").arg("-0").arg(d.pid.to_string()).output().is_ok_and(|o| o.status.success());
+                    if !alive {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+        self.info = None;
+    }
+
     /// Kill the daemon hard (SIGKILL: no shutdown hooks, like a crash) and
     /// wait until it is gone.
     pub fn kill_daemon(&mut self) {
@@ -220,6 +288,7 @@ impl Drop for Sandbox {
             return;
         }
         self.stop_daemon();
+        self.stop_all_daemons();
         let _ = fs::remove_dir_all(&self.root);
     }
 }
