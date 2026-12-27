@@ -198,7 +198,7 @@ pub struct Screen {
 }
 
 fn build_list(c: &Conflict) -> String {
-    c.running.iter().map(|d| format!("{} (pid {})", d.id.as_deref().unwrap_or("an unknown build"), d.pid)).collect::<Vec<_>>().join(", ")
+    c.running.iter().map(|d| format!("{}, pid {}", d.id.as_deref().unwrap_or("an unknown build"), d.pid)).collect::<Vec<_>>().join("; ")
 }
 
 /// Shown at startup when another build's daemon runs.
@@ -218,10 +218,8 @@ pub fn conflict_screen(c: &Conflict) -> Screen {
              the other build (another Agent Studio copy or a dev build), open the installed Agent Studio once so it starts \
              its own engine, then open this app again."
                 .into(),
-            format!(
-                "To replace the running engine anyway, open this app with {ALLOW_RESTART_FLAG}:  \
-                 open -a \"Agent Studio GPUI\" --args {ALLOW_RESTART_FLAG}"
-            ),
+            format!("To replace the running engine anyway, open this app with {ALLOW_RESTART_FLAG}, from Terminal:"),
+            format!("    open -a \"Agent Studio GPUI\" --args {ALLOW_RESTART_FLAG}"),
         ],
     }
 }
@@ -374,7 +372,7 @@ mod tests {
         let c = Conflict { selected: "0.5.13+a".into(), running: vec![d(42, Some("0.5.12+b")), d(43, None)] };
         let s = conflict_screen(&c);
         let all = s.paragraphs.join("\n");
-        assert!(all.contains("0.5.12+b (pid 42), an unknown build (pid 43)"));
+        assert!(all.contains("(0.5.12+b, pid 42; an unknown build, pid 43)"));
         assert!(all.contains("0.5.13+a") && all.contains(ALLOW_RESTART_FLAG));
         assert!(conflict_banner(&c).starts_with("Connection lost — "));
         assert!(no_engine_screen(&["/Applications/Agent Studio.app".into()]).paragraphs[1].contains("/Applications/Agent Studio.app"));

@@ -1,13 +1,16 @@
-//! Agent Studio — GPUI spike. Connects to the local engine daemon, lists
-//! sessions, attaches to one and streams its chat.
+//! Agent Studio — the Rust + GPUI app. Connects to the local engine daemon,
+//! lists sessions, attaches to one and streams its chat.
 //!
 //! Usage:
-//!   agent-studio-gpui                 real local engine (see README: may retire a
-//!                                     daemon of another engine build!)
+//!   agent-studio-gpui                 the engine of the installed Agent Studio
+//!                                     (Electron) app, shared with it (README)
 //!   agent-studio-gpui --sandbox       throwaway daemon + fake Claude adapter under /tmp
 //!   agent-studio-gpui --sandbox --demo   …seeded with a few sessions
+//!   --allow-engine-restart            connect even if that retires a daemon of
+//!                                     another engine build (refused by default)
 //!
-//! Env: AGENT_STUDIO_ENGINE_DIR (default: <repo>/engine), AGENT_STUDIO_NODE.
+//! Env: AGENT_STUDIO_ENGINE_DIR + AGENT_STUDIO_NODE (another engine folder and
+//! its Node), AGENT_STUDIO_ELECTRON_APP (an Agent Studio.app elsewhere).
 
 mod bench;
 mod chrome;
@@ -16,17 +19,21 @@ mod images;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
+mod startup_error;
 mod thread_view;
 mod workspace;
 
 use anyhow::Result;
 use engine_client::engine;
-use engine_client::sandbox::{repo_root, Sandbox};
+use engine_client::guard::{choose_engine, LocalEngine, Overrides, Platform};
+use engine_client::sandbox::Sandbox;
 use engine_client::Client;
 use gpui::{prelude::*, px, size, App, Bounds, KeyBinding, QuitMode, TaskExt, TitlebarOptions, WindowBounds, WindowOptions};
 use gpui_platform::application;
-use std::path::PathBuf;
 use std::time::Instant;
+use studio_core::engine_guard::ALLOW_RESTART_FLAG;
+
+const CTX: &str = "agent-studio-gpui";
 
 gpui::actions!(app, [Quit]);
 
@@ -44,19 +51,31 @@ fn connect(args: &[String]) -> Result<Startup> {
     let sandboxed = args.iter().any(|a| a == "--sandbox");
     let demo = args.iter().any(|a| a == "--demo");
     let select_first = args.iter().any(|a| a == "--select-first");
+    let allow_restart = args.iter().any(|a| a == ALLOW_RESTART_FLAG);
     if sandboxed {
         let mut sb = Sandbox::new()?;
-        let client = sb.connect("agent-studio-gpui")?;
-        let engine_id = sb.info.as_ref().map(|i| i.version.clone()).unwrap_or_default();
-        eprintln!("sandbox engine {engine_id} at {}", sb.root.display());
-        let connector = sb.connector("agent-studio-gpui");
+        // Screenshots/tests of the refusal screen: another engine build's daemon
+        // already runs on the sandbox state dir.
+        #[cfg(feature = "screenshot")]
+        if std::env::var_os("AGENT_STUDIO_SANDBOX_OTHER_BUILD").is_some() {
+            let other = sb.other_build("f00df00d", true)?;
+            drop(other.connect(CTX)?);
+        }
+        let eng = sb.local_engine(allow_restart);
+        // On error the sandbox is dropped: its daemons stop and its folder goes.
+        let (client, info) = eng.connect(CTX)?;
+        eprintln!("sandbox engine {} at {}", info.version, sb.root.display());
+        let engine_id = info.version.clone();
+        sb.info = Some(info);
+        let connector = eng.connector(CTX);
         return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector });
     }
-    let engine_dir = std::env::var_os("AGENT_STUDIO_ENGINE_DIR").map(PathBuf::from).unwrap_or_else(|| repo_root().join("engine"));
-    let node = engine::find_node()?;
-    let info = engine::connect_info(&node, &engine_dir)?;
-    let client = Client::connect(&info.socket, "agent-studio-gpui")?;
-    let connector = engine_client::hub::local_connector(node, engine_dir, "agent-studio-gpui");
+    // The installed Electron app's engine by default (PLAN §2.8); never the repo's.
+    let choice = choose_engine(&Overrides::from_env(), Platform::current(), |p| p.is_file(), engine::node_on_path)?;
+    eprintln!("engine {} run by {} ({:?})", choice.engine_dir.display(), choice.node.display(), choice.source);
+    let eng = LocalEngine::for_user(&choice, allow_restart)?;
+    let (client, info) = eng.connect(CTX)?;
+    let connector = eng.connector(CTX);
     Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first, connector })
 }
 
@@ -227,8 +246,70 @@ fn apply_theme(cx: &mut App) {
     });
 }
 
+/// Launched from Finder, stderr goes nowhere. Inside an `.app` bundle without a
+/// terminal, append it to `~/Library/Logs/Agent Studio GPUI/app.log` (one
+/// previous generation kept as `app.log.1` past 5 MB), for problem reports.
+#[cfg(unix)]
+fn log_to_file_when_bundled() {
+    use std::io::IsTerminal;
+    use std::os::fd::AsRawFd;
+    if std::io::stderr().is_terminal() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    if !exe.to_string_lossy().contains(".app/Contents/MacOS/") {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = std::path::PathBuf::from(home).join("Library/Logs/Agent Studio GPUI");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let log = dir.join("app.log");
+    if std::fs::metadata(&log).is_ok_and(|m| m.len() > 5 * 1024 * 1024) {
+        let _ = std::fs::rename(&log, dir.join("app.log.1"));
+    }
+    let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log) else { return };
+    extern "C" {
+        fn dup2(src: i32, dst: i32) -> i32;
+    }
+    // SAFETY: dup2 on two valid descriptors; fd 2 then refers to the log file
+    // and `file`'s own descriptor can close normally.
+    unsafe {
+        dup2(file.as_raw_fd(), 2);
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    eprintln!("--- agent-studio-gpui {} started (unix time {secs}) ---", env!("CARGO_PKG_VERSION"));
+}
+
+/// The app couldn't (or mustn't) connect: one window that says why, until quit.
+fn show_startup_error(screen: studio_core::engine_guard::Screen) {
+    application().with_assets(ui::assets::Assets).with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
+        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        let bounds = Bounds::centered(None, size(px(760.), px(520.)), cx);
+        let mut screen = Some(screen);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio GPUI".into()), ..Default::default() }),
+                focus: true,
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|_| startup_error::StartupError::new(screen.take().expect("one window"))),
+        )
+        .detach_and_log_err(cx);
+        cx.activate(true);
+        #[cfg(feature = "screenshot")]
+        screenshot_after_delay(cx);
+    });
+}
+
 fn main() {
     let t0 = Instant::now();
+    #[cfg(unix)]
+    log_to_file_when_bundled();
+    // Finder adds `-psn_…` on old macOS versions; ignore anything unknown anyway.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--bench") {
         application().with_quit_mode(QuitMode::LastWindowClosed).run(|cx: &mut App| {
@@ -247,6 +328,7 @@ fn main() {
         Ok(s) => s,
         Err(e) => {
             eprintln!("agent-studio-gpui: {e:#}");
+            show_startup_error(startup_error::screen_for(&e));
             std::process::exit(1);
         }
     };
@@ -267,7 +349,7 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M5)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio GPUI".into()), ..Default::default() }),
                 focus: true,
                 ..Default::default()
             },

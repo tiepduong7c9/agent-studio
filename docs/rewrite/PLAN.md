@@ -195,6 +195,17 @@ disrupts work). Rules:
   the user's daemon. Starting a different engine requires an explicit `--own-engine` flag
   and shows a confirm dialog.
 
+**Built (2026-12-27, dogfood task, `feat/app-rs-dogfood`):** the Rust app uses the installed
+Electron app's `Resources/engine`, run by the Electron binary with `ELECTRON_RUN_AS_NODE=1`
+(what the Electron app does); no installed app → an error screen, never the repo engine
+(overrides `AGENT_STUDIO_ELECTRON_APP`, `AGENT_STUDIO_ENGINE_DIR` + `AGENT_STUDIO_NODE`). Before
+every `connect-info` — startup **and** reconnect — it lists the engine daemons (`ps`, their
+`--engine-id=`/`--state-dir=` markers; `studio_core::engine_guard`, `engine_client::guard`) and
+refuses when only daemons of other builds run on the state dir (startup: a full-window
+explanation; reconnect: the banner, no retries). The flag is `--allow-engine-restart` (no confirm
+dialog: passing the flag is the confirmation). Packaged as `Agent Studio GPUI.app`
+(`app-rs/scripts/package-macos.sh`, bundle id `co.uk.wolflogic.agentstudio.gpui`).
+
 ---
 
 ## 3. Phases

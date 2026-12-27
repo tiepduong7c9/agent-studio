@@ -140,24 +140,21 @@ AGENT_STUDIO_NODE="/Applications/Agent Studio.app/Contents/MacOS/Agent Studio" \
 finds the running daemon and connects; nothing is retired. M5's reconnect also
 goes through `connect-info`, which is what Electron does on its local reconnect.
 
-What should be added before handing it over (small, Phase 0 "engine id guard"):
-- **Default to the installed engine** when present (look for the Electron app's
-  `Resources/engine`), instead of `<repo>/engine` — the current default is the
-  dangerous one: a repo build with a different ENGINE_ID retires the user's
-  daemon (sessions survive as suspended, but running turns are dropped).
-- **Guard**: before `connect-info`, run `cli.js version`; if a daemon of this
-  state dir is alive (`daemon.pid`) and its socket is not this build's, refuse
-  and show "Another engine build is running" unless started with
-  `--own-engine` (+ a confirm). This makes the safe path the only silent one.
-- Keep using the Electron binary as Node until the bundled Node (D3) ships.
+**Done (dogfood task, branch `feat/app-rs-dogfood`):** the installed engine is
+now the default (no fallback to `<repo>/engine`), and an engine guard runs
+before every `connect-info`, at startup and on reconnect: it lists the running
+engine daemons and refuses ("Another engine build is running") when only other
+builds run on the state dir, unless `--allow-engine-restart`. Details in the
+README, "Trying the Rust app", and PLAN §2.8. The Electron binary stays the
+Node until the bundled Node (D3) ships.
 
 ### 2. A packaged app
 
-A `.app` ("Agent Studio (Rust)", own bundle id `co.uk.wolflogic.agentstudio.rs`)
-via cargo-packager with the icons, signed with the existing self-signed
-identity (D4). Until the bundled Node exists it can rely on the installed
-Electron app for the engine and Node (point 1), so the bundle is just the
-binary + assets (~31 MB). Without it the user would run it from a terminal.
+**Done (same task):** `scripts/package-macos.sh` builds `Agent Studio GPUI.app`
+(bundle id `co.uk.wolflogic.agentstudio.gpui`, the repo's icon, ad-hoc or
+`MAC_SIGN_IDENTITY` signature like the Electron build, no notarisation; a
+hand-made bundle — no cargo-packager dependency). The bundle is just the binary
+(~31 MB); the engine and Node come from the installed Electron app.
 
 ### 3. Fill the gaps the user hits first
 

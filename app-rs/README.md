@@ -42,15 +42,80 @@ markdown thread with copy (`docs/m1-acceptance.md`).
 
 ![M1 thread: table, task list, nested list, code block with Copy, file and web links, error and interrupted rows; text selected across two messages with the Copy popover](docs/m1-thread.png)
 
+## Trying the Rust app (macOS, Apple Silicon)
+
+`Agent Studio GPUI.app` runs next to the installed Agent Studio (Electron) app,
+on the same engine and the same sessions. It is for **local sessions only**
+until Phase 3.
+
+**Install**
+
+1. Agent Studio (Electron) must be installed, in `/Applications` or
+   `~/Applications` — the Rust app uses its engine.
+2. Build the app from a checkout (needs Rust; no engine build needed):
+   `app-rs/scripts/package-macos.sh` → `app-rs/target/macos/Agent Studio GPUI.app`
+   (~31 MB). `MAC_SIGN_IDENTITY="<certificate>"` signs with a certificate,
+   otherwise the signature is ad-hoc, like a local Electron build.
+3. Quit it if it is running, then drag it into `/Applications`.
+4. First launch: it isn't notarised, so right-click it → **Open** (or System
+   Settings → Privacy & Security → **Open Anyway**). With an ad-hoc signature
+   macOS may ask again after each rebuild.
+
+**How it shares the engine**
+
+- It runs `Agent Studio.app/Contents/Resources/engine/dist/cli.js connect-info`
+  with the Electron app's own binary as Node (`ELECTRON_RUN_AS_NODE=1`,
+  `AGENT_STUDIO_MCP=1`) — the same engine, binary and command line the Electron
+  app uses, so both get the same ENGINE_ID and share **one daemon**. Either app
+  can start first; whichever starts the daemon, the other connects to it.
+- **It never stops your daemon.** Before every `connect-info` (at startup and on
+  each reconnect) it lists the running engine daemons (`ps`; their
+  `--engine-id=` / `--state-dir=` markers). If only a daemon of *another* build
+  runs on `~/.agent-studio` — which `connect-info` would retire — it doesn't
+  connect: at startup it shows "Another engine build is running" with both
+  builds and what to do; on reconnect the banner says so. To replace the running
+  daemon on purpose: `open -a "Agent Studio GPUI" --args --allow-engine-restart`.
+- After an update of the Electron app, the new Electron replaces the daemon as
+  it always does; the Rust app's connection drops, and its reconnect reads the
+  engine id from disk again — now the new build — and reconnects.
+- If no Agent Studio app is found it shows where it looked; it never falls back
+  to another engine. Overrides (run the binary from Terminal to pass them):
+  `AGENT_STUDIO_ELECTRON_APP=/path/to/Agent Studio.app`, or
+  `AGENT_STUDIO_ENGINE_DIR=<engine folder>` + `AGENT_STUDIO_NODE=<node>`, e.g.
+  `AGENT_STUDIO_ELECTRON_APP=~/Apps/Agent\ Studio.app "/Applications/Agent Studio GPUI.app/Contents/MacOS/agent-studio-gpui"`.
+- Its own files: `~/Library/Application Support/agent-studio-rs` (bookmarks,
+  recent commands) and the log `~/Library/Logs/Agent Studio GPUI/app.log`. It
+  doesn't write the Electron app's data (`.../Application Support/agent-studio`).
+
+**What works (Phase 1):** the local session list; chat with streaming,
+markdown, highlighted code, tool cards with diffs, thinking, plan, permission
+cards and question forms; images and the lightbox; the composer (multi-line,
+drafts, history, `/` and `@`, `/new`, `/resume`, pasted images, Mention);
+mode / model / effort pickers; rename, regenerate title, restart, delete; New
+Session (folder picker); reading bookmarks; reconnect after the daemon restarts.
+Per-ID status: `docs/phase1-summary.md`.
+
+**Not yet:** SSH hosts and remote sessions (Phase 3); the roster / board /
+needs-you, agents and tasks, accounts, characters, settings (Phase 2); files,
+editors, git, terminal, skills — file links only log (Phase 4); HTML preview,
+in-app browser, Mermaid (Phase 5); auto-update; one window only; IME is untested.
+
+**Reporting problems:** say what you did and what you saw (a screenshot helps),
+the engine id at the bottom of the session list (`engine 0.5.13+…`), and attach
+`~/Library/Logs/Agent Studio GPUI/app.log` — send it to the agent-studio agent in
+chat. Running the binary from Terminal shows the same log live.
+
+![Refusal screen: another engine build is running](docs/dogfood-conflict.png)
+
 ## Layout
 
 | crate | what |
 |---|---|
-| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. `media.rs` (M4): port of `chat-media.ts` (`classifyImageSrc`, tool images, `isFenceClosed`, `textKey`) plus `ChatImage`'s placeholder/caption logic, `data:` decoding, lightbox paging, agent roots (`chat-media.json`).  M5: `models.rs` (mode / model / effort pickers + their state, `pickers.json`), `bookmarks.rs` (`bookmarks.json`), `new_session.rs` + `fuzzy.rs` (`new-session.json`, `fuzzy.json`), `session.rs` (`SessionMeta`, session-format helpers, pill status, lane, connection banner, reconnect backoff; `title-bar.json`), `overlay.rs` (CHAT-004 timing). |
+| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. `media.rs` (M4): port of `chat-media.ts` (`classifyImageSrc`, tool images, `isFenceClosed`, `textKey`) plus `ChatImage`'s placeholder/caption logic, `data:` decoding, lightbox paging, agent roots (`chat-media.json`).  M5: `models.rs` (mode / model / effort pickers + their state, `pickers.json`), `bookmarks.rs` (`bookmarks.json`), `new_session.rs` + `fuzzy.rs` (`new-session.json`, `fuzzy.json`), `session.rs` (`SessionMeta`, session-format helpers, pill status, lane, connection banner, reconnect backoff; `title-bar.json`), `overlay.rs` (CHAT-004 timing). Dogfood: `engine_guard.rs` (recognising engine daemons on a `ps` line — a port of `parseDaemonCmd`, wider for marked daemons — the connect/refuse verdict, and the refusal / not-installed texts). |
 | `crates/host` | Side effects behind traits, **no GPUI** (PLAN §2.1; std only): `opener.rs` (M5) — open a link in a new browser window (BROW-003, Linux `xdg-settings`, else the OS handler); `media.rs` — `MediaProvider` (what chat images are read through; local now, SSH in Phase 3), `LocalFs` (confined like `providers/local.ts`, Electron's `404 …` reasons), `fetch_https` (system `curl`, https only, 25 MB). |
-| `crates/engine_client` | Engine client, **no GPUI**: `hub.rs` (M5: reconnect with Electron's backoff, `Connector`s for the local engine and the sandbox, the attach protocol), wire codec (`wire.rs`), blocking IPC client over the Unix socket with a reader thread (`client.rs`), typed `sessionManager` calls (`api.rs`), `connect-info` / daemon start (`engine.rs`), attach/seq-dedupe state that keeps the `ThreadModel` and returns deltas (`attach.rs`), and a throwaway fake-adapter daemon (`sandbox.rs`). Re-exports `studio_core::thread` as `engine_client::thread`. |
+| `crates/engine_client` | Engine client, **no GPUI**: `hub.rs` (M5: reconnect with Electron's backoff, `Connector`s for the local engine and the sandbox, the attach protocol; a guard refusal stops the loop), `guard.rs` (which engine: the installed Electron app's, overrides; `LocalEngine` = guarded `connect-info` + connector), wire codec (`wire.rs`), blocking IPC client over the Unix socket with a reader thread (`client.rs`), typed `sessionManager` calls (`api.rs`), `connect-info` / daemon start (`engine.rs`), attach/seq-dedupe state that keeps the `ThreadModel` and returns deltas (`attach.rs`), and a throwaway fake-adapter daemon (`sandbox.rs`). Re-exports `studio_core::thread` as `engine_client::thread`. |
 | `crates/ui` | Reusable GPUI widgets, never talks to the engine: `menu.rs` (M5: context menus and dropdowns — rows, ✓, descriptions, submenus, outside-click / Escape), `selectable_text.rs` (a `StyledText` wrapper that paints the selection, link cursors, and registers its layout for hit-testing), `markdown_view.rs` (blocks → elements: headings, lists, task lists, tables, quotes, rules, highlighted code blocks with Copy, "Open in browser" for html fences), `code.rs` (token colours + highlight cache), `assets.rs` (embedded Lucide icons served as `icons/<name>.svg`), `theme.rs`, `probe.rs` (scripted selection/copy checks + frame timing used by the bench and the bake-off). |
-| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `thread_view/media.rs` (inline images, placeholders, lightbox), `images.rs` (image store: background load + decode, 4096 px cap, 256 MB LRU), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `chrome.rs` (M5: session pill + menu, rename, banners, overlay, toasts, dialogs), `palette.rs` (M5: New Session picker), `thread_view/bookmarks.rs` (M5: bookmarks, link menu), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
+| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `thread_view/media.rs` (inline images, placeholders, lightbox), `images.rs` (image store: background load + decode, 4096 px cap, 256 MB LRU), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `chrome.rs` (M5: session pill + menu, rename, banners, overlay, toasts, dialogs), `palette.rs` (M5: New Session picker), `thread_view/bookmarks.rs` (M5: bookmarks, link menu), `startup_error.rs` (the full-window refusal / not-installed / startup-error screen), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
 | `crates/bakeoff` | Only for the M1 bake-off: the same thread with gpui-component's `TextView` (see `docs/m1-bakeoff.md`). |
 
 ## Run
@@ -63,21 +128,17 @@ Needs Rust (tested with 1.100), Node ≥ 18 on PATH, and a built engine:
 cargo run -p agent-studio-gpui -- --sandbox --demo   # SAFE: throwaway daemon + fake Claude under /tmp, seeded
 cargo run -p agent-studio-gpui -- --sandbox          # same, empty
 cargo run --release -p agent-studio-gpui -- --bench  # no engine: 5 000-item thread + streaming bench, then quits
-cargo run -p agent-studio-gpui                       # the REAL local engine (see warning)
+cargo run -p agent-studio-gpui                       # your real sessions, through the installed app's engine (guarded)
 ```
 
-**Warning for the real mode:** it runs `<repo>/engine/dist/cli.js connect-info`
-with your real `HOME`. If that engine build's ENGINE_ID differs from the daemon
-your installed Agent Studio runs, `ensureDaemon` **retires that daemon** (same
-state dir, other build) — exactly what a new Electron build does. Sessions
-survive as suspended, but don't do it casually. `AGENT_STUDIO_ENGINE_DIR` points
-it at another engine build (e.g. the installed app's `Resources/engine`) and
-`AGENT_STUDIO_NODE` picks the node binary. To share the installed
-Electron app's daemon safely (same ENGINE_ID, nothing retired), use its engine
-and its binary as Node:
-`AGENT_STUDIO_ENGINE_DIR="/Applications/Agent Studio.app/Contents/Resources/engine"
-AGENT_STUDIO_NODE="/Applications/Agent Studio.app/Contents/MacOS/Agent Studio"`
-(see `docs/phase1-summary.md`).
+Without `--sandbox` the app uses the **installed Agent Studio app's engine**,
+never `<repo>/engine`, and refuses to connect if that would retire a running
+daemon of another build — see "Trying the Rust app" below. To try a repo engine
+build on purpose: `AGENT_STUDIO_ENGINE_DIR=<repo>/engine` (then the guard
+refuses while the installed app's daemon runs, unless `--allow-engine-restart`).
+`--sandbox` also goes through the guard (`AGENT_STUDIO_SANDBOX_OTHER_BUILD=1`
+with the `screenshot` feature starts another build's daemon in the sandbox first,
+to see the refusal screen).
 
 In the thread: drag to select (also across messages and past the edge of the
 view, which scrolls), double-click selects a word, triple-click a block,
@@ -221,6 +282,13 @@ cargo test --release -p agent-studio-gpui -- --ignored --nocapture bench_model  
 - `engine_client/tests/engine_contract.rs` — a real daemon per test under
   `/tmp/ase-rs-*` (see the file header); M2 adds
   `composer_calls_commands_conversations_skills`.
+- `engine_client/tests/guard_contract.rs` — the engine guard against two
+  sandbox engine builds with different ENGINE_IDs on one state dir (the second
+  a copy with its BUILD_ID patched, under `/tmp` only): another build's daemon
+  is never retired at startup or on reconnect (refused at once, not retried);
+  the same build just connects; `allow_restart` replaces it. Unit tests:
+  `studio_core::engine_guard` (command-line parsing, state dirs, verdicts,
+  texts) and `engine_client::guard` (engine choice and overrides).
 - The window-level composer probe above (not part of `cargo test`: it needs a
   window).
 - `engine_client` unit test — the attach state's deltas keep a mirror list equal

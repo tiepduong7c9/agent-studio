@@ -41,6 +41,9 @@ pub enum Msg {
     Reconnected(Client),
     /// Gave up after the last attempt.
     Lost,
+    /// The engine guard refused to reconnect: another engine build runs now
+    /// (PLAN §2.8). The banner text.
+    Refused(String),
     Select(String),
     Skills(String, Vec<SkillRef>),
     Conversations(String, Vec<Conversation>),
@@ -63,6 +66,8 @@ pub struct Workspace {
     connector: Connector,
     /// CHAT-005: the local host's transport health.
     pub(crate) engine_status: EngineStatus,
+    /// Why the last reconnect was refused (with `EngineStatus::Lost`).
+    pub(crate) engine_refused: Option<String>,
     reconnect_attempt: u32,
     /// Set on quit: an in-flight reconnect loop stops.
     quitting: Arc<AtomicBool>,
@@ -236,6 +241,7 @@ impl Workspace {
             client_gen: 0,
             connector: s.connector,
             engine_status: EngineStatus::Connected,
+            engine_refused: None,
             reconnect_attempt: 0,
             quitting: Arc::new(AtomicBool::new(false)),
             engine_id: s.engine_id,
@@ -307,6 +313,7 @@ impl Workspace {
             return;
         }
         self.engine_status = EngineStatus::Reconnecting;
+        self.engine_refused = None;
         self.reconnect_attempt = 0;
         let (connect, t, quitting) = (self.connector.clone(), self.tx.clone(), self.quitting.clone());
         std::thread::Builder::new()
@@ -314,7 +321,9 @@ impl Workspace {
             .spawn(move || {
                 let t2 = t.clone();
                 let q = quitting.clone();
-                let got = hub::reconnect(
+                // The connector runs the engine guard before every connect-info: a
+                // reconnect never restarts the daemon of another build (PLAN §2.8).
+                let got = hub::reconnect_guarded(
                     &*connect,
                     |d| {
                         // Sleep in slices so quitting stops the loop promptly.
@@ -333,9 +342,11 @@ impl Workspace {
                     },
                 );
                 let _ = t.unbounded_send(match got {
-                    Some(c) => Msg::Reconnected(c),
-                    None if quitting.load(Ordering::SeqCst) => return,
-                    None => Msg::Lost,
+                    hub::Reconnect::Connected(c) => Msg::Reconnected(c),
+                    _ if quitting.load(Ordering::SeqCst) => return,
+                    hub::Reconnect::Refused(hub::GuardError::Conflict(c)) => Msg::Refused(studio_core::engine_guard::conflict_banner(&c)),
+                    hub::Reconnect::Refused(e) => Msg::Refused(format!("Connection lost — {e}.")),
+                    hub::Reconnect::GaveUp => Msg::Lost,
                 });
             })
             .ok();
@@ -703,6 +714,11 @@ impl Workspace {
             Msg::Attempt(n) => self.reconnect_attempt = n,
             Msg::Reconnected(c) => self.reconnected(c, cx),
             Msg::Lost => self.engine_status = EngineStatus::Lost,
+            Msg::Refused(why) => {
+                eprintln!("[engine] reconnect refused: {why}");
+                self.engine_status = EngineStatus::Lost;
+                self.engine_refused = Some(why);
+            }
             Msg::Projects(p) => {
                 if let Some(pal) = self.chrome.palette.clone() {
                     pal.update(cx, |pal, cx| pal.set_projects(p, cx));

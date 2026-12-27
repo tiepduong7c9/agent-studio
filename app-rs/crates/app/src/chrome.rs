@@ -15,7 +15,7 @@ use gpui_component::input::{Enter, Escape, InputEvent, Textarea, TextareaState};
 use std::collections::HashMap;
 use std::time::Duration;
 use studio_core::new_session::TargetAction;
-use studio_core::session::{connection_banner, host_label, lane_of, pill_status, project_label, Lane};
+use studio_core::session::{connection_banner, host_label, lane_of, pill_status, project_label, EngineStatus, Lane};
 use ui::assets::icon;
 use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 use ui::theme::*;
@@ -394,7 +394,8 @@ impl Workspace {
     /// UI-001 error strip and the CHAT-005 connection banner.
     pub(crate) fn render_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
-        if let Some(text) = connection_banner(self.engine_status) {
+        let refused = self.engine_refused.clone().filter(|_| self.engine_status == EngineStatus::Lost);
+        if let Some(text) = refused.or_else(|| connection_banner(self.engine_status).map(String::from)) {
             out.push(
                 div()
                     .id("connection-banner")
