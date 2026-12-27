@@ -9,6 +9,7 @@ pub mod file_refs;
 pub mod highlight;
 pub mod html;
 pub mod markdown;
+pub mod media;
 pub mod resume;
 pub mod selection;
 pub mod thread;

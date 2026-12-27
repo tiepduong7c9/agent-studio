@@ -25,6 +25,7 @@ import { useDrafts } from '../../src/renderer/src/acp/drafts-store.ts';
 import { useCommandHistory } from '../../src/renderer/src/acp/command-history.ts';
 import * as composer from './composer.mjs';
 import * as cards from './tool-cards.mjs';
+import * as chatImage from './chat-image.mjs';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -84,6 +85,9 @@ export const SUBJECTS = {
     htmlDocument: ([code]) => htmlDocument(code),
     toolImageUrls: ([content]) => toolImageUrls(content),
     textKey: ([t]) => textKey(t),
+    chatImageView: ([src, alt, title, opts, hasWs, failed, failReason]) =>
+      chatImage.chatImageView(src, alt, title, classifyImageSrc(src, opts), hasWs, failed, failReason),
+    lightboxStep: ([index, count, forward]) => chatImage.lightboxStep(index, count, forward),
   },
   'file-refs.json': {
     normalizePosix: ([p]) => normalizePosix(p),

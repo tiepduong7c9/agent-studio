@@ -148,7 +148,7 @@ const login = {
 // ── chat media ───────────────────────────────────────────────────────────────
 const proj = { root: '/home/u/proj', cwd: '/home/u/proj/sub' };
 const media = {
-  description: 'Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason.',
+  description: 'Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason. chatImageView / lightboxStep are ChatMedia.tsx inline logic transcribed in tests/unit/chat-image.mjs: args [src, alt, title, classify options, hasWs (a provider can read the file root), failed, failReason]; the subject classifies src with the options first.',
   cases: [
     ['classifyImageSrc', 'relative to cwd', ['img/a.png', proj]],
     ['classifyImageSrc', 'absolute inside root', ['/home/u/proj/a.png', proj]],
@@ -181,6 +181,31 @@ const media = {
       { type: 'image', data: 'CCC', mimeType: 'text/plain' },
       { type: 'image', data: '', mimeType: 'image/png' },
     ]]],
+    ['classifyImageSrc', 'file URL with a host', ['file://server/home/u/proj/a.png', proj]],
+    ['classifyImageSrc', 'FILE URL upper-case, query stripped', ['FILE:///home/u/proj/a.png?v=2', proj]],
+    ['classifyImageSrc', 'svg data URI with params', ['data:image/svg+xml;charset=utf-8,%3Csvg%3E', proj]],
+    ['classifyImageSrc', 'HTTPS upper-case scheme', ['HTTPS://example.com/a.png', proj]],
+    ['classifyImageSrc', 'stray percent kept as written', ['100%.png', proj]],
+    ['classifyImageSrc', 'cwd outside the root, relative', ['a.png', { root: '/home/u/proj', cwd: '/tmp/x' }]],
+    ['classifyImageSrc', 'no cwd: relative to the root', ['img/a.png', { root: '/home/u/proj/', cwd: null }]],
+    ['classifyImageSrc', 'extra root outside the project', ['/srv/shared/a.png', { root: '/home/u/proj', cwd: null, extraRoots: ['', '/srv/shared'] }]],
+    ['classifyImageSrc', 'root "/" allows any absolute path', ['/etc/x.png', { root: '/', cwd: null }]],
+    ['classifyImageSrc', 'sibling folder with the root as prefix', ['/home/u/project2/a.png', proj]],
+    ['classifyImageSrc', 'windows drive is a scheme', ['C:/x.png', proj]],
+    ['chatImageView', 'file, loading', ['docs/shot.png', 'shot', undefined, proj, true, false, null]],
+    ['chatImageView', 'file, failed with the protocol answer', ['docs/missing.png', 'd', undefined, proj, true, true, '404 ENOENT: no such file or directory']],
+    ['chatImageView', 'file, failed without a reason', ['a.png', '', 'T', proj, true, true, null]],
+    ['chatImageView', 'file, no workspace for its root', ['a.png', 'a', undefined, proj, false, false, null]],
+    ['chatImageView', 'blocked http', ['http://example.com/x.png', 'a', undefined, proj, true, false, null]],
+    ['chatImageView', 'blocked outside the project', ['/etc/hosts.png', 'b', undefined, proj, true, false, null]],
+    ['chatImageView', 'blocked home-relative', ['~/x.png', 'c', undefined, proj, true, false, null]],
+    ['chatImageView', 'no project open', ['a.png', 'a', undefined, { root: null, cwd: null }, false, false, null]],
+    ['chatImageView', 'data URI is never echoed', ['data:image/png;base64,AAAA', '', '', proj, true, true, null]],
+    ['chatImageView', 'https failed, caption from title', ['https://example.com/a.png', undefined, 'Remote', proj, true, true, null]],
+    ['chatImageView', 'empty src', ['', undefined, undefined, proj, true, false, null]],
+    ['lightboxStep', 'next wraps to the first', [2, 3, true]],
+    ['lightboxStep', 'previous wraps to the last', [0, 3, false]],
+    ['lightboxStep', 'middle forward', [1, 3, true]],
     ['textKey', 'empty', ['']],
     ['textKey', 'ascii', ['<p>hello</p>']],
     ['textKey', 'non-ascii (UTF-16 code units)', ['héllo ✓']],
@@ -591,6 +616,10 @@ const toolCardCases = {
     ]]],
     ['formValues', 'toggle over a string value starts fresh', [[{ set: ['k', 'x'] }, { toggle: ['k', 'a'] }]]],
     ['formValues', 'nothing', [[]]],
+    // The text input's onChange sets the value on every keystroke, so a field
+    // typed in and then cleared is sent as "" (one never typed in is absent).
+    ['formValues', 'text typed then cleared is sent as an empty string', [[{ set: ['note', 'h'] }, { set: ['note', 'hi'] }, { set: ['note', ''] }]]],
+    ['formValues', 'key order = first edit (text before a pick)', [[{ set: ['note', 'x'] }, { set: ['question_0', 'Rust'] }, { set: ['note', 'xy'] }]]],
     ['elicitationResolved', 'all actions', [['accept', 'decline', 'cancel']]],
   ],
 };

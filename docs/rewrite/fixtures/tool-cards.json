@@ -1229,6 +1229,65 @@
       "expected": {}
     },
     {
+      "fn": "formValues",
+      "name": "text typed then cleared is sent as an empty string",
+      "args": [
+        [
+          {
+            "set": [
+              "note",
+              "h"
+            ]
+          },
+          {
+            "set": [
+              "note",
+              "hi"
+            ]
+          },
+          {
+            "set": [
+              "note",
+              ""
+            ]
+          }
+        ]
+      ],
+      "expected": {
+        "note": ""
+      }
+    },
+    {
+      "fn": "formValues",
+      "name": "key order = first edit (text before a pick)",
+      "args": [
+        [
+          {
+            "set": [
+              "note",
+              "x"
+            ]
+          },
+          {
+            "set": [
+              "question_0",
+              "Rust"
+            ]
+          },
+          {
+            "set": [
+              "note",
+              "xy"
+            ]
+          }
+        ]
+      ],
+      "expected": {
+        "note": "xy",
+        "question_0": "Rust"
+      }
+    },
+    {
       "fn": "elicitationResolved",
       "name": "all actions",
       "args": [
