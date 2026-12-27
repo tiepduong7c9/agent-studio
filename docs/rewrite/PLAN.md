@@ -285,6 +285,18 @@ local sessions.
   5. *M5* Hub with reconnect + resync (CHAT-003/005), loading overlay, auto-scroll + jump,
      bookmarks, selection popover Copy/Mention, model/mode/effort pickers, title bar pill and
      session actions, New Session picker (local folders), dialogs/toasts/context menus.
+     **Done 2026-12-27** (`feat/app-rs-m5`; `app-rs/docs/m5-acceptance.md`): `engine_client::hub`
+     (Electron's backoff; local reconnect re-runs `connect-info`), `SessionThread::begin_resync`
+     (contract tests: socket drop and daemon SIGKILL mid-reply → thread equals a fresh attach),
+     overlay (also after `/resume`), pickers with "More models", own `ui::menu`, link menu,
+     session pill + menu (Rename / Regenerate / Restart / Delete), toasts, prompt/confirm/error
+     dialogs, bookmarks (persisted in the Electron JSON shape), New Session picker, `host::opener`.
+     New shared fixtures `pickers.json`, `bookmarks.json`, `new-session.json`, `title-bar.json`;
+     `fuzzy.json` and most of `session-format.json` now pass in Rust too. No new crate
+     (+0.95 MB). **Phase 1 is code-complete:** 67 of 78 IDs ✅, 10 partial, 1 deferred —
+     `app-rs/docs/phase1-summary.md` (per-ID status, gaps, numbers, and what's needed for daily
+     use: default to the installed Electron app's engine + an engine-id guard, and a `.app`).
+     Phase 1's exit items not yet done: Linux run, a 2-hour real session.
 - **Mermaid fences** show highlighted source until Phase 5; **```html fences** show source with
   "Open in browser" (writes a temp file, opens the system browser) until Phase 5.
 - **Risks:** text selection across many blocks in a virtual list (selection must survive
