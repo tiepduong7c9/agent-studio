@@ -945,7 +945,7 @@ Conventions used below:
 - **GPUI:** hard in GPUI — rich markdown rendering via react-markdown + remark-gfm (tables, nested lists, selectable rich text) needs a native markdown renderer.
 
 ### CHAT-009 Fenced code blocks with Copy
-- **What:** Fenced code blocks render as monospace `<pre>` with a Copy button (copies the block text; icon flips to a check for 1.2 s). There is no syntax highlighting in the chat. ```` ```mermaid ```` and ```` ```html ```` fences are special-cased (MEDIA-007, MEDIA-010).
+- **What:** Fenced code blocks render as monospace `<pre>` with a Copy button (copies the block text; icon flips to a check for 1.2 s). There is no syntax highlighting in the chat. **Rust app (decided 2026-12-27):** code blocks are syntax-highlighted (syntect); this deliberate improvement is the intended behaviour. ```` ```mermaid ```` and ```` ```html ```` fences are special-cased (MEDIA-007, MEDIA-010).
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`CodeBlock`), `src/renderer/src/components/ChatMedia.tsx` (`CopyButton`)
 - **Uses:** renderer only (clipboard)
 

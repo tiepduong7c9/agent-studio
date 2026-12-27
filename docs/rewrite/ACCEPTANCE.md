@@ -1195,7 +1195,7 @@ against the Electron app or a native rewrite.
 
 ### CHAT-009 Fenced code blocks with Copy
 1. Ask the agent: 'reply with a python code block printing hello'.
-   - **Expect:** a monospace block with a Copy button (no colour highlighting).
+   - **Expect:** a monospace block with a Copy button. Electron: no colour highlighting. Rust app: the code is syntax-highlighted (decided by the user 2026-12-27 — highlighting is the intended behaviour there).
 2. Click Copy, paste into the composer.
    - **Expect:** the exact code is pasted; the Copy icon briefly shows a check.
 
