@@ -52,7 +52,7 @@ app-rs/
                      preview links, media url, fuzzy, git parse, link extraction, diff lines,
                      markdown → block model (incremental), prefs stores + migrations,
                      theme resolution (VS Code colour defaults). 100 % fixture/unit tested.
-    host/            NEW. Side effects behind traits, no GPUI: Provider trait (fs, git CLI,
+    host/            (exists since M4: media reads) Side effects behind traits, no GPUI: Provider trait (fs, git CLI,
                      exec, pty) with Local and Ssh impls, settings/prefs persistence,
                      Electron data import, OS notifications/badge, opener (default browser,
                      reveal in file manager), keychain.
@@ -271,6 +271,17 @@ local sessions.
      button stands in), the link right-click menu (CHAT-010 step 2, M5), images (M4).
   4. *M4* images: markdown/tool images, placeholders with reasons, lightbox gallery
      (GPUI `img()` with file/`data:`/https sources, decoded off-thread).
+     **Done 2026-12-27** (`feat/app-rs-m4`; `app-rs/docs/m4-acceptance.md`):
+     `studio_core::media` (port of `chat-media.ts` + `ChatImage`'s placeholder logic;
+     `chat-media.json` grew to 53 cases, `ChatMedia.tsx` inline logic transcribed in
+     `tests/unit/chat-image.mjs`), markdown images as blocks, a new `host` crate
+     (`MediaProvider` trait + confined `LocalFs`, ready for the Phase 3 SSH provider;
+     https via the system `curl`, no TLS crate yet), an image store that loads and
+     decodes on the background executor (4096 px cap, 256 MB LRU with GPU-atlas drop),
+     tool/bubble/plan images, the lightbox (own focus, ←/→ wrap, Esc, Reveal; "Open
+     file" logs until Phase 4), agent folders via `listAgents` (MEDIA-003). Also: the
+     M3 form bug (a cleared text field is sent as `""`, as in Electron) and big code
+     blocks highlighted on a worker thread. No new third-party crate (binary +1.27 MB).
   5. *M5* Hub with reconnect + resync (CHAT-003/005), loading overlay, auto-scroll + jump,
      bookmarks, selection popover Copy/Mention, model/mode/effort pickers, title bar pill and
      session actions, New Session picker (local folders), dialogs/toasts/context menus.

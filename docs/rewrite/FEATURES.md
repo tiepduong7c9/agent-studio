@@ -79,7 +79,7 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `fixtures/login-code.json` | sign-in code field | ACCT-003 |
 | `fixtures/build-thread.json` | thread model from events | CHAT-002, CHAT-007, CHAT-013, CHAT-015, CHAT-016, CHAT-017, TOOL-001, TOOL-002, TOOL-006, PERM-002, PERM-005 |
 | `fixtures/app-messages.json` | app system messages and task-update cards | CHAT-022, CHAT-023 |
-| `fixtures/chat-media.json` | image source rules, html fences, tool images | MEDIA-001…MEDIA-004, MEDIA-007 |
+| `fixtures/chat-media.json` | image source rules, placeholder text and caption (`ChatImage` inline logic transcribed in `tests/unit/chat-image.mjs`), lightbox paging, html fences, tool images | MEDIA-001…MEDIA-005, MEDIA-007 |
 | `fixtures/file-refs.json` | file-path links in chat | CHAT-011, CHAT-012 |
 | `fixtures/preview-links.json` | link rules inside HTML previews | MEDIA-009, EDIT-016 |
 | `fixtures/media-url.json` | studio-media: URLs | EDIT-011…EDIT-015 |
