@@ -2,14 +2,20 @@
 //! Everything here is covered by `cargo test` (unit tests + the shared JSON
 //! fixtures in docs/rewrite/fixtures).
 
+pub mod bookmarks;
 pub mod cards;
 pub mod composer;
 pub mod file_refs;
+pub mod fuzzy;
 #[cfg(feature = "highlight")]
 pub mod highlight;
 pub mod html;
 pub mod markdown;
 pub mod media;
+pub mod models;
+pub mod new_session;
+pub mod overlay;
 pub mod resume;
 pub mod selection;
+pub mod session;
 pub mod thread;

@@ -23,7 +23,7 @@ use ui::theme::*;
 pub enum Msg {
     Sessions(Vec<SessionMeta>),
     Event(String, Value),
-    Snapshot(String, Option<Snapshot>),
+    Snapshot(String, Option<Box<Snapshot>>),
     Files(String, FileIndex),
     /// MEDIA-003: an agent session's extra image folders.
     AgentRoots(String, Vec<String>),
@@ -307,7 +307,7 @@ impl Workspace {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match snap {
                         Some(s) => {
-                            let d = self.thread.apply_snapshot(s);
+                            let d = self.thread.apply_snapshot(*s);
                             self.push_delta(d, cx);
                         }
                         None => self.status = Some("Session not found".into()),
@@ -368,7 +368,7 @@ impl Workspace {
         let s3 = sid.clone();
         bg_spawn(cx, move || {
             let m = match c.snapshot(&s3) {
-                Ok(s) => Msg::Snapshot(s3, s),
+                Ok(s) => Msg::Snapshot(s3, s.map(Box::new)),
                 Err(e) => Msg::Error(e.message),
             };
             let _ = t.unbounded_send(m);

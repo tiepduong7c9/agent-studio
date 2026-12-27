@@ -11,27 +11,9 @@ pub use studio_core::resume::ResumeEntry as Conversation;
 
 pub const SM: &str = "sessionManager";
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionMeta {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub title_locked: Option<bool>,
-    pub cwd: String,
-    pub status: String,
-    #[serde(default)]
-    pub claude_status: Option<String>,
-    #[serde(default)]
-    pub acp_session_id: Option<String>,
-    pub created_at: String,
-    #[serde(default)]
-    pub last_attached_at: Option<String>,
-    #[serde(default)]
-    pub agent_id: Option<String>,
-    #[serde(default)]
-    pub agent_task: Option<String>,
-}
+/// `SessionMeta` lives in `studio_core::session` (the app's pure logic reads it).
+pub use studio_core::new_session::ProjectRef as ProjectConversations;
+pub use studio_core::session::SessionMeta;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +28,12 @@ pub struct Snapshot {
     pub mode_state: Option<Value>,
     #[serde(default)]
     pub model: Option<String>,
+    /// `{currentModelId, availableModels}` (MODEL-002).
+    #[serde(default)]
+    pub model_state: Option<Value>,
+    /// `{currentEffortId, availableEfforts}`; null when the model has none (MODEL-004).
+    #[serde(default)]
+    pub effort_state: Option<Value>,
     #[serde(default)]
     pub loading: Option<bool>,
     #[serde(default)]
@@ -169,6 +157,53 @@ impl Client {
     /// The agents on this host (MEDIA-003 reads their home and allowed folders).
     pub fn list_agents(&self) -> Result<Vec<AgentInfo>, EngineError> {
         decode(self.call(SM, "listAgents", None)?)
+    }
+
+    /// MODEL-001 (fire-and-forget; `acp_mode` follows).
+    pub fn set_mode(&self, sid: &str, mode_id: &str) -> Result<(), EngineError> {
+        self.call(SM, "setMode", Some(json!({ "sid": sid, "modeId": mode_id }))).map(|_| ())
+    }
+
+    /// MODEL-002: `acp_model`, `acp_effort` and a "Switched to …" notice follow.
+    pub fn set_model(&self, sid: &str, model_id: &str) -> Result<(), EngineError> {
+        self.call(SM, "setModel", Some(json!({ "sid": sid, "modelId": model_id }))).map(|_| ())
+    }
+
+    /// MODEL-004: `acp_effort` and an "Effort set to …" notice follow.
+    pub fn set_effort(&self, sid: &str, effort_id: &str) -> Result<(), EngineError> {
+        self.call(SM, "setEffort", Some(json!({ "sid": sid, "effortId": effort_id }))).map(|_| ())
+    }
+
+    /// SESS-007: rename (locks the title); None for an unknown sid.
+    pub fn rename(&self, sid: &str, name: &str) -> Result<Option<SessionMeta>, EngineError> {
+        let v = self.call(SM, "rename", Some(json!({ "sid": sid, "name": name })))?;
+        if v.is_null() {
+            return Ok(None);
+        }
+        decode(v).map(Some)
+    }
+
+    /// SESS-008: a title from the conversation; None without credentials or on failure.
+    pub fn regenerate_title(&self, sid: &str) -> Result<Option<SessionMeta>, EngineError> {
+        // Asks Claude out of band: allow more than the default call timeout.
+        let v = self
+            .call_wire_timeout(SM, "regenerateTitle", crate::wire::Wire::from_json(&json!(sid)), std::time::Duration::from_secs(90))?
+            .into_json();
+        if v.is_null() {
+            return Ok(None);
+        }
+        decode(v).map(Some)
+    }
+
+    /// SESS-009: respawn the adapter (the conversation reloads). The caller
+    /// must re-subscribe `onSessionEvent` and re-fetch the snapshot.
+    pub fn restart(&self, sid: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "restart", Some(json!(sid)))?.as_bool().unwrap_or(false))
+    }
+
+    /// SESS-001: every project under `~/.claude/projects` on this host.
+    pub fn list_projects(&self) -> Result<Vec<ProjectConversations>, EngineError> {
+        decode(self.call(SM, "listProjects", None)?)
     }
 
     pub fn kill(&self, sid: &str) -> Result<bool, EngineError> {

@@ -8,6 +8,7 @@
 
 use crate::api::{Command, Snapshot, Usage};
 use serde_json::Value;
+use studio_core::models::PickerState;
 use studio_core::thread::{Delta, ThreadItem, ThreadModel};
 
 #[derive(Default, Debug)]
@@ -23,6 +24,8 @@ pub struct SessionThread {
     /// Slash commands the agent advertises.
     pub commands: Vec<Command>,
     pub usage: Option<Usage>,
+    /// Mode / model / effort (MODEL-001…005).
+    pub pickers: PickerState,
     pending: Vec<Value>,
     model: ThreadModel,
 }
@@ -47,18 +50,39 @@ impl SessionThread {
         let old_len = self.model.len();
         let base = snap.seq_base.unwrap_or(0);
         self.events = snap.events.into_iter().filter(|e| seq_of(e).is_none_or(|s| s >= base)).collect();
-        self.max_seq = self.events.iter().filter_map(seq_of).max();
+        // Floored at seqBase - 1, so a pre-restart event still in flight is dropped as seen.
+        self.max_seq = match self.events.iter().filter_map(seq_of).max() {
+            Some(m) => Some(m.max(base - 1)),
+            None if base > 0 => Some(base - 1),
+            None => None,
+        };
         self.claude_status = snap.claude_status;
         self.loading = snap.loading.unwrap_or(false);
         self.acp_session_id = snap.acp_session_id;
         self.commands = snap.available_commands.unwrap_or_default();
         self.usage = snap.usage;
+        self.pickers = PickerState::from_snapshot(&serde_json::json!({
+            "modeState": snap.mode_state,
+            "model": snap.model,
+            "modelState": snap.model_state,
+            "effortState": snap.effort_state,
+        }));
         self.has_snapshot = true;
         self.model = ThreadModel::from_events(&self.events);
         for e in std::mem::take(&mut self.pending) {
             self.apply_event(e);
         }
         Delta::reset(old_len, self.model.len())
+    }
+
+    /// CHAT-003: the session was re-subscribed (after a reconnect or a
+    /// restart) and a fresh snapshot is on its way. Until it lands, live events
+    /// are buffered again; the current items stay on screen. The snapshot then
+    /// re-seats the thread wholesale and the buffered events above its highest
+    /// seq are applied — nothing is shown twice, nothing in between is lost.
+    pub fn begin_resync(&mut self) {
+        self.has_snapshot = false;
+        self.pending.clear();
     }
 
     /// Returns true if the thread items may have changed.
@@ -95,7 +119,12 @@ impl SessionThread {
                 self.usage = e.get("usage").cloned().and_then(|v| serde_json::from_value(v).ok());
                 return None;
             }
+            "acp_mode" | "acp_model" | "acp_effort" => {
+                self.pickers.apply_event(&e);
+                return None;
+            }
             "acp_reset" => {
+                self.pickers.apply_event(&e);
                 self.acp_session_id = e.get("acpSessionId").and_then(Value::as_str).map(str::to_string);
                 let old = self.model.len();
                 self.events.clear();

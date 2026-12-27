@@ -155,6 +155,36 @@ impl Sandbox {
         Client::connect(&info.socket, ctx)
     }
 
+    /// A [`crate::hub::Connector`] for this sandbox: re-runs `connect-info`
+    /// with the sandbox environment (restarting the daemon if it died) and
+    /// connects. Owns copies of the paths, so it outlives a `&self` borrow.
+    pub fn connector(&self, ctx: &str) -> crate::hub::Connector {
+        let (node, cli, env, ctx) = (self.node.clone(), self.engine_dir.join("dist/cli.js"), self.env.clone(), ctx.to_string());
+        std::sync::Arc::new(move || {
+            let out = Command::new(&node).arg(&cli).arg("connect-info").env_clear().envs(&env).env("AGENT_STUDIO_MCP", "1").output()?;
+            if !out.status.success() {
+                bail!("connect-info failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+            }
+            let info = parse_connect_info(&String::from_utf8_lossy(&out.stdout))?;
+            Client::connect(&info.socket, &ctx)
+        })
+    }
+
+    /// Kill the daemon hard (SIGKILL: no shutdown hooks, like a crash) and
+    /// wait until it is gone.
+    pub fn kill_daemon(&mut self) {
+        let Some(pid) = self.pid() else { return };
+        let _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).status();
+        for _ in 0..100 {
+            let alive = Command::new("kill").arg("-0").arg(pid.to_string()).output().is_ok_and(|o| o.status.success());
+            if !alive {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.info = None;
+    }
+
     pub fn pid(&self) -> Option<u32> {
         fs::read_to_string(self.state_dir.join("daemon.pid")).ok()?.trim().parse().ok()
     }
