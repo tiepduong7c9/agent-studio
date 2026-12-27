@@ -123,8 +123,11 @@ pub fn run(cx: &mut App) {
             return;
         };
         let mut p = P { w, ws, composer, failed: 0, passed: 0 };
-        if std::env::var("AGENT_STUDIO_PROBE").as_deref() == Ok("cards") {
+        let which = std::env::var("AGENT_STUDIO_PROBE").unwrap_or_default();
+        if which == "cards" {
             card_steps(&mut p, cx).await;
+        } else if which == "media" {
+            media_steps(&mut p, cx).await;
         } else {
             steps(&mut p, cx).await;
         }
@@ -393,6 +396,13 @@ impl P {
         self.ws.read(cx).probe_items()
     }
 
+    /// Give a text field the keyboard focus (typing then goes through the real dispatch).
+    fn focus_input(&self, cx: &mut AsyncApp, st: &Entity<gpui_component::input::TextareaState>) {
+        cx.update(|cx| {
+            let _ = self.w.update(cx, |_, window, cx| st.update(cx, |s, cx| s.focus(window, cx)));
+        });
+    }
+
     /// Poll `f` for up to 15 s (the demo seeding runs while the probe starts).
     async fn until_long(&mut self, cx: &mut AsyncApp, what: &str, f: impl Fn(&P, &mut App) -> bool) {
         for _ in 0..150 {
@@ -425,10 +435,9 @@ async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
     });
     let input = cx.update(|cx| tv.read(cx).form_input(&rid, "question_1_other"));
     p.check("PERM-005 text field exists", input.is_some(), "");
-    if let Some(st) = input {
-        cx.update(|cx| {
-            let _ = p.w.update(cx, |_, window, cx| st.update(cx, |s, cx| s.set_value("ship it", window, cx)));
-        });
+    if let Some(st) = &input {
+        p.focus_input(cx, st);
+        p.type_text(cx, "ship it");
     }
     cx.update(|cx| tv.update(cx, |tv, cx| tv.form_submit(&rid, cx)));
     p.until(cx, "PERM-005 card reads Answered", |p, cx| {
@@ -447,6 +456,26 @@ async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
     cx.update(|cx| tv.update(cx, |tv, cx| tv.form_skip(&rid2, cx)));
     p.until(cx, "PERM-005 Skip declines and the turn goes on", |p, cx| last_reply(&p.items(cx)) == r#"Form answer: {"action":"decline"}"#)
         .await;
+    // A text field typed in and cleared again is sent as "" (Electron's onChange
+    // keeps the key); one never typed in stays absent.
+    cx.update(|cx| p.ws.update(cx, |ws, cx| ws.probe_prompt("form", cx)));
+    p.until_long(cx, "PERM-005 third form open", |p, cx| open_form(&p.items(cx)).is_some_and(|r| r != rid && r != rid2)).await;
+    let rid3 = cx.update(|cx| open_form(&p.items(cx))).unwrap_or_default();
+    p.wait(cx, 300).await;
+    if let Some(st) = cx.update(|cx| tv.read(cx).form_input(&rid3, "question_1_other")) {
+        p.focus_input(cx, &st);
+        p.type_text(cx, "ab");
+        p.key(cx, "backspace");
+        p.key(cx, "backspace");
+    }
+    p.expect(cx, "PERM-005 cleared field is kept as \"\"", |_, cx| {
+        tv.read(cx).form_answer(&rid3) == Some(serde_json::json!({ "action": "accept", "content": { "question_1_other": "" } }))
+    });
+    cx.update(|cx| tv.update(cx, |tv, cx| tv.form_submit(&rid3, cx)));
+    p.until(cx, "PERM-005 agent got the empty text answer", |p, cx| {
+        last_reply(&p.items(cx)) == r#"Form answer: {"action":"accept","content":{"question_1_other":""}}"#
+    })
+    .await;
 
     // PERM-001/002/003: the plan permission shows its markdown; answering resolves it.
     p.open(cx, "M3 plan approval").await;
@@ -561,4 +590,106 @@ async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
     p.wait(cx, 300).await;
     let n2 = cx.update(|cx| tv.read(cx).probe_state().2);
     p.check("CHAT-009 redraw uses the cache", n2 == n, &format!("{n} → {n2}"));
+}
+
+// ── AGENT_STUDIO_PROBE=media (M4) ────────────────────────────────────────────
+
+async fn media_steps(p: &mut P, cx: &mut AsyncApp) {
+    use crate::images::Slot;
+    use studio_core::media::{image_view, ImageSrc};
+    let tv = cx.update(|cx| p.ws.read(cx).probe_thread_view());
+    let store = cx.update(|cx| tv.read(cx).image_store());
+    p.open(cx, "M4 images").await;
+    p.until_long(cx, "MEDIA demo reply arrived", |p, cx| last_reply(&p.items(cx)).contains("docs/missing.png")).await;
+    // What each image shows now: (raw src, slot, placeholder text).
+    let state = |cx: &App| -> Vec<(String, Option<Slot>, Option<String>)> {
+        let s = store.read(cx);
+        tv.read(cx)
+            .image_refs()
+            .into_iter()
+            .map(|(_, r)| {
+                let slot = s.peek(r.key);
+                let load = slot.as_ref().map_or(studio_core::media::Load::Pending, |x| x.load());
+                let v = image_view(Some(&r.raw), Some(&r.alt), Some(&r.title), &r.src, s.loadable(&r.src) || !matches!(r.src, ImageSrc::File { .. }), &load);
+                (r.raw.chars().take(40).collect(), slot, v.placeholder.map(|p| p.text))
+            })
+            .collect()
+    };
+    let ready = |s: &Option<Slot>| matches!(s, Some(Slot::Ready(_)));
+    p.expect(cx, "MEDIA-001/004 COMP-004 the thread has 10 images (pasted, tool, 8 in markdown)", |_, cx| {
+        tv.read(cx).image_refs().len() == 10
+    });
+    p.until(cx, "MEDIA-001 file PNG, SVG and data: images decode off-thread", |_, cx| {
+        let st = state(cx);
+        ["docs/shot.png", "docs/diagram.svg", "data:image/png;base64,"]
+            .iter()
+            .all(|src| st.iter().filter(|(r, _, _)| r.starts_with(src)).all(|(_, s, _)| ready(s)))
+            && st.iter().filter(|(r, s, _)| r.starts_with("data:") && ready(s)).count() == 3
+    })
+    .await;
+    p.until(cx, "MEDIA-004 tool screenshot and COMP-004 pasted image decode", |_, cx| {
+        let refs = tv.read(cx).image_refs();
+        let s = store.read(cx);
+        refs.iter().filter(|(_, r)| matches!(r.src, ImageSrc::Data { .. })).all(|(_, r)| ready(&s.peek(r.key)))
+    })
+    .await;
+    let cwd = cx.update(|cx| p.ws.read(cx).probe_cwd()).unwrap_or_default();
+    let missing = format!("{cwd}/docs/missing.png");
+    let want = [
+        "Only https images can load: http://example.com/x.png".to_string(),
+        "Outside the project folder: /etc/hosts.png".to_string(),
+        "Home-relative paths are not supported: ~/x.png".to_string(),
+        format!("Couldn't load the image (404 ENOENT: no such file or directory, stat '{missing}'): {missing}"),
+    ];
+    p.until(cx, "MEDIA-002 placeholders carry Electron's reasons", |_, cx| {
+        let got: Vec<String> = state(cx).into_iter().filter_map(|(_, _, t)| t).filter(|t| !t.contains("https://")).collect();
+        got == want
+    })
+    .await;
+    // The web image: give the download up to 10 s to settle.
+    for _ in 0..100 {
+        let settled = cx.update(|cx| state(cx).into_iter().any(|(r, s, _)| r.starts_with("https://") && !matches!(s, Some(Slot::Loading))));
+        if settled {
+            break;
+        }
+        p.wait(cx, 100).await;
+    }
+    let https = cx.update(|cx| state(cx).into_iter().find(|(r, _, _)| r.starts_with("https://")));
+    match https {
+        Some((_, Some(Slot::Ready(_)), _)) => p.check("MEDIA-001 https image loaded (network)", true, ""),
+        Some((_, s, t)) => eprintln!(
+            "[probe] NOTE https image not loaded (offline?): {} {:?}",
+            matches!(s, Some(Slot::Loading)).then_some("still loading").unwrap_or("failed"),
+            t
+        ),
+        None => p.check("MEDIA-001 https image present", false, ""),
+    }
+
+    // MEDIA-005: the gallery, keys captured from the composer.
+    p.type_text(cx, "draft");
+    let opened = cx.update(|cx| p.w.update(cx, |_, window, cx| tv.update(cx, |tv, cx| tv.open_gallery_at(1, window, cx))).unwrap_or(false));
+    p.wait(cx, 200).await;
+    let count = cx.update(|cx| tv.read(cx).lightbox_state().map_or(0, |s| s.1));
+    p.check("MEDIA-005 lightbox opens at the 2nd image", opened && cx.update(|cx| tv.read(cx).lightbox_state().map(|s| s.0)) == Some(1), "");
+    // Pasted + tool + shot + svg + dot (+ https when it loaded); failed and blocked ones are not in it.
+    p.check("MEDIA-005 gallery = images that can show, in chat order", (5..=6).contains(&count), &format!("{count}"));
+    p.expect(cx, "MEDIA-005 caption of the tool image", |_, cx| {
+        tv.read(cx).lightbox_state().is_some_and(|s| s.2 == format!("{} — image 1", studio_core::cards::display_title(Some("fetch"), "Screenshot https://example.com")))
+    });
+    p.key(cx, "right");
+    p.key(cx, "right");
+    p.wait(cx, 100).await;
+    p.expect(cx, "MEDIA-005 → twice moves on two", |_, cx| tv.read(cx).lightbox_state().map(|s| s.0) == Some(3));
+    for _ in 0..4 {
+        p.key(cx, "left");
+    }
+    p.wait(cx, 100).await;
+    p.expect(cx, "MEDIA-005 ← wraps around", |_, cx| tv.read(cx).lightbox_state().map(|s| s.0) == Some(count - 1));
+    p.key(cx, "escape");
+    p.wait(cx, 100).await;
+    p.expect(cx, "MEDIA-005 Esc closes", |_, cx| tv.read(cx).lightbox_state().is_none());
+    p.expect(cx, "MEDIA-005 the composer saw none of the keys", |p, cx| p.text(cx) == "draft");
+    p.clear(cx);
+    let used = cx.update(|cx| store.read(cx).used_bytes());
+    p.check("MEDIA cache holds the decoded images (bounded by the budget)", used > 0 && used < crate::images::CACHE_BUDGET, &format!("{used} bytes"));
 }

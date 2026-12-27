@@ -86,7 +86,7 @@ fn round_button(id: impl Into<SharedString>, name: &'static str, size: f32) -> g
 impl ThreadView {
     /// The width a markdown image may take (the list's width minus gutters).
     fn image_max_width(&self) -> f32 {
-        let w = f32::from(self.list.viewport_bounds().size.width);
+        let w = self.list_width;
         if w > 100. {
             w - 34. - 20. - 8.
         } else {
@@ -234,6 +234,31 @@ impl ThreadView {
 
     pub(super) fn lightbox_close(&mut self, _: &LightboxClose, window: &mut Window, cx: &mut Context<Self>) {
         self.close_gallery(window, cx);
+    }
+
+    /// Open the gallery at its `i`-th image (screenshots, probe).
+    #[cfg(feature = "screenshot")]
+    pub fn open_gallery_at(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let (_, at) = self.gallery(cx);
+        let Some(&(row, n)) = at.get(i) else { return false };
+        self.open_gallery(row, n, window, cx);
+        true
+    }
+
+    /// Screenshot helper: scroll up from the end, open the gallery.
+    #[cfg(feature = "screenshot")]
+    pub fn demo_media(&mut self, scroll: Option<f32>, lightbox: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(s) = scroll {
+            self.list.set_follow_mode(gpui::FollowMode::Normal);
+            self.list.scroll_to_end();
+            self.list.scroll_by(px(-s));
+        }
+        if let Some(i) = lightbox {
+            if self.lightbox.is_none() {
+                self.open_gallery_at(i, window, cx);
+            }
+        }
+        cx.notify();
     }
 
     /// (index, count, caption) of the open lightbox (probe).

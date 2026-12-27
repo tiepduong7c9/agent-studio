@@ -195,15 +195,14 @@ impl ImageStore {
 
     /// Drop the least recently drawn images until under budget.
     fn evict(&mut self, cx: &mut Context<Self>) {
-        while self.used > self.budget {
-            let now = Instant::now();
-            let victim = self
-                .entries
-                .iter()
-                .filter(|(_, e)| matches!(e.slot, Slot::Ready(_)) && now.duration_since(e.used) > KEEP_RECENT)
-                .min_by_key(|(_, e)| e.used)
-                .map(|(k, _)| *k);
-            let Some(k) = victim else { break };
+        let now = Instant::now();
+        let ready: Vec<(u64, usize, Duration)> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| matches!(e.slot, Slot::Ready(_)))
+            .map(|(k, e)| (*k, e.bytes, now.duration_since(e.used)))
+            .collect();
+        for k in victims(&ready, self.used, self.budget) {
             if let Some(Entry { slot: Slot::Ready(d), bytes, .. }) = self.entries.remove(&k) {
                 self.used -= bytes;
                 self.stats.evicted += 1;
@@ -213,14 +212,28 @@ impl ImageStore {
     }
 
     /// Bytes of decoded images held (probe).
+    #[cfg(feature = "screenshot")]
     pub fn used_bytes(&self) -> usize {
         self.used
     }
+}
 
-    #[cfg(feature = "screenshot")]
-    pub fn set_budget(&mut self, budget: usize) {
-        self.budget = budget;
+/// Which ready images to drop, least recently drawn first, to get `used`
+/// under `budget`: (key, bytes, time since last drawn). Images drawn within
+/// [`KEEP_RECENT`] stay, even over budget (they are likely on screen).
+pub fn victims(ready: &[(u64, usize, Duration)], used: usize, budget: usize) -> Vec<u64> {
+    let mut idle: Vec<&(u64, usize, Duration)> = ready.iter().filter(|e| e.2 > KEEP_RECENT).collect();
+    idle.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut used = used;
+    let mut out = Vec::new();
+    for (k, bytes, _) in idle {
+        if used <= budget {
+            break;
+        }
+        used = used.saturating_sub(*bytes);
+        out.push(*k);
     }
+    out
 }
 
 enum Job {
@@ -330,6 +343,17 @@ mod tests {
         let d = decode(&big, None, svg_renderer()).unwrap();
         assert_eq!(d.w as u32, MAX_SIDE);
         assert!(decode(b"not an image", None, svg_renderer()).is_err());
+    }
+
+    #[test]
+    fn evicts_least_recently_drawn_until_under_budget() {
+        let s = Duration::from_secs;
+        let ready = [(1, 100, s(10)), (2, 100, s(60)), (3, 100, s(1)), (4, 100, s(30))];
+        // Oldest first; the one drawn a second ago stays even over budget.
+        assert_eq!(victims(&ready, 400, 150), [2, 4, 1]);
+        assert_eq!(victims(&ready, 400, 250), [2, 4]);
+        assert_eq!(victims(&ready, 400, 400), Vec::<u64>::new());
+        assert_eq!(victims(&ready, 400, 0), [2, 4, 1]);
     }
 
     #[test]

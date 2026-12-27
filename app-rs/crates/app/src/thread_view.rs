@@ -126,6 +126,8 @@ pub struct ThreadView {
     extra_roots: Vec<String>,
     lightbox: Option<media::Lightbox>,
     lightbox_focus: FocusHandle,
+    /// The list's width last frame (image sizes; the list can't be asked mid-layout).
+    list_width: f32,
     _subs: Vec<Subscription>,
     debug: bool,
 }
@@ -176,6 +178,7 @@ impl ThreadView {
             extra_roots: Vec::new(),
             lightbox: None,
             lightbox_focus: cx.focus_handle(),
+            list_width: 0.,
         }
     }
 
@@ -796,6 +799,7 @@ impl Render for ThreadView {
         // The popover is placed from last frame's text positions; then start a fresh registry.
         let popover = self.render_popover(cx);
         let lightbox = self.render_lightbox(window, cx);
+        self.list_width = f32::from(self.list.viewport_bounds().size.width);
         self.registry.clear();
         let weak = cx.entity().downgrade();
         let following = self.list.is_following_tail() || self.list.is_scrolled_to_end() != Some(false);

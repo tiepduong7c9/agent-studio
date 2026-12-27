@@ -118,7 +118,7 @@ pub fn fetch_https(url: &str, max: u64) -> ReadResult {
     let out = Command::new("curl")
         .args(["--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https"])
         .args(["--max-time", &REMOTE_TIMEOUT.as_secs().to_string(), "--max-filesize", &max.to_string()])
-        .args(["--user-agent", "AgentStudio", "--output", "-", "--", url])
+        .args(["--user-agent", "Mozilla/5.0 (AgentStudio)", "--output", "-", "--", url])
         .stdin(Stdio::null())
         .output();
     match out {

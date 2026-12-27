@@ -453,6 +453,13 @@ impl Workspace {
         self.thread_view.update(cx, |tv, cx| tv.expand_all_tools(cx));
     }
 
+    /// Screenshot helper (M4): scroll up `scroll` px from the end and/or open
+    /// the gallery at image `lightbox`.
+    #[cfg(feature = "screenshot")]
+    pub fn demo_media(&mut self, scroll: Option<f32>, lightbox: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.thread_view.update(cx, |tv, cx| tv.demo_media(scroll, lightbox, window, cx));
+    }
+
     #[cfg(feature = "screenshot")]
     pub fn probe_thread_view(&self) -> Entity<ThreadView> {
         self.thread_view.clone()
@@ -461,6 +468,12 @@ impl Workspace {
     #[cfg(feature = "screenshot")]
     pub fn probe_items(&self) -> Vec<ThreadItem> {
         self.thread.thread_items().to_vec()
+    }
+
+    /// Probe: the open session's folder.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_cwd(&self) -> Option<String> {
+        self.selected_meta().map(|m| m.cwd.clone())
     }
 
     /// Probe: open the session called `name`; false if there is none.
@@ -830,6 +843,16 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
                 idle(&m.id);
             }
         }
+    }
+    // M4: a pasted image in a bubble, a tool screenshot, markdown images that
+    // load and one placeholder per reason (the fake adapter's "demo-images").
+    if let Ok(m) = c.create_session(cwd, Some("M4 images")) {
+        wait_ready(&m.id);
+        let png = studio_core::composer::base64_encode(&demo_png(160, 100));
+        let _ = c.prompt(&m.id, json!([{ "type": "image", "mimeType": "image/png", "data": png }, { "type": "text", "text": "What's in this picture?" }]));
+        idle(&m.id);
+        let _ = c.prompt_text(&m.id, "demo-images");
+        idle(&m.id);
     }
     if let Ok(m) = c.create_session(cwd, Some("M1 thread demo")) {
         wait_ready(&m.id);

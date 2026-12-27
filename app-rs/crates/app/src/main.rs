@@ -84,6 +84,19 @@ fn screenshot_after_delay(cx: &mut App) {
             Some((w, ws))
         });
         if let Some((w, ws)) = found {
+            // M4: AGENT_STUDIO_SCREENSHOT_SCROLL=<px> scrolls the thread up from the
+            // end; AGENT_STUDIO_SCREENSHOT_LIGHTBOX=<n> opens the gallery at image n.
+            let scroll = std::env::var("AGENT_STUDIO_SCREENSHOT_SCROLL").ok().and_then(|v| v.parse::<f32>().ok());
+            let lightbox = std::env::var("AGENT_STUDIO_SCREENSHOT_LIGHTBOX").ok().and_then(|v| v.parse::<usize>().ok());
+            if scroll.is_some() || lightbox.is_some() {
+                for _ in 0..6 {
+                    cx.update(|cx| {
+                        let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_media(scroll, lightbox, window, cx)));
+                        redraw(w, cx)
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                }
+            }
             if expand {
                 cx.update(|cx| {
                     ws.update(cx, |ws, cx| ws.demo_expand(cx));
@@ -215,7 +228,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards")) {
+        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media")) {
             probe::run(cx);
         }
     });

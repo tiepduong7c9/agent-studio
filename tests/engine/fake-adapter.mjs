@@ -15,6 +15,10 @@
 //   "demo-plan"   → an ExitPlanMode-style permission whose tool call carries the
 //                   plan as markdown, options without a reject kind
 //   "form"        → an AskUserQuestion-style form elicitation; replies with the answer
+//   "demo-images" → writes docs/shot.png and docs/diagram.svg into the session
+//                   folder, a tool call that returns a screenshot image block,
+//                   then markdown with images that load (file, svg, data:, https)
+//                   and ones that can't, one per placeholder reason (app-rs M4)
 //   anything else → replies "Echo: <text>" in two chunks
 // Every turn ends with SDK state notifications (running → idle) the way the
 // real adapter forwards them (`_claude/sdkMessage`), so status is authoritative.
@@ -28,6 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
+import zlib from 'node:zlib';
 import { AgentSideConnection, ndJsonStream } from '@agentclientprotocol/sdk';
 
 const MODES = {
@@ -106,6 +111,86 @@ async function demoTools(sessionId) {
   await tool('t-search', 'grep -rn "parse_line" src', 'search', text('src/parser.rs:2:pub fn parse_line(line: &str)\nsrc/main.rs:7:    parse_line(&l)'));
   await plan(['completed', 'completed', 'in_progress']);
   return 'Done: `parse_line` now ignores CRLF endings; one test still fails (see above).';
+}
+
+// A gradient PNG with a few bands (no image library: zlib + a CRC table).
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function demoPng(w, h, hue = 0) {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * 3 + 1);
+    for (let x = 0; x < w; x++) {
+      const band = Math.floor((x / w) * 6) % 2 === 0 ? 1 : 0.8;
+      raw[row + 1 + x * 3] = Math.round((40 + (x / w) * 180 + hue) % 256 * band);
+      raw[row + 2 + x * 3] = Math.round((60 + (y / h) * 150) * band);
+      raw[row + 3 + x * 3] = Math.round((200 - (x / w) * 80 + hue / 2) % 256);
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const DEMO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120" viewBox="0 0 360 120">
+<rect width="360" height="120" rx="10" fill="#1e2430"/>
+<rect x="20" y="35" width="90" height="50" rx="6" fill="#3a6ea5"/><text x="65" y="65" font-size="14" text-anchor="middle" fill="#fff" font-family="sans-serif">engine</text>
+<rect x="250" y="35" width="90" height="50" rx="6" fill="#4f8a5b"/><text x="295" y="65" font-size="14" text-anchor="middle" fill="#fff" font-family="sans-serif">app-rs</text>
+<path d="M115 60 H245" stroke="#c8ccd4" stroke-width="3" marker-end="url(#a)"/>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#c8ccd4"/></marker></defs>
+</svg>`;
+
+// The "demo-images" turn (app-rs M4): one image of each source and one per
+// placeholder reason.
+async function demoImages(sessionId, cwd) {
+  fs.mkdirSync(path.join(cwd, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, 'docs', 'shot.png'), demoPng(480, 270, 0));
+  fs.writeFileSync(path.join(cwd, 'docs', 'diagram.svg'), DEMO_SVG);
+  const toolCallId = 't-shot';
+  await update(sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Screenshot https://example.com', kind: 'fetch', status: 'pending' });
+  await sleep(20);
+  await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [
+    { type: 'content', content: { type: 'image', mimeType: 'image/png', data: demoPng(320, 200, 90).toString('base64') } },
+    { type: 'content', content: { type: 'text', text: 'Saved a 320×200 screenshot.' } },
+  ] });
+  const dot = demoPng(24, 24, 160).toString('base64');
+  return [
+    "Here's the screenshot I saved in the project:",
+    '',
+    '![Project screenshot](docs/shot.png)',
+    '',
+    'The architecture diagram (SVG): ![Architecture](docs/diagram.svg "Diagram") and a tiny data URI:',
+    '',
+    `![dot](data:image/png;base64,${dot})`,
+    '',
+    'From the web:',
+    '',
+    '![PNG transparency demo](https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png)',
+    '',
+    "These can't show:",
+    '',
+    '![a](http://example.com/x.png)',
+    '',
+    '![b](/etc/hosts.png)',
+    '',
+    '![c](~/x.png)',
+    '',
+    '![d](docs/missing.png)',
+  ].join('\n');
 }
 
 const agent = {
@@ -202,6 +287,8 @@ const agent = {
       reply = 'Titled.';
     } else if (text === 'demo-tools') {
       reply = await demoTools(sessionId);
+    } else if (text === 'demo-images') {
+      reply = await demoImages(sessionId, s.cwd);
     } else if (text === 'demo-plan') {
       const toolCallId = `plan-${randomUUID().slice(0, 8)}`;
       const plan = '## Plan: syntax highlighting\n\n1. Add `studio_core::highlight` (syntect, fancy-regex)\n2. Cache results per view; resume while streaming\n3. Colour tokens from `ui::theme`\n\n| Step | Risk |\n|---|---|\n| syntaxes | binary size |\n| streaming | re-highlight cost |';
