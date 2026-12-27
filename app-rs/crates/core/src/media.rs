@@ -126,7 +126,8 @@ fn is_data_image(s: &str) -> bool {
     let Some(comma) = rest.find(',') else { return false };
     let mut parts = rest[..comma].split(';');
     let sub = parts.next().unwrap_or("");
-    let ok = |p: &str, extra: &[char]| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || ".+-".contains(c) || extra.contains(&c));
+    let ok =
+        |p: &str, extra: &[char]| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || ".+-".contains(c) || extra.contains(&c));
     ok(sub, &[]) && parts.all(|p| ok(p, &['=']))
 }
 
@@ -246,7 +247,14 @@ pub struct ImageView {
 /// `ChatImage`: what to show for `src` once classified. `has_provider`: a
 /// file's root can be read (Electron: a workspace is open for it); `load`:
 /// how loading went.
-pub fn image_view(src: Option<&str>, alt: Option<&str>, title: Option<&str>, resolved: &ImageSrc, has_provider: bool, load: &Load) -> ImageView {
+pub fn image_view(
+    src: Option<&str>,
+    alt: Option<&str>,
+    title: Option<&str>,
+    resolved: &ImageSrc,
+    has_provider: bool,
+    load: &Load,
+) -> ImageView {
     let shown_src = match resolved {
         ImageSrc::Data { .. } => String::new(),
         ImageSrc::File { abs, .. } => abs.clone(),
@@ -456,7 +464,10 @@ mod tests {
     #[test]
     fn agent_roots_skip_covered_folders() {
         let allowed = vec!["/home/u/proj/sub".to_string(), "/srv/shared/".to_string(), String::new()];
-        assert_eq!(agent_roots("/home/u/.agent-studio/agents/x", &allowed, Some("/home/u/proj")), ["/home/u/.agent-studio/agents/x", "/srv/shared/"]);
+        assert_eq!(
+            agent_roots("/home/u/.agent-studio/agents/x", &allowed, Some("/home/u/proj")),
+            ["/home/u/.agent-studio/agents/x", "/srv/shared/"]
+        );
         // A task's cwd is a worktree under the agent's home: home is covered by nothing, but the root is under it.
         assert_eq!(agent_roots("/a/home", &[], Some("/a/home/work/t1")), ["/a/home"]);
         assert_eq!(agent_roots("/a/home", &[], Some("/a/home/")), Vec::<String>::new());

@@ -6,8 +6,8 @@
 use super::{ThreadEvent, ThreadView};
 use crate::images::{fit, ImageRef, Slot};
 use gpui::{
-    anchored, deferred, div, img, point, prelude::*, px, rgb, rgba, AnyElement, App, Context, KeyBinding, MouseButton, ObjectFit, SharedString,
-    Window,
+    anchored, deferred, div, img, point, prelude::*, px, rgb, rgba, AnyElement, App, Context, KeyBinding, MouseButton, ObjectFit,
+    SharedString, Window,
 };
 use studio_core::markdown;
 use studio_core::media::{image_view, lightbox_bar, lightbox_step, tool_image_urls, GalleryImage, ImageSrc, ImageSrcOptions, Load};
@@ -52,7 +52,11 @@ pub fn row_images(item: &ThreadItem, blocks: Option<&[markdown::Block]>, opts: &
         }
         ThreadItem::Tool { title, tool_kind, content, .. } => {
             let title = studio_core::cards::display_title(tool_kind.as_deref(), title);
-            tool_image_urls(content).iter().enumerate().map(|(i, u)| ImageRef::new(u, &format!("{title} — image {}", i + 1), "", opts)).collect()
+            tool_image_urls(content)
+                .iter()
+                .enumerate()
+                .map(|(i, u)| ImageRef::new(u, &format!("{title} — image {}", i + 1), "", opts))
+                .collect()
         }
         _ => Vec::new(),
     }
@@ -104,30 +108,37 @@ impl ThreadView {
         let id = SharedString::from(format!("img-{row}-{n}"));
         if let Some(p) = view.placeholder {
             let tip = p.tooltip.clone();
-            return div()
-                .id(id)
-                .flex()
-                .items_start()
-                .gap(px(6.))
-                .max_w_full()
-                .my(px(4.))
-                .px(px(9.))
-                .py(px(6.))
-                .border_1()
-                .border_dashed()
-                .border_color(rgb(BORDER))
-                .rounded(px(6.))
-                .text_size(px(12.))
-                .text_color(rgb(DIM))
-                .when_some(tip, |d, t| d.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(t.clone()).build(window, cx)))
-                .child(div().pt(px(1.)).child(icon("image-off", px(14.), rgb(DIM))))
+            // `inline-flex` in Electron: as wide as its text, not the row.
+            let wrap = div().flex().max_w_full();
+            return wrap
                 .child(
                     div()
+                        .id(id)
                         .flex()
-                        .flex_col()
-                        .min_w_0()
-                        .when_some(p.alt, |d, a| d.child(div().text_color(rgb(TEXT)).child(a)))
-                        .child(div().child(p.text)),
+                        .items_start()
+                        .gap(px(6.))
+                        .max_w_full()
+                        .my(px(4.))
+                        .px(px(9.))
+                        .py(px(6.))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(rgb(BORDER))
+                        .rounded(px(6.))
+                        .text_size(px(12.))
+                        .text_color(rgb(DIM))
+                        .when_some(tip, |d, t| {
+                            d.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(t.clone()).build(window, cx))
+                        })
+                        .child(div().pt(px(1.)).child(icon("image-off", px(14.), rgb(DIM))))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w_0()
+                                .when_some(p.alt, |d, a| d.child(div().text_color(rgb(TEXT)).child(a)))
+                                .child(div().child(p.text)),
+                        ),
                 )
                 .into_any_element();
         }
@@ -360,7 +371,9 @@ impl ThreadView {
             })
             .when(local, |d| {
                 let p = file_path.clone().unwrap_or_default();
-                d.child(action("lightbox-reveal", "folder-open", "Reveal").on_click(move |_, _, cx| cx.reveal_path(std::path::Path::new(&p))))
+                d.child(
+                    action("lightbox-reveal", "folder-open", "Reveal").on_click(move |_, _, cx| cx.reveal_path(std::path::Path::new(&p))),
+                )
             });
         let overlay = div()
             .id("lightbox")
@@ -381,33 +394,24 @@ impl ThreadView {
             .px(px(64.))
             .bg(rgba(0x000000d1))
             .cursor_default()
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
-                cx.stop_propagation();
-                this.close_gallery(window, cx);
-            }))
-            .child(picture)
-            .child(
-                div()
-                    .absolute()
-                    .top(px(14.))
-                    .right(px(14.))
-                    .child(round_button("lightbox-close", "x", 34.).on_click(cx.listener(|this, _, window, cx| this.close_gallery(window, cx)))),
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.close_gallery(window, cx);
+                }),
             )
+            .child(picture)
+            .child(div().absolute().top(px(14.)).right(px(14.)).child(
+                round_button("lightbox-close", "x", 34.).on_click(cx.listener(|this, _, window, cx| this.close_gallery(window, cx))),
+            ))
             .when(count > 1, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left(px(14.))
-                        .top(px(vh / 2. - 20.))
-                        .child(round_button("lightbox-prev", "chevron-left", 40.).on_click(cx.listener(|this, _, _, cx| this.step_gallery(false, cx)))),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .right(px(14.))
-                        .top(px(vh / 2. - 20.))
-                        .child(round_button("lightbox-next", "chevron-right", 40.).on_click(cx.listener(|this, _, _, cx| this.step_gallery(true, cx)))),
-                )
+                d.child(div().absolute().left(px(14.)).top(px(vh / 2. - 20.)).child(
+                    round_button("lightbox-prev", "chevron-left", 40.).on_click(cx.listener(|this, _, _, cx| this.step_gallery(false, cx))),
+                ))
+                .child(div().absolute().right(px(14.)).top(px(vh / 2. - 20.)).child(
+                    round_button("lightbox-next", "chevron-right", 40.).on_click(cx.listener(|this, _, _, cx| this.step_gallery(true, cx))),
+                ))
             })
             .child(bar);
         Some(deferred(anchored().position(point(px(0.), px(0.))).child(overlay)).with_priority(3).into_any_element())

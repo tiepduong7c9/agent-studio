@@ -487,7 +487,12 @@ impl Builder {
                     self.image -= 1;
                     self.link.pop();
                 } else if let Some((src, title, alt)) = self.img.take() {
-                    self.out.push(Block { body: Body::Image { src, alt, title }, quote: self.quote, indent: self.indent(), top: self.top + self.base });
+                    self.out.push(Block {
+                        body: Body::Image { src, alt, title },
+                        quote: self.quote,
+                        indent: self.indent(),
+                        top: self.top + self.base,
+                    });
                     self.after_img = true;
                 }
             }

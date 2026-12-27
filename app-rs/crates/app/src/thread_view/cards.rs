@@ -434,8 +434,11 @@ impl ThreadView {
             return c.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(logic::elicitation_resolved(r))).into_any_element();
         }
         let fields = logic::form_fields(&request);
-        let form =
-            self.forms.entry(request_id.clone()).or_insert_with(|| Form { values: FormValues::default(), inputs: HashMap::new(), subs: Vec::new() });
+        let form = self.forms.entry(request_id.clone()).or_insert_with(|| Form {
+            values: FormValues::default(),
+            inputs: HashMap::new(),
+            subs: Vec::new(),
+        });
         for f in fields.iter().filter(|f| f.kind == FieldKind::Text) {
             if !form.inputs.contains_key(&f.key) {
                 let ph = f.placeholder.clone().unwrap_or_default();

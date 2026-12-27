@@ -732,8 +732,7 @@ cargo test --workspace && echo \"ok: $(date)\" # run everything
 >    - [x] nested task
 >    - [ ] with `code` and a [link](https://example.com)";
 
-/// A small gradient PNG (stored, uncompressed) for the screenshot's pasted image.
-#[cfg(feature = "screenshot")]
+/// A gradient PNG (stored, uncompressed): the demo's pasted images, image tests.
 pub fn demo_png(w: u32, h: u32) -> Vec<u8> {
     fn crc32(data: &[u8]) -> u32 {
         let mut c = 0xffff_ffffu32;
@@ -849,7 +848,10 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
     if let Ok(m) = c.create_session(cwd, Some("M4 images")) {
         wait_ready(&m.id);
         let png = studio_core::composer::base64_encode(&demo_png(160, 100));
-        let _ = c.prompt(&m.id, json!([{ "type": "image", "mimeType": "image/png", "data": png }, { "type": "text", "text": "What's in this picture?" }]));
+        let _ = c.prompt(
+            &m.id,
+            json!([{ "type": "image", "mimeType": "image/png", "data": png }, { "type": "text", "text": "What's in this picture?" }]),
+        );
         idle(&m.id);
         let _ = c.prompt_text(&m.id, "demo-images");
         idle(&m.id);

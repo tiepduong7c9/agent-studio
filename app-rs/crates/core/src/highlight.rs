@@ -167,6 +167,12 @@ impl PartialEq for Highlight {
     }
 }
 
+/// Whether highlighting `text` can resume from `prev` (a streaming block that
+/// grew), i.e. only its new lines need parsing.
+pub fn resumes(prev: Option<&Highlight>, lang: &str, text: &str) -> bool {
+    prev.is_some_and(|p| p.lang == lang && p.resume.as_ref().is_some_and(|r| text.starts_with(&r.prefix)))
+}
+
 /// Highlight `text` as `lang`; `None` for an unknown language or a block too
 /// large to highlight. `prev` (an earlier result for a text this one extends)
 /// lets the work resume at its last complete line.

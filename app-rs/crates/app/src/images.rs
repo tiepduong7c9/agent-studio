@@ -52,8 +52,8 @@ impl ImageRef {
     }
 }
 
-/// SVGs are rendered at 2× so they stay sharp on Retina screens.
-const SVG_SCALE: f32 = 2.0;
+/// gpui rasterises SVGs at this scale (sharp on Retina) and draws them back at 1×.
+const SVG_SCALE: f32 = gpui::SMOOTH_SVG_SCALE_FACTOR;
 
 /// A decoded image and its natural size in logical pixels.
 #[derive(Clone)]
@@ -223,7 +223,7 @@ impl ImageStore {
 /// [`KEEP_RECENT`] stay, even over budget (they are likely on screen).
 pub fn victims(ready: &[(u64, usize, Duration)], used: usize, budget: usize) -> Vec<u64> {
     let mut idle: Vec<&(u64, usize, Duration)> = ready.iter().filter(|e| e.2 > KEEP_RECENT).collect();
-    idle.sort_by(|a, b| b.2.cmp(&a.2));
+    idle.sort_by_key(|e| std::cmp::Reverse(e.2));
     let mut used = used;
     let mut out = Vec::new();
     for (k, bytes, _) in idle {
@@ -282,7 +282,7 @@ pub fn decode(bytes: &[u8], mime: Option<&str>, svg: SvgRenderer) -> anyhow::Res
             decode_raster(bytes, f)
         }
         Some(f) => decode_raster(bytes, f),
-        None if looks_svg => Ok(Decoded::new(svg.render_single_frame(bytes, SVG_SCALE)?, SVG_SCALE)),
+        None if looks_svg => Ok(Decoded::new(svg.render_single_frame(bytes, 1.0)?, SVG_SCALE)),
         None => anyhow::bail!("unknown image format"),
     }
 }
@@ -297,7 +297,7 @@ fn decode_raster(bytes: &[u8], format: image::ImageFormat) -> anyhow::Result<Dec
         img = img.resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle);
     }
     let mut data = img.into_rgba8();
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     Ok(Decoded::new(Arc::new(RenderImage::new(vec![image::Frame::new(data)])), 1.0))

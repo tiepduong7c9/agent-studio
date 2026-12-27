@@ -610,7 +610,14 @@ async fn media_steps(p: &mut P, cx: &mut AsyncApp) {
             .map(|(_, r)| {
                 let slot = s.peek(r.key);
                 let load = slot.as_ref().map_or(studio_core::media::Load::Pending, |x| x.load());
-                let v = image_view(Some(&r.raw), Some(&r.alt), Some(&r.title), &r.src, s.loadable(&r.src) || !matches!(r.src, ImageSrc::File { .. }), &load);
+                let v = image_view(
+                    Some(&r.raw),
+                    Some(&r.alt),
+                    Some(&r.title),
+                    &r.src,
+                    s.loadable(&r.src) || !matches!(r.src, ImageSrc::File { .. }),
+                    &load,
+                );
                 (r.raw.chars().take(40).collect(), slot, v.placeholder.map(|p| p.text))
             })
             .collect()
@@ -670,11 +677,17 @@ async fn media_steps(p: &mut P, cx: &mut AsyncApp) {
     let opened = cx.update(|cx| p.w.update(cx, |_, window, cx| tv.update(cx, |tv, cx| tv.open_gallery_at(1, window, cx))).unwrap_or(false));
     p.wait(cx, 200).await;
     let count = cx.update(|cx| tv.read(cx).lightbox_state().map_or(0, |s| s.1));
-    p.check("MEDIA-005 lightbox opens at the 2nd image", opened && cx.update(|cx| tv.read(cx).lightbox_state().map(|s| s.0)) == Some(1), "");
+    p.check(
+        "MEDIA-005 lightbox opens at the 2nd image",
+        opened && cx.update(|cx| tv.read(cx).lightbox_state().map(|s| s.0)) == Some(1),
+        "",
+    );
     // Pasted + tool + shot + svg + dot (+ https when it loaded); failed and blocked ones are not in it.
     p.check("MEDIA-005 gallery = images that can show, in chat order", (5..=6).contains(&count), &format!("{count}"));
     p.expect(cx, "MEDIA-005 caption of the tool image", |_, cx| {
-        tv.read(cx).lightbox_state().is_some_and(|s| s.2 == format!("{} — image 1", studio_core::cards::display_title(Some("fetch"), "Screenshot https://example.com")))
+        tv.read(cx).lightbox_state().is_some_and(|s| {
+            s.2 == format!("{} — image 1", studio_core::cards::display_title(Some("fetch"), "Screenshot https://example.com"))
+        })
     });
     p.key(cx, "right");
     p.key(cx, "right");
@@ -691,5 +704,9 @@ async fn media_steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "MEDIA-005 the composer saw none of the keys", |p, cx| p.text(cx) == "draft");
     p.clear(cx);
     let used = cx.update(|cx| store.read(cx).used_bytes());
-    p.check("MEDIA cache holds the decoded images (bounded by the budget)", used > 0 && used < crate::images::CACHE_BUDGET, &format!("{used} bytes"));
+    p.check(
+        "MEDIA cache holds the decoded images (bounded by the budget)",
+        used > 0 && used < crate::images::CACHE_BUDGET,
+        &format!("{used} bytes"),
+    );
 }

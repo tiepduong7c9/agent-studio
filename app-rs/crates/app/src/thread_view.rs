@@ -24,11 +24,11 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use studio_core::media::ImageSrcOptions;
 use std::time::{Duration, Instant};
 use studio_core::cards::{plan_text, working_row, CardSection, ToolCard, WorkingRow};
 use studio_core::file_refs::{FileMatch, FileMatcher};
 use studio_core::markdown::{self, Block, Fragment, Link};
+use studio_core::media::ImageSrcOptions;
 use studio_core::selection::{SelPos, Selection};
 use studio_core::thread::{Delta, ThreadItem};
 use ui::assets::icon;
@@ -147,6 +147,21 @@ impl ThreadView {
         let list = ListState::new(0, ListAlignment::Top, px(600.));
         list.set_follow_mode(FollowMode::Tail);
         let images = cx.new(|_| ImageStore::new());
+        // Big code blocks are highlighted on a worker thread: redraw when one lands.
+        let highlights = HighlightCache::default();
+        let (wake_tx, mut wake_rx) = futures::channel::mpsc::unbounded::<()>();
+        highlights.set_waker(move || {
+            let _ = wake_tx.unbounded_send(());
+        });
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while wake_rx.next().await.is_some() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let weak = cx.entity().downgrade();
         list.set_scroll_handler(move |ev, _window, cx| {
             if ev.is_scrolled {
@@ -170,7 +185,7 @@ impl ThreadView {
             cwd: None,
             working: false,
             live: WorkingRow { show_working: false, live_thought: None },
-            highlights: HighlightCache::default(),
+            highlights,
             forms: HashMap::new(),
             debug: std::env::var_os("AGENT_STUDIO_DEBUG").is_some(),
             _subs: vec![cx.subscribe(&images, Self::image_loaded)],

@@ -13,7 +13,8 @@ fn fixture(name: &str) -> Value {
 }
 
 fn classify(src: &Value, opts: &Value) -> ImageSrc {
-    let extra: Vec<String> = opts["extraRoots"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let extra: Vec<String> =
+        opts["extraRoots"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let o = ImageSrcOptions { root: opts["root"].as_str(), cwd: opts["cwd"].as_str(), extra_roots: &extra };
     classify_image_src(src.as_str(), &o)
 }
