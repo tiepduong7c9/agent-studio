@@ -103,6 +103,53 @@ fn screenshot_after_delay(cx: &mut App) {
                     cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                 }
             }
+            // M5: AGENT_STUDIO_SCREENSHOT_M5=banner|pickers|link-menu|session-menu|palette|bookmarks.
+            if let Ok(m5) = std::env::var("AGENT_STUDIO_SCREENSHOT_M5") {
+                let tv = cx.update(|cx| ws.read(cx).probe_thread_view());
+                let composer = cx.update(|cx| ws.read(cx).probe_composer());
+                cx.update(|cx| {
+                    let _ = w.update(cx, |_, window, cx| match m5.as_str() {
+                        "banner" => {
+                            ws.update(cx, |ws, _| ws.probe_kill_daemon());
+                        }
+                        "pickers" => composer.update(cx, |c, cx| {
+                            c.probe_open_picker("model", window, cx);
+                            c.probe_open_flyout(cx);
+                        }),
+                        "link-menu" => {
+                            tv.update(cx, |tv, cx| tv.probe_right_click_link(window, cx));
+                        }
+                        "session-menu" => ws.update(cx, |ws, cx| {
+                            if let Some(sid) = ws.selected.clone() {
+                                ws.open_session_menu(sid, gpui::point(px(560.), px(40.)), window, cx);
+                            }
+                        }),
+                        "palette" => ws.update(cx, |ws, cx| ws.open_palette(window, cx)),
+                        "bookmarks" => tv.update(cx, |tv, cx| {
+                            // With AGENT_STUDIO_SCREENSHOT_SCROLL=<px> the thread is already scrolled up.
+                            tv.probe_scroll_up(0., cx);
+                            if let Some(spot) = tv.reading_spot() {
+                                tv.add_bookmark(spot, cx);
+                            }
+                        }),
+                        _ => {}
+                    });
+                    redraw(w, cx);
+                });
+                let settle = if m5 == "banner" { 2 } else { 5 };
+                for i in 0..settle {
+                    cx.background_executor().timer(std::time::Duration::from_millis(if m5 == "banner" { 120 } else { 250 })).await;
+                    cx.update(|cx| {
+                        if m5 == "bookmarks" && i == 2 {
+                            tv.update(cx, |tv, cx| {
+                                tv.probe_scroll_up(0., cx);
+                                tv.probe_open_marks(cx);
+                            });
+                        }
+                        redraw(w, cx)
+                    });
+                }
+            }
             if expand {
                 cx.update(|cx| {
                     ws.update(cx, |ws, cx| ws.demo_expand(cx));

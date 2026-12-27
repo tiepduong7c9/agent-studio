@@ -206,6 +206,14 @@ impl Composer {
         self.open_picker(which, at, window, cx);
     }
 
+    /// Screenshot: show the open picker's flyout.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_open_flyout(&mut self, cx: &mut Context<Self>) {
+        if let Some(m) = self.menu.as_ref().map(|m| m.menu.clone()) {
+            m.update(cx, |m, cx| m.open_first_submenu(cx));
+        }
+    }
+
     /// Probe: choose a row of the open picker by id, as a click would.
     #[cfg(feature = "screenshot")]
     pub fn probe_choose(&mut self, id: &str, cx: &mut Context<Self>) -> bool {

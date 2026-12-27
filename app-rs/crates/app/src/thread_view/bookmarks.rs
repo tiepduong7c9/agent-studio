@@ -184,7 +184,11 @@ impl ThreadView {
                     _ => None,
                 });
                 if let Some((off, u)) = url {
-                    let p = self.registry.position_of(ui::FragKey { row, frag: fi }, off).map(|(p, _)| p).unwrap_or_default();
+                    let p = self
+                        .registry
+                        .position_of(ui::FragKey { row, frag: fi }, off)
+                        .map(|(p, _)| p)
+                        .unwrap_or(gpui::point(px(780.), px(160.)));
                     self.open_link_menu(u.clone(), p, window, cx);
                     return Some(u);
                 }

@@ -513,6 +513,7 @@ impl Workspace {
                     .size_full()
                     .flex()
                     .justify_center()
+                    .items_start()
                     .pt(px(70.))
                     .bg(gpui::rgba(0x0000_0055))
                     .occlude()

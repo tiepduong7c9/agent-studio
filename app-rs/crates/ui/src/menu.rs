@@ -134,6 +134,12 @@ impl ContextMenu {
         out
     }
 
+    /// Open the first submenu (screenshots).
+    pub fn open_first_submenu(&mut self, cx: &mut Context<Self>) {
+        self.open_sub = self.items.iter().position(|i| matches!(i, MenuItem::Submenu { .. }));
+        cx.notify();
+    }
+
     pub fn submenu_open(&self) -> bool {
         self.open_sub.is_some()
     }
