@@ -4,6 +4,7 @@
 pub mod assets;
 pub mod code;
 pub mod markdown_view;
+pub mod menu;
 pub mod probe;
 pub mod selectable_text;
 pub mod theme;

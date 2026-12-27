@@ -8,6 +8,7 @@
 //! window level while a drag is in progress, so dragging outside the thread
 //! (or the window) keeps extending the selection.
 
+mod bookmarks;
 mod cards;
 mod media;
 
@@ -82,6 +83,11 @@ pub enum ThreadEvent {
     OpenImage(String),
     /// CHAT-021: quote the selected text into the composer.
     Mention(String),
+    /// CHAT-020
+    AddBookmark(studio_core::bookmarks::Bookmark),
+    RemoveBookmark(String),
+    /// A link-menu row was chosen (id, url) — for logs and probes.
+    LinkAction(String, String),
 }
 
 impl EventEmitter<ThreadEvent> for ThreadView {}
@@ -128,6 +134,10 @@ pub struct ThreadView {
     lightbox_focus: FocusHandle,
     /// The list's width last frame (image sizes; the list can't be asked mid-layout).
     list_width: f32,
+    /// CHAT-020
+    marks: bookmarks::BookmarkUi,
+    /// CHAT-010: the open link menu.
+    link_menu: Option<ui::menu::OpenMenu>,
     _subs: Vec<Subscription>,
     debug: bool,
 }
@@ -167,7 +177,7 @@ impl ThreadView {
             if ev.is_scrolled {
                 let _ = weak.update(cx, |this, cx| {
                     this.popover_hidden = true;
-                    cx.notify();
+                    this.on_scrolled(cx);
                 });
             }
         });
@@ -194,6 +204,8 @@ impl ThreadView {
             lightbox: None,
             lightbox_focus: cx.focus_handle(),
             list_width: 0.,
+            marks: bookmarks::BookmarkUi::default(),
+            link_menu: None,
         }
     }
 
@@ -326,6 +338,8 @@ impl ThreadView {
         self.forms.clear();
         self.lightbox = None;
         self.files = None;
+        self.marks = bookmarks::BookmarkUi::default();
+        self.link_menu = None;
         self.update_live();
         self.list.set_follow_mode(FollowMode::Tail);
         cx.notify();
@@ -376,6 +390,9 @@ impl ThreadView {
     pub fn apply(&mut self, items: &[ThreadItem], d: &Delta, cx: &mut Context<Self>) {
         if d.is_empty() {
             return;
+        }
+        if !self.marks.stored.is_empty() {
+            self.refresh_visible_bookmarks(items);
         }
         let t0 = Instant::now();
         let old_total = self.rows.len();
@@ -548,6 +565,8 @@ impl ThreadView {
     }
 
     fn clear_selection(&mut self, _: &ClearSelection, _: &mut Window, cx: &mut Context<Self>) {
+        // Esc also closes the bookmark list (CHAT-020).
+        self.marks.list_open = false;
         self.set_selection(None, cx);
     }
 
@@ -574,6 +593,21 @@ impl ThreadView {
         };
         self.dragging = ev.click_count <= 1;
         self.set_selection(Some(sel), cx);
+    }
+
+    /// CHAT-010 / WIN-014: a right-click on a web link opens the link menu;
+    /// anywhere else it falls through (no menu), as in Electron.
+    fn right_click(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.lightbox.is_some() {
+            return;
+        }
+        if let Some((pos, true)) = self.pos_at(ev.position) {
+            if let Some(Link::Url(u)) = self.fragments(pos.row).get(pos.frag).and_then(|f| f.link_at(pos.offset)) {
+                if host::opener::is_web_url(&u) {
+                    self.open_link_menu(u, ev.position, window, cx);
+                }
+            }
+        }
     }
 
     fn mouse_move(&mut self, ev: &MouseMoveEvent, bounds: gpui::Bounds<Pixels>, cx: &mut Context<Self>) {
@@ -728,6 +762,9 @@ impl ThreadView {
             ThreadItem::Error { .. } => Some(0x9c5a6e),
             _ => Some(FAINT),
         };
+        // CHAT-018: a bookmarked row shows a bookmark glyph in the gutter.
+        let marked = self.is_bookmarked(row.item.id());
+        let dot = if marked { None } else { dot };
         let pulse = matches!(&row.item, ThreadItem::Thought { id, .. } if self.live.live_thought.as_deref() == Some(id.as_str()));
         let user = matches!(row.item, ThreadItem::User { .. });
         div()
@@ -749,6 +786,7 @@ impl ThreadView {
                     dot.into_any_element()
                 })
             })
+            .when(marked, |d| d.child(div().absolute().left(px(13.)).top(px(9.)).child(icon("bookmark", px(12.), rgb(ACCENT)))))
             // User prompts sit on the right (CHAT-007).
             .when(user, |d| d.flex().justify_end())
             .child(if user { div().max_w(relative(0.85)).child(body).into_any_element() } else { body })
@@ -818,6 +856,8 @@ impl Render for ThreadView {
         self.registry.clear();
         let weak = cx.entity().downgrade();
         let following = self.list.is_following_tail() || self.list.is_scrolled_to_end() != Some(false);
+        let float = self.render_bookmark_float(cx);
+        let link_menu = self.link_menu.as_ref().map(|m| m.render());
 
         // Window-level mouse handling (so a drag can leave the thread).
         let mouse_layer = canvas(
@@ -827,6 +867,12 @@ impl Render for ThreadView {
                 window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
                     if phase.bubble() && ev.button == MouseButton::Left && bounds.contains(&ev.position) {
                         let _ = w.update(cx, |this, cx| this.mouse_down(ev, window, cx));
+                    }
+                });
+                let w = weak.clone();
+                window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
+                    if phase.bubble() && ev.button == MouseButton::Right && bounds.contains(&ev.position) {
+                        let _ = w.update(cx, |this, cx| this.right_click(ev, window, cx));
                     }
                 });
                 let w = weak.clone();
@@ -901,7 +947,9 @@ impl Render for ThreadView {
                     ),
                 )
             })
+            .children(float)
             .children(popover)
             .children(lightbox)
+            .children(link_menu)
     }
 }

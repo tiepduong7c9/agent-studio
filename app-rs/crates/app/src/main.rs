@@ -10,8 +10,10 @@
 //! Env: AGENT_STUDIO_ENGINE_DIR (default: <repo>/engine), AGENT_STUDIO_NODE.
 
 mod bench;
+mod chrome;
 mod composer;
 mod images;
+mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod thread_view;
@@ -34,6 +36,8 @@ pub struct Startup {
     pub sandbox: Option<Sandbox>,
     pub demo: bool,
     pub select_first: bool,
+    /// How to connect again after the transport drops (CHAT-003/005).
+    pub connector: engine_client::hub::Connector,
 }
 
 fn connect(args: &[String]) -> Result<Startup> {
@@ -45,13 +49,15 @@ fn connect(args: &[String]) -> Result<Startup> {
         let client = sb.connect("agent-studio-gpui")?;
         let engine_id = sb.info.as_ref().map(|i| i.version.clone()).unwrap_or_default();
         eprintln!("sandbox engine {engine_id} at {}", sb.root.display());
-        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first });
+        let connector = sb.connector("agent-studio-gpui");
+        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector });
     }
     let engine_dir = std::env::var_os("AGENT_STUDIO_ENGINE_DIR").map(PathBuf::from).unwrap_or_else(|| repo_root().join("engine"));
     let node = engine::find_node()?;
     let info = engine::connect_info(&node, &engine_dir)?;
     let client = Client::connect(&info.socket, "agent-studio-gpui")?;
-    Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first })
+    let connector = engine_client::hub::local_connector(node, engine_dir, "agent-studio-gpui");
+    Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first, connector })
 }
 
 /// AGENT_STUDIO_SCREENSHOT=<png> [AGENT_STUDIO_SCREENSHOT_DELAY_MS]: save the
@@ -205,6 +211,8 @@ fn main() {
         cx.background_executor().spawn(async { studio_core::highlight::warm_up() }).detach();
         apply_theme(cx);
         thread_view::bind_keys(cx);
+        ui::menu::bind_keys(cx);
+        crate::chrome::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(1100.), px(820.)));
@@ -212,7 +220,7 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M3)".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Agent Studio (GPUI, M5)".into()), ..Default::default() }),
                 focus: true,
                 ..Default::default()
             },
@@ -228,7 +236,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media")) {
+        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5")) {
             probe::run(cx);
         }
     });

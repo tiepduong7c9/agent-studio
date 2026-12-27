@@ -6,19 +6,23 @@
 //! quote) is `studio_core::composer`; this file only wires it to the view.
 
 use gpui::{
-    div, img, prelude::*, px, relative, rgb, App, ClipboardEntry, ClipboardItem, Context, Entity, EventEmitter, FontWeight, MouseButton,
-    SharedString, Subscription, Window,
+    div, img, prelude::*, pulsating_between, px, relative, rgb, Animation, AnimationExt, App, ClipboardEntry, ClipboardItem, Context,
+    Entity, EventEmitter, FontWeight, MouseButton, SharedString, Subscription, Window,
 };
 use gpui_component::input::{Enter, Escape, IndentInline, InputEvent, MoveDown, MoveUp, Textarea, TextareaState};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use studio_core::composer::{
     self as logic, apply_command, apply_mention, cmd_suggestions, complete_command, key_action, mention_query, mention_suggestions,
     prompt_blocks, quote_selection, submit_action, Attachment, Command, CommandChoice, Drafts, HistoryDir, HistoryNav, Key, KeyAction,
     KeyCtx, Popup, RecentCommands, SkillRef, Submit,
 };
+use studio_core::models::{MenuRow, ModelPicker, Picker, Toolbar};
 use studio_core::resume::{filter_conversations, is_session_id, resolve_resume_id, resume_detail, ResumeEntry, RESUME_MAX_ROWS};
+use ui::assets::icon;
+use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 use ui::theme::*;
 
 /// COMP-001: grows with the text up to ~200 px (9 lines), then scrolls.
@@ -35,6 +39,12 @@ pub enum ComposerEvent {
     LoadSkills,
     /// The /resume picker opened: list the conversations.
     LoadConversations,
+    /// MODEL-001: picked a permission mode.
+    SetMode(String),
+    /// MODEL-002: picked a model.
+    SetModel(String),
+    /// MODEL-004: picked an effort level.
+    SetEffort(String),
 }
 
 impl EventEmitter<ComposerEvent> for Composer {}
@@ -71,6 +81,10 @@ pub struct Composer {
     focused: bool,
     /// Text we put in the box ourselves: its Change event is not typing.
     programmatic: Option<String>,
+    /// MODEL-001…005: what the toolbar pickers show.
+    toolbar: Toolbar,
+    /// An open picker menu (tag: "mode" | "model" | "effort").
+    menu: Option<OpenMenu>,
     _subs: Vec<Subscription>,
 }
 
@@ -107,6 +121,8 @@ impl Composer {
             resume: None,
             focused: false,
             programmatic: None,
+            toolbar: Toolbar { placeholders: true, mode: None, model: None, effort: None },
+            menu: None,
             _subs: subs,
         }
     }
@@ -166,6 +182,86 @@ impl Composer {
             self.commands = commands.to_vec();
         }
         self.current_conversation = conversation;
+        cx.notify();
+    }
+
+    /// MODEL-001…005: the pickers' state (from `PickerState::toolbar`).
+    pub fn set_toolbar(&mut self, toolbar: Toolbar, cx: &mut Context<Self>) {
+        if self.toolbar != toolbar {
+            self.toolbar = toolbar;
+            cx.notify();
+        }
+    }
+
+    /// Probe: the open picker menu's tag and rows.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_menu(&self, cx: &App) -> Option<(String, Vec<String>, bool)> {
+        self.menu.as_ref().map(|m| (m.tag.clone(), m.menu.read(cx).labels(), m.menu.read(cx).submenu_open()))
+    }
+
+    /// Probe: open a picker as a click would ("mode" | "model" | "effort").
+    #[cfg(feature = "screenshot")]
+    pub fn probe_open_picker(&mut self, which: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let at = gpui::point(px(200.), window.viewport_size().height - px(60.));
+        self.open_picker(which, at, window, cx);
+    }
+
+    /// Probe: choose a row of the open picker by id, as a click would.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_choose(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let Some(m) = self.menu.as_ref().map(|m| m.menu.clone()) else { return false };
+        m.update(cx, |m, cx| m.choose(id, cx))
+    }
+
+    #[cfg(feature = "screenshot")]
+    pub fn toolbar(&self) -> &Toolbar {
+        &self.toolbar
+    }
+
+    fn open_picker(&mut self, which: &str, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = |p: &Picker| -> Vec<MenuItem> {
+            let mut v = vec![MenuItem::Label(p.title.into())];
+            v.extend(p.items.iter().map(row_item));
+            v
+        };
+        let items = match which {
+            "mode" => self.toolbar.mode.as_ref().map(rows),
+            "effort" => self.toolbar.effort.as_ref().map(rows),
+            "model" => match &self.toolbar.model {
+                Some(ModelPicker::Menu { title, items, primary, legacy, start_open, .. }) => {
+                    let by_id = |id: &String| items.iter().find(|r| &r.id == id).map(row_item);
+                    let mut v = vec![MenuItem::Label((*title).into())];
+                    v.extend(primary.iter().filter_map(by_id));
+                    if !legacy.is_empty() {
+                        v.push(MenuItem::Submenu {
+                            label: "More models".into(),
+                            items: legacy.iter().filter_map(by_id).collect(),
+                            start_open: *start_open,
+                            active: *start_open,
+                        });
+                    }
+                    Some(v)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(items) = items else { return };
+        let menu = OpenMenu::new(items, at, which, window, cx, |this: &mut Self, tag, ev, window, cx| {
+            if let MenuEvent::Chose(id) = ev {
+                let id = id.to_string();
+                cx.emit(match tag {
+                    "mode" => ComposerEvent::SetMode(id),
+                    "model" => ComposerEvent::SetModel(id),
+                    _ => ComposerEvent::SetEffort(id),
+                });
+            }
+            this.menu = None;
+            this.focus(window, cx);
+            cx.notify();
+        })
+        .above();
+        self.menu = Some(menu);
         cx.notify();
     }
 
@@ -665,6 +761,94 @@ impl Composer {
     }
 }
 
+fn row_item(r: &MenuRow) -> MenuItem {
+    MenuItem::action(r.id.clone(), r.name.clone()).checked(r.checked).description(r.description.clone())
+}
+
+impl Composer {
+    /// MODEL-001…005: placeholders, then the mode / model / effort dropdowns
+    /// (or the read-only model pill).
+    fn render_pickers(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let tb = &self.toolbar;
+        let chip = |id: &'static str, ic: &'static str, label: String, open: bool| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py(px(2.))
+                .rounded_md()
+                .text_color(rgb(DIM))
+                .cursor_pointer()
+                .when(open, |d| d.bg(rgb(BG)))
+                .hover(|d| d.bg(rgb(BG)).text_color(rgb(TEXT)))
+                .child(icon(ic, px(12.), rgb(DIM)))
+                .child(label)
+                .child(icon("chevron-down", px(11.), rgb(FAINT)))
+        };
+        let open = |tag: &str| self.menu.as_ref().is_some_and(|m| m.tag == tag);
+        let mut out = Vec::new();
+        if tb.placeholders {
+            for (ic, l) in [("zap", "Mode"), ("cpu", "Model")] {
+                out.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .text_color(rgb(FAINT))
+                        .child(icon(ic, px(12.), rgb(FAINT)))
+                        .child(l)
+                        .with_animation(
+                            SharedString::from(format!("ph-{l}")),
+                            Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.35, 0.8)),
+                            |d, t| d.opacity(t),
+                        )
+                        .into_any_element(),
+                );
+            }
+        }
+        if let Some(m) = &tb.mode {
+            out.push(
+                chip("picker-mode", "zap", m.label.clone(), open("mode"))
+                    .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| this.open_picker("mode", ev.position(), window, cx)))
+                    .into_any_element(),
+            );
+        }
+        match &tb.model {
+            Some(ModelPicker::Menu { label, .. }) => out.push(
+                chip("picker-model", "cpu", label.clone(), open("model"))
+                    .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| this.open_picker("model", ev.position(), window, cx)))
+                    .into_any_element(),
+            ),
+            Some(ModelPicker::Pill { label }) => out.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .text_color(rgb(DIM))
+                    .child(icon("cpu", px(12.), rgb(DIM)))
+                    .child(label.clone())
+                    .into_any_element(),
+            ),
+            None => {}
+        }
+        if let Some(e) = &tb.effort {
+            out.push(
+                chip("picker-effort", "gauge", e.label.clone(), open("effort"))
+                    .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| this.open_picker("effort", ev.position(), window, cx)))
+                    .into_any_element(),
+            );
+        }
+        if let Some(m) = &self.menu {
+            out.push(m.render());
+        }
+        out
+    }
+}
+
 fn tag(label: &'static str) -> gpui::Div {
     div().flex_none().px_1().rounded_sm().bg(rgb(SURFACE)).text_color(rgb(DIM)).text_size(px(10.5)).child(label)
 }
@@ -716,6 +900,7 @@ impl Render for Composer {
             .gap_2()
             .pt_1()
             .text_size(px(11.5))
+            .children(self.render_pickers(cx))
             .when_some(self.usage_pct, |d, pct| {
                 let color = if pct >= 90 {
                     RED

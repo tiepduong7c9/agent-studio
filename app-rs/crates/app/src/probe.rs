@@ -4,6 +4,8 @@
 //! sandbox engine. Prints one PASS/FAIL line per check and quits; exit code 1
 //! when anything failed.
 
+mod m5;
+
 use crate::composer::Composer;
 use crate::workspace::Workspace;
 use gpui::{AnyWindowHandle, App, AsyncApp, Entity, Keystroke, Modifiers};
@@ -128,6 +130,8 @@ pub fn run(cx: &mut App) {
             card_steps(&mut p, cx).await;
         } else if which == "media" {
             media_steps(&mut p, cx).await;
+        } else if which == "m5" {
+            m5::steps(&mut p, cx).await;
         } else {
             steps(&mut p, cx).await;
         }

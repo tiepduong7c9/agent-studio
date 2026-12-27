@@ -9,14 +9,20 @@ use crate::composer::{Composer, ComposerEvent};
 use crate::thread_view::{FileIndex, ThreadEvent, ThreadView};
 use crate::Startup;
 use engine_client::api::{Conversation, SkillRef};
+use engine_client::hub::{self, Connector, EngineStatus};
 use engine_client::sandbox::Sandbox;
 use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt;
-use gpui::{div, prelude::*, px, rgb, ClickEvent, Context, Entity, FontWeight, Hsla, SharedString, Window};
+use gpui::{div, prelude::*, px, rgb, ClickEvent, Context, Entity, Hsla, SharedString, Window};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use studio_core::bookmarks::{Bookmark, BookmarkStore};
+use studio_core::new_session::ProjectRef;
+use studio_core::overlay::LoadingOverlay;
 use studio_core::thread::{Delta, ThreadItem};
 use ui::theme::*;
 
@@ -28,25 +34,61 @@ pub enum Msg {
     /// MEDIA-003: an agent session's extra image folders.
     AgentRoots(String, Vec<String>),
     Error(String),
-    Disconnected,
+    /// The connection this generation of the client dropped (CHAT-005).
+    Disconnected(u64),
+    /// Reconnect attempt n started.
+    Attempt(u32),
+    Reconnected(Client),
+    /// Gave up after the last attempt.
+    Lost,
     Select(String),
     Skills(String, Vec<SkillRef>),
     Conversations(String, Vec<Conversation>),
+    /// SESS-001: `listProjects` for the New Session picker.
+    Projects(Vec<ProjectRef>),
+    /// A session action (restart / regenerate title) finished.
+    ActionDone(String),
+    /// SESS-009: the adapter restarted; re-attach.
+    Restarted(String),
+    /// UI-002
+    Toast(crate::chrome::ToastKind, String, Option<String>),
+    /// A new session was created: open it (SESS-001).
+    Created(String),
 }
 
 pub struct Workspace {
-    client: Client,
+    pub(crate) client: Client,
+    /// Bumped on every new client; a stale `Disconnected` is ignored.
+    client_gen: u64,
+    connector: Connector,
+    /// CHAT-005: the local host's transport health.
+    pub(crate) engine_status: EngineStatus,
+    reconnect_attempt: u32,
+    /// Set on quit: an in-flight reconnect loop stops.
+    quitting: Arc<AtomicBool>,
     engine_id: String,
     _sandbox: Option<Sandbox>,
-    tx: UnboundedSender<Msg>,
+    pub(crate) tx: UnboundedSender<Msg>,
     _sessions_sub: Subscription,
-    sessions: Vec<SessionMeta>,
-    selected: Option<String>,
+    pub(crate) sessions: Vec<SessionMeta>,
+    pub(crate) selected: Option<String>,
     session_sub: Option<Subscription>,
-    thread: SessionThread,
+    pub(crate) thread: SessionThread,
     thread_view: Entity<ThreadView>,
     composer: Entity<Composer>,
-    status: Option<String>,
+    /// UI-001: the latest app-level error (× dismisses it).
+    pub(crate) status: Option<String>,
+    /// CHAT-004
+    pub(crate) overlay: LoadingOverlay,
+    overlay_gen: u64,
+    /// A /resume was sent: the next `acp_reset` shows the overlay.
+    resume_pending: bool,
+    pub(crate) chrome: crate::chrome::Chrome,
+    /// CHAT-020, persisted as `agent-studio.bookmarks.json`.
+    bookmarks: BookmarkStore,
+    bookmarks_path: Option<std::path::PathBuf>,
+    /// The last link-menu action (probe).
+    pub(crate) last_link_action: Option<(String, String)>,
     select_first: bool,
     /// AGENT_STUDIO_SESSION=<name>: open the session with this name once it is listed (screenshots).
     select_name: Option<String>,
@@ -65,7 +107,24 @@ pub fn app_data_dir() -> Option<std::path::PathBuf> {
     Some(base.join("agent-studio-rs"))
 }
 
-fn bg_spawn(cx: &mut Context<Workspace>, f: impl FnOnce() + Send + 'static) {
+/// Follow a client: session-list pushes, and `Disconnected(gen)` when it drops.
+fn watch_client(client: &Client, tx: &UnboundedSender<Msg>, gen: u64) -> Subscription {
+    let t = tx.clone();
+    let sub = client.on_did_change_sessions(move |l| {
+        let _ = t.unbounded_send(Msg::Sessions(l));
+    });
+    let t = tx.clone();
+    client.on_close(move || {
+        let _ = t.unbounded_send(Msg::Disconnected(gen));
+    });
+    sub
+}
+
+pub fn now_ms_u64() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+pub(crate) fn bg_spawn(cx: &mut Context<Workspace>, f: impl FnOnce() + Send + 'static) {
     cx.background_executor().spawn(async move { f() }).detach();
 }
 
@@ -101,15 +160,7 @@ impl Workspace {
     pub fn new(s: Startup, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (tx, mut rx) = unbounded::<Msg>();
         let client = s.client;
-
-        let t = tx.clone();
-        let sessions_sub = client.on_did_change_sessions(move |l| {
-            let _ = t.unbounded_send(Msg::Sessions(l));
-        });
-        let t = tx.clone();
-        client.on_close(move || {
-            let _ = t.unbounded_send(Msg::Disconnected);
-        });
+        let sessions_sub = watch_client(&client, &tx, 0);
         {
             let (c, t) = (client.clone(), tx.clone());
             let demo = s.demo;
@@ -154,18 +205,39 @@ impl Workspace {
             ThreadEvent::OpenFile(f) => eprintln!("[open-file] {} ({})", f.rel, f.abs),
             ThreadEvent::OpenImage(p) => eprintln!("[open-file] {p}"),
             ThreadEvent::Mention(text) => this.composer.update(cx, |c, cx| c.mention(text, window, cx)),
+            ThreadEvent::AddBookmark(b) => this.add_bookmark(b.clone(), cx),
+            ThreadEvent::RemoveBookmark(id) => this.remove_bookmark(id, cx),
+            ThreadEvent::LinkAction(id, url) => {
+                if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
+                    eprintln!("[thread] link menu {id}: {url}");
+                }
+                this.last_link_action = Some((id.clone(), url.clone()));
+            }
         })
         .detach();
 
         // A sandbox (and its daemon) is removed when the app quits.
         cx.on_app_quit(|this, _| {
+            this.quitting.store(true, Ordering::SeqCst);
             drop(this._sandbox.take());
             async {}
         })
         .detach();
 
+        let bookmarks_path = match &s.sandbox {
+            Some(sb) => Some(sb.root.join("agent-studio.bookmarks.json")),
+            None => app_data_dir().map(|d| d.join("agent-studio.bookmarks.json")),
+        };
+        let bookmarks =
+            bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| BookmarkStore::from_json(&s)).unwrap_or_default();
+
         Workspace {
             client,
+            client_gen: 0,
+            connector: s.connector,
+            engine_status: EngineStatus::Connected,
+            reconnect_attempt: 0,
+            quitting: Arc::new(AtomicBool::new(false)),
             engine_id: s.engine_id,
             _sandbox: s.sandbox,
             tx,
@@ -177,6 +249,13 @@ impl Workspace {
             thread_view,
             composer,
             status: None,
+            overlay: LoadingOverlay::default(),
+            overlay_gen: 0,
+            resume_pending: false,
+            chrome: crate::chrome::Chrome::default(),
+            bookmarks,
+            bookmarks_path,
+            last_link_action: None,
             select_first: s.select_first,
             select_name: std::env::var("AGENT_STUDIO_SESSION").ok(),
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
@@ -184,6 +263,12 @@ impl Workspace {
     }
 
     fn push_delta(&mut self, d: Delta, cx: &mut Context<Self>) {
+        // CHAT-004 after /resume: the reset that starts the replay covers the thread.
+        if self.resume_pending && d.removed.start == 0 && self.thread.thread_items().is_empty() {
+            self.resume_pending = false;
+            self.show_overlay(cx);
+        }
+        self.overlay.observe(self.thread.thread_items().len(), now_ms_u64());
         let working = self.thread.claude_status.as_deref() == Some("working");
         let items = self.thread.thread_items();
         self.thread_view.update(cx, |tv, cx| {
@@ -207,7 +292,254 @@ impl Workspace {
         let (working, waiting) = (status == Some("working"), status == Some("waiting"));
         let pct = t.usage.and_then(|u| u.percent());
         let (commands, conv) = (t.commands.clone(), t.acp_session_id.clone());
-        self.composer.update(cx, |c, cx| c.set_state(working, waiting, pct, &commands, conv, cx));
+        let toolbar = t.pickers.toolbar();
+        self.composer.update(cx, |c, cx| {
+            c.set_state(working, waiting, pct, &commands, conv, cx);
+            c.set_toolbar(toolbar, cx);
+        });
+    }
+
+    // ── CHAT-003/005: reconnect and resync ───────────────────────────────────
+
+    /// The transport dropped: retry with Electron's backoff on a background thread.
+    fn start_reconnect(&mut self, cx: &mut Context<Self>) {
+        if self.engine_status == EngineStatus::Reconnecting {
+            return;
+        }
+        self.engine_status = EngineStatus::Reconnecting;
+        self.reconnect_attempt = 0;
+        let (connect, t, quitting) = (self.connector.clone(), self.tx.clone(), self.quitting.clone());
+        std::thread::Builder::new()
+            .name("engine-reconnect".into())
+            .spawn(move || {
+                let t2 = t.clone();
+                let q = quitting.clone();
+                let got = hub::reconnect(
+                    &*connect,
+                    |d| {
+                        // Sleep in slices so quitting stops the loop promptly.
+                        let end = std::time::Instant::now() + d;
+                        while std::time::Instant::now() < end {
+                            if q.load(Ordering::SeqCst) {
+                                return false;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(50));
+                        }
+                        true
+                    },
+                    hub::jitter_ms,
+                    |n| {
+                        let _ = t2.unbounded_send(Msg::Attempt(n));
+                    },
+                );
+                let _ = t.unbounded_send(match got {
+                    Some(c) => Msg::Reconnected(c),
+                    None if quitting.load(Ordering::SeqCst) => return,
+                    None => Msg::Lost,
+                });
+            })
+            .ok();
+        cx.notify();
+    }
+
+    /// A fresh connection: re-wire the session list, re-list, and resync the
+    /// open session (ENGINE-PROTOCOL §1.5).
+    fn reconnected(&mut self, client: Client, cx: &mut Context<Self>) {
+        self.client_gen += 1;
+        self._sessions_sub = watch_client(&client, &self.tx, self.client_gen);
+        self.client = client;
+        self.engine_status = EngineStatus::Connected;
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            if let Ok(l) = c.list_sessions() {
+                let _ = t.unbounded_send(Msg::Sessions(l));
+            }
+        });
+        if let Some(sid) = self.selected.clone() {
+            self.resync(sid, cx);
+        }
+    }
+
+    /// Re-subscribe and re-snapshot the open session; the snapshot re-seats
+    /// the thread (CHAT-003), buffered live events are deduped by seq.
+    fn resync(&mut self, sid: String, cx: &mut Context<Self>) {
+        if self.selected.as_deref() != Some(sid.as_str()) {
+            return;
+        }
+        self.thread.begin_resync();
+        self.attach(sid, cx);
+    }
+
+    /// The attach protocol: subscribe, then snapshot (the thread buffers live events until it lands).
+    fn attach(&mut self, sid: String, cx: &mut Context<Self>) {
+        self.session_sub = None;
+        let t = self.tx.clone();
+        let s2 = sid.clone();
+        self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
+            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev));
+        }));
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            let m = match c.snapshot(&sid) {
+                Ok(s) => Msg::Snapshot(sid, s.map(Box::new)),
+                Err(e) => Msg::Error(e.message),
+            };
+            let _ = t.unbounded_send(m);
+        });
+    }
+
+    // ── CHAT-004: loading overlay ────────────────────────────────────────────
+
+    fn show_overlay(&mut self, cx: &mut Context<Self>) {
+        let n = self.thread.thread_items().len();
+        self.overlay.show(now_ms_u64(), n);
+        self.overlay_gen += 1;
+        let gen = self.overlay_gen;
+        cx.spawn(async move |this, cx| loop {
+            let wait = this.update(cx, |this, _| (this.overlay_gen == gen).then(|| this.overlay.next_check_in(now_ms_u64())).flatten());
+            let Ok(Some(ms)) = wait else { break };
+            cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
+            let shown = this.update(cx, |this, cx| {
+                let shown = this.overlay.tick(now_ms_u64());
+                if !shown {
+                    cx.notify();
+                }
+                shown
+            });
+            if !matches!(shown, Ok(true)) {
+                break;
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    // ── CHAT-020: bookmarks ──────────────────────────────────────────────────
+
+    fn push_bookmarks(&mut self, cx: &mut Context<Self>) {
+        let list = self.selected.as_deref().map(|s| self.bookmarks.get(s).to_vec()).unwrap_or_default();
+        let items = self.thread.thread_items();
+        self.thread_view.update(cx, |tv, cx| tv.set_bookmarks(list, items, cx));
+    }
+
+    fn save_bookmarks(&self) {
+        if let Some(p) = &self.bookmarks_path {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            // Atomic: temp file + rename (PLAN §2.4).
+            let tmp = p.with_extension("json.tmp");
+            if std::fs::write(&tmp, self.bookmarks.to_json()).is_ok() {
+                let _ = std::fs::rename(&tmp, p);
+            }
+        }
+    }
+
+    fn add_bookmark(&mut self, b: Bookmark, cx: &mut Context<Self>) {
+        let Some(sid) = self.selected.clone() else { return };
+        let order: HashMap<String, usize> = self.thread.thread_items().iter().enumerate().map(|(i, it)| (it.id().to_string(), i)).collect();
+        self.bookmarks.add(&sid, b, &order);
+        self.save_bookmarks();
+        self.push_bookmarks(cx);
+    }
+
+    fn remove_bookmark(&mut self, item_id: &str, cx: &mut Context<Self>) {
+        let Some(sid) = self.selected.clone() else { return };
+        self.bookmarks.remove(&sid, item_id);
+        self.save_bookmarks();
+        self.push_bookmarks(cx);
+    }
+
+    // ── session actions (SESS-006…011) ───────────────────────────────────────
+
+    pub(crate) fn rename_session(&mut self, sid: String, name: String, cx: &mut Context<Self>) {
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            if let Err(e) = c.rename(&sid, &name) {
+                let _ = t.unbounded_send(Msg::Error(e.message));
+            }
+        });
+    }
+
+    pub(crate) fn regenerate_title(&mut self, sid: String, cx: &mut Context<Self>) {
+        if self.chrome.busy.contains_key(&sid) {
+            return;
+        }
+        self.chrome.busy.insert(sid.clone(), "generating title");
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            match c.regenerate_title(&sid) {
+                Err(e) => {
+                    let _ = t.unbounded_send(Msg::Error(e.message));
+                }
+                // Electron stays silent here; a toast says why nothing changed.
+                Ok(None) => {
+                    let _ = t.unbounded_send(Msg::Toast(
+                        crate::chrome::ToastKind::Warn,
+                        "Couldn't generate a title".into(),
+                        Some("The engine returned no title: no Claude credentials on this host, an empty conversation, or the request failed.".into()),
+                    ));
+                }
+                Ok(Some(_)) => {}
+            }
+            let _ = t.unbounded_send(Msg::ActionDone(sid));
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn restart_session(&mut self, sid: String, cx: &mut Context<Self>) {
+        if self.chrome.busy.contains_key(&sid) {
+            return;
+        }
+        self.chrome.busy.insert(sid.clone(), "restarting");
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            match c.restart(&sid) {
+                Ok(_) => {
+                    let _ = t.unbounded_send(Msg::Restarted(sid.clone()));
+                }
+                Err(e) => {
+                    let _ = t.unbounded_send(Msg::Error(e.message));
+                }
+            }
+            let _ = t.unbounded_send(Msg::ActionDone(sid));
+        });
+        cx.notify();
+    }
+
+    /// SESS-011 (after the confirm dialog).
+    pub(crate) fn delete_session(&mut self, sid: String, cx: &mut Context<Self>) {
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            if let Err(e) = c.kill(&sid) {
+                let _ = t.unbounded_send(Msg::Error(e.message));
+            }
+        });
+    }
+
+    /// SESS-001/002: create a session in `cwd` and open it.
+    pub(crate) fn create_session_at(&mut self, cwd: String, cx: &mut Context<Self>) {
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || match c.create_session(&cwd, None) {
+            Ok(m) => {
+                let _ = t.unbounded_send(Msg::Created(m.id));
+            }
+            Err(e) => {
+                let _ = t.unbounded_send(Msg::Error(e.message));
+            }
+        });
+    }
+
+    /// The New Session picker needs the host's projects.
+    pub(crate) fn load_projects(&mut self, cx: &mut Context<Self>) {
+        let (c, t) = (self.client.clone(), self.tx.clone());
+        bg_spawn(cx, move || {
+            let _ = t.unbounded_send(Msg::Projects(c.list_projects().unwrap_or_default()));
+        });
+    }
+
+    pub(crate) fn selected_meta_pub(&self) -> Option<&SessionMeta> {
+        self.selected_meta()
     }
 
     fn composer_event(&mut self, ev: &ComposerEvent, cx: &mut Context<Self>) {
@@ -229,7 +561,38 @@ impl Workspace {
                     let _ = t.unbounded_send(Msg::Error(e.message));
                 }
             }),
+            ComposerEvent::SetMode(id) => {
+                // MODEL-001: optimistic label, then tell the engine.
+                self.thread.pickers.set_mode_local(id);
+                self.sync_composer(cx);
+                let id = id.clone();
+                bg_spawn(cx, move || {
+                    if let Err(e) = c.set_mode(&sid, &id) {
+                        let _ = t.unbounded_send(Msg::Error(e.message));
+                    }
+                });
+            }
+            ComposerEvent::SetModel(id) => {
+                // MODEL-002: the label changes when the engine confirms (acp_model).
+                self.thread.pickers.set_model_local(id);
+                let id = id.clone();
+                bg_spawn(cx, move || {
+                    if let Err(e) = c.set_model(&sid, &id) {
+                        let _ = t.unbounded_send(Msg::Error(e.message));
+                    }
+                });
+            }
+            ComposerEvent::SetEffort(id) => {
+                self.thread.pickers.set_effort_local(id);
+                let id = id.clone();
+                bg_spawn(cx, move || {
+                    if let Err(e) = c.set_effort(&sid, &id) {
+                        let _ = t.unbounded_send(Msg::Error(e.message));
+                    }
+                });
+            }
             ComposerEvent::Resume(id) => {
+                self.resume_pending = true;
                 self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
                 let id = id.clone();
                 bg_spawn(cx, move || {
@@ -256,16 +619,12 @@ impl Workspace {
     fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
             match &msg {
-                Msg::Sessions(l) => eprintln!("[ui] sessions: {}", l.len()),
                 Msg::Event(s, e) => eprintln!("[ui] event {s}: {}", e["type"]),
                 Msg::Snapshot(s, snap) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
-                Msg::Files(s, f) => eprintln!("[ui] files {s}: {} under {}", f.files.len(), f.root),
-                Msg::AgentRoots(s, r) => eprintln!("[ui] agent roots {s}: {r:?}"),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
-                Msg::Disconnected => eprintln!("[ui] disconnected"),
-                Msg::Select(s) => eprintln!("[ui] select {s}"),
-                Msg::Skills(s, l) => eprintln!("[ui] skills {s}: {}", l.len()),
-                Msg::Conversations(s, l) => eprintln!("[ui] conversations {s}: {}", l.len()),
+                Msg::Attempt(n) => eprintln!("[ui] reconnect attempt {n}"),
+                Msg::Disconnected(g) => eprintln!("[ui] disconnected (client {g})"),
+                _ => {}
             }
         }
         match msg {
@@ -278,6 +637,21 @@ impl Workspace {
                 self.sessions = list;
                 let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
                 self.composer.update(cx, |c, _| c.prune_drafts(&live));
+                // SESS-013 (bookmarks part): only from a live engine list.
+                if self.engine_status == EngineStatus::Connected {
+                    let before = self.bookmarks.clone();
+                    self.bookmarks.prune(&live);
+                    if before != self.bookmarks {
+                        self.save_bookmarks();
+                    }
+                }
+                // The open session was deleted: close its chat (SESS-011).
+                if self.selected.as_ref().is_some_and(|s| !live.contains(s)) {
+                    self.selected = None;
+                    self.session_sub = None;
+                    self.thread = SessionThread::new();
+                    self.composer.update(cx, |c, cx| c.set_session(None, window, cx));
+                }
                 if self.select_first && self.selected.is_none() {
                     if let Some(first) = self.sessions.first().map(|m| m.id.clone()) {
                         self.select_first = false;
@@ -307,13 +681,41 @@ impl Workspace {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match snap {
                         Some(s) => {
+                            let loading = s.loading.unwrap_or(false);
                             let d = self.thread.apply_snapshot(*s);
                             self.push_delta(d, cx);
+                            // CHAT-004: a resumed / reconnected conversation is replaying.
+                            if loading {
+                                self.show_overlay(cx);
+                            }
+                            self.push_bookmarks(cx);
                         }
                         None => self.status = Some("Session not found".into()),
                     }
                     self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
                 }
+            }
+            Msg::Disconnected(gen) if gen == self.client_gen => {
+                self.session_sub = None;
+                self.start_reconnect(cx);
+            }
+            Msg::Disconnected(_) => {}
+            Msg::Attempt(n) => self.reconnect_attempt = n,
+            Msg::Reconnected(c) => self.reconnected(c, cx),
+            Msg::Lost => self.engine_status = EngineStatus::Lost,
+            Msg::Projects(p) => {
+                if let Some(pal) = self.chrome.palette.clone() {
+                    pal.update(cx, |pal, cx| pal.set_projects(p, cx));
+                }
+            }
+            Msg::ActionDone(sid) => {
+                self.chrome.busy.remove(&sid);
+            }
+            Msg::Restarted(sid) => self.resync(sid, cx),
+            Msg::Toast(kind, text, details) => self.chrome.toast(kind, text, details, cx),
+            Msg::Created(sid) => {
+                self.named = true;
+                self.select(sid, window, cx);
             }
             Msg::Files(sid, index) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
@@ -326,7 +728,6 @@ impl Workspace {
                 }
             }
             Msg::Error(e) => self.status = Some(e),
-            Msg::Disconnected => self.status = Some("Disconnected from the engine (no auto-reconnect yet)".into()),
             // The demo's default session, unless one was asked for by name.
             Msg::Select(sid) if !self.named => self.select(sid, window, cx),
             Msg::Select(_) => {}
@@ -358,21 +759,12 @@ impl Workspace {
             tv.clear(cx);
             tv.set_cwd(cwd.clone(), cx);
         });
-        let t = self.tx.clone();
-        let s2 = sid.clone();
-        self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
-            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev));
-        }));
         self.selected = Some(sid.clone());
-        let (c, t) = (self.client.clone(), self.tx.clone());
-        let s3 = sid.clone();
-        bg_spawn(cx, move || {
-            let m = match c.snapshot(&s3) {
-                Ok(s) => Msg::Snapshot(s3, s.map(Box::new)),
-                Err(e) => Msg::Error(e.message),
-            };
-            let _ = t.unbounded_send(m);
-        });
+        self.overlay.hide();
+        self.resume_pending = false;
+        self.chrome.renaming = None;
+        self.attach(sid.clone(), cx);
+        self.push_bookmarks(cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
         if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {
@@ -428,16 +820,9 @@ impl Workspace {
         });
     }
 
-    fn new_session(&mut self, cx: &mut Context<Self>) {
-        let cwd = self.selected_meta().map(|m| m.cwd.clone()).unwrap_or_else(|| "~".into());
-        let (c, t) = (self.client.clone(), self.tx.clone());
-        bg_spawn(cx, move || {
-            if let Err(e) = c.create_session(&cwd, None) {
-                let _ = t.unbounded_send(Msg::Error(e.message));
-            }
-        });
-        self.select_first = true;
-        self.selected = None;
+    /// SESS-001: "+ New" opens the New Session picker.
+    fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette(window, cx);
     }
 
     /// Screenshot helper: select from the last markdown reply's last blocks
@@ -612,10 +997,15 @@ impl Workspace {
                     .px_3()
                     .py_2()
                     .child(div().text_color(rgb(DIM)).text_size(px(11.)).child("SESSIONS"))
-                    .child(button("new", "+ New", ACCENT).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_session(cx)))),
+                    .child(
+                        button("new", "+ New", ACCENT)
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.new_session(window, cx))),
+                    ),
             )
             .child(div().id("sessions-scroll").flex_1().overflow_y_scroll().children(self.sessions.iter().map(|m| {
                 let sid = m.id.clone();
+                let sid_menu = m.id.clone();
+                let busy = self.chrome.busy.get(&m.id).map(|b| format!("{b}…"));
                 let selected = self.selected.as_ref() == Some(&m.id);
                 let dot = match (m.status.as_str(), m.claude_status.as_deref()) {
                     (_, Some("waiting")) => ORANGE,
@@ -635,16 +1025,20 @@ impl Workspace {
                     .when(selected, |d| d.bg(rgb(SURFACE)))
                     .hover(|d| d.bg(rgb(0x262637)))
                     .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
-                    .child(
-                        div().flex().flex_col().overflow_hidden().child(div().truncate().child(m.name.clone())).child(
-                            div()
-                                .truncate()
-                                .text_size(px(11.))
-                                .text_color(rgb(DIM))
-                                .child(format!("{folder} · {}", m.claude_status.as_deref().unwrap_or(&m.status))),
-                        ),
-                    )
+                    .child(div().flex().flex_col().overflow_hidden().child(div().truncate().child(m.name.clone())).child(
+                        div().truncate().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
+                            "{folder} · {}",
+                            busy.unwrap_or_else(|| m.claude_status.clone().unwrap_or_else(|| m.status.clone()))
+                        )),
+                    ))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.select(sid.clone(), window, cx)))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_session_menu(sid_menu.clone(), ev.position, window, cx);
+                        }),
+                    )
             })))
             .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(FAINT)).child(format!("engine {}", self.engine_id)))
     }
@@ -875,26 +1269,22 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
     None
 }
 
+impl Workspace {
+    pub(crate) fn composer_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected.is_some() {
+            self.composer.update(cx, |c, cx| c.focus(window, cx));
+        }
+    }
+}
+
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let meta = self.selected_meta().cloned();
-        let header =
-            div().flex().items_center().justify_between().px_5().py_2().border_b_1().border_color(rgb(SURFACE)).child(match &meta {
-                Some(m) => div().flex().flex_col().child(div().font_weight(FontWeight::BOLD).child(m.name.clone())).child(
-                    div().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
-                        "{} · {}",
-                        m.cwd,
-                        self.thread.claude_status.as_deref().unwrap_or(&m.status)
-                    )),
-                ),
-                None => div().text_color(rgb(DIM)).child("Select a session"),
-            });
-
+        let items_empty = self.thread.thread_items().is_empty();
         let thread = if self.selected.is_none() {
             div().flex_1().into_any_element()
-        } else if !self.thread.has_snapshot || (self.thread.loading && self.thread.thread_items().is_empty()) {
+        } else if items_empty && (!self.thread.has_snapshot || self.thread.loading) && !self.overlay.is_shown() {
             div().flex_1().p_5().text_color(rgb(DIM)).child("Loading…").into_any_element()
-        } else if self.thread.thread_items().is_empty() {
+        } else if items_empty && !self.overlay.is_shown() {
             // CHAT-006
             div()
                 .flex_1()
@@ -914,18 +1304,67 @@ impl Render for Workspace {
         } else {
             div().flex().flex_col().flex_1().min_h_0().child(self.thread_view.clone()).into_any_element()
         };
+        let title = self.render_title_bar(cx);
+        let banners = self.render_banners(cx);
+        let overlay = self.render_overlay();
+        let toasts = self.render_toasts(cx);
+        let modal = self.render_modal(cx);
+        let menu = self.render_menu();
 
-        div().flex().size_full().bg(rgb(BG)).text_color(rgb(TEXT)).text_size(px(13.5)).child(self.render_sessions(cx)).child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(header)
-                .when_some(self.status.clone(), |d, s| d.child(div().px_5().py_1().bg(rgb(0x45273a)).text_color(rgb(RED)).child(s)))
-                .child(thread)
-                .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
-        )
+        div()
+            .relative()
+            .flex()
+            .size_full()
+            .bg(rgb(BG))
+            .text_color(rgb(TEXT))
+            .text_size(px(13.5))
+            .child(self.render_sessions(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(title)
+                    .children(banners)
+                    .child(div().relative().flex().flex_col().flex_1().min_h_0().child(thread).children(overlay))
+                    .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
+            )
+            .children(toasts)
+            .children(modal)
+            .children(menu)
+    }
+}
+
+/// M5 probe / screenshot hooks.
+#[cfg(feature = "screenshot")]
+impl Workspace {
+    /// Kill the sandbox daemon hard (SIGKILL), like a crash.
+    pub fn probe_kill_daemon(&mut self) -> bool {
+        match self._sandbox.as_mut() {
+            Some(sb) => {
+                sb.kill_daemon();
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn probe_toast(&mut self, text: &str, details: Option<&str>, cx: &mut Context<Self>) {
+        self.chrome.toast(crate::chrome::ToastKind::Info, text.into(), details.map(str::to_string), cx);
+    }
+
+    pub fn probe_error_dialog(&mut self, message: &str, cx: &mut Context<Self>) {
+        self.chrome.dialog = Some(crate::chrome::Dialog::Error { message: message.into() });
+        cx.notify();
+    }
+
+    pub fn probe_bookmarks_file(&self) -> String {
+        self.bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default()
+    }
+
+    pub fn probe_composer_event(&mut self, ev: ComposerEvent, cx: &mut Context<Self>) {
+        self.composer_event(&ev, cx);
     }
 }

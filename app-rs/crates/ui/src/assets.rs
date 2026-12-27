@@ -13,8 +13,17 @@ macro_rules! icons {
 }
 
 icons!(
+    "arrow-down",
+    "bookmark",
+    "bookmark-check",
+    "bookmark-plus",
     "brain",
     "brain-circuit",
+    "ellipsis",
+    "folder",
+    "plus",
+    "unplug",
+    "zap",
     "check",
     "chevron-left",
     "chevron-down",

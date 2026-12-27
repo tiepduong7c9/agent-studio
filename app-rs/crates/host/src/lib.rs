@@ -5,3 +5,5 @@
 //! next to [`media::LocalFs`]; [`media::fetch_https`] loads web images.
 
 pub mod media;
+
+pub mod opener;
