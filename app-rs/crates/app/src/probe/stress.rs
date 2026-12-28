@@ -31,7 +31,7 @@ impl P {
     }
 
     /// One wheel notch at `at`: positive `dy` scrolls up (towards older rows).
-    async fn wheel(&self, cx: &mut AsyncApp, at: Point<Pixels>, dy: f32) {
+    pub(super) async fn wheel(&self, cx: &mut AsyncApp, at: Point<Pixels>, dy: f32) {
         self.mouse_move(cx, at, None);
         self.dispatch(
             cx,

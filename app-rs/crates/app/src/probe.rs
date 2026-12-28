@@ -4,6 +4,7 @@
 //! sandbox engine. Prints one PASS/FAIL line per check and quits; exit code 1
 //! when anything failed.
 
+mod agents;
 mod load;
 mod m5;
 mod roster;
@@ -139,6 +140,8 @@ pub fn run(cx: &mut App) {
             load::steps(&mut p, cx).await;
         } else if which == "roster" {
             roster::steps(&mut p, cx).await;
+        } else if which == "agents" {
+            agents::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {

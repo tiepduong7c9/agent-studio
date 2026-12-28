@@ -335,6 +335,12 @@ impl ThreadView {
         (self.cwd.clone(), self.extra_roots.clone())
     }
 
+    /// Probe (MEDIA-003): the session folder and the agent's extra image roots.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_media_roots(&self) -> (Option<String>, Vec<String>) {
+        self.media_opts()
+    }
+
     fn refresh_media(&mut self, cx: &mut Context<Self>) {
         let (root, extra) = self.media_opts();
         let providers: Vec<Arc<dyn MediaProvider>> =
