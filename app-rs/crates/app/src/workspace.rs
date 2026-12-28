@@ -1477,7 +1477,8 @@ fn seed_electron_export(c: &Client, dir: &Path) -> bool {
             "agent-studio.tags": json!({ "state": { "tags": [{ "id": "bug", "label": "Bug", "color": "red" }] }, "version": 1 }).to_string(),
             "agent-studio.characters": characters.to_string(),
             "agent-studio.captures": null,
-            "agent-studio.recent-commands": json!({ "state": { "recent": ["review"] }, "version": 0 }).to_string(),
+            // No recent commands: the composer probe checks the "/" list order.
+            "agent-studio.recent-commands": null,
             "agent-studio.bookmarks": null,
         },
     });

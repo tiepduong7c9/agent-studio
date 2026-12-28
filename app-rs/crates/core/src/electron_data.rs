@@ -111,7 +111,7 @@ pub fn parse_export(text: &str) -> Result<Values, String> {
 fn decode_formatted(b: &[u8]) -> Option<String> {
     match b.split_first()? {
         (0, rest) if rest.len() % 2 == 0 => {
-            let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             String::from_utf16(&units).ok()
         }
         (1, rest) => Some(rest.iter().map(|&c| char::from(c)).collect()),

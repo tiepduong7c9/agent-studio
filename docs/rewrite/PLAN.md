@@ -420,6 +420,16 @@ other badges (captures, links). Export / import is last, as asked.
 - *Scope:* New agent / Agent settings / Delete agent dialogs (folders editor, gh, account
   select), Characters dialog and the Character submenu, the gear menu and About; the Electron
   prefs import (characters, view prefs; tags/captures are read in, used from M4/M7).
+- **Done 2026-12-28** (`feat/app-rs-p2-m2`; `app-rs/docs/p2-m2-acceptance.md`): the dialogs,
+  Character submenu with faces, gear menu (with a Rust-only "Re-import from Agent Studio
+  (Electron)"), About; the Electron export (`src/renderer/src/electron-export*.ts`, IPC
+  `app:writeElectronExport`, own commit for a separate Electron PR) and the Rust import
+  (`studio_core::electron_data`, `host::electron_data`, format in
+  [ELECTRON-DATA.md](ELECTRON-DATA.md)) with the LevelDB fallback on `rusty-leveldb` 4.0 (MIT,
+  temp copy); D12 avatar motion paused in the background. New fixtures `agents.json`,
+  `electron-export.json`, `characters.json` grew `storeOps`; contract test `agent_dialog_calls`;
+  probe `AGENT_STUDIO_PROBE=agents` (68 checks). Account add / sign-in stay P2-M5 (the select
+  lists "Add account…" and "Sign in", which say so); SSH hosts in "Lives on" Phase 3.
 - *Risks:* the import source (D10); native folder picker for AGENT-002 (exists since M5).
 - *Exit:* agents contract tests ported (`createAgent`, `updateAgent`, `deleteAgent`,
   `listAccounts`); import tested against a captured Electron store fixture.

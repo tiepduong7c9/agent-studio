@@ -6,8 +6,14 @@ sessions, attaches to one and streams its chat, sends prompts, stops, and
 answers permission requests. The Node `engine/` is unchanged; this app is just
 another client of it (`docs/rewrite/ENGINE-PROTOCOL.md`).
 
-Status: **Phase 2, milestone P2-M1 done** (PLAN.md §3 "Phase 2 milestones";
-`docs/p2-m1-acceptance.md`): the sessions roster on the right (Needs you,
+Status: **Phase 2, milestone P2-M2 done** (`docs/p2-m2-acceptance.md`): New
+agent / Agent settings / Delete agent dialogs, the Characters dialog and the
+session menu's Character ▸ (with faces), Agent settings… and Delete agent…, the
+Team "+", a gear menu with About, the **import of the Electron app's data**
+(characters, pins, tags, …: `electron-export.json` written by the Electron app,
+else a temp copy of its localStorage LevelDB; `docs/rewrite/ELECTRON-DATA.md`),
+and avatar motion paused while the window is in the background. P2-M1
+(`docs/p2-m1-acceptance.md`): the sessions roster on the right (Needs you,
 Scheduled, Team grouped by character with an agent's tasks nested under it,
 Recent), the running strip under the title bar (Needs you / Running / Recent,
 amber or blue), the roster toggle with its needs-you badge, the roster sash,
@@ -31,6 +37,10 @@ multi-line composer on gpui-component's `Textarea` (drafts, history, `/` and
 and Mention in the selection popover (`docs/m2-acceptance.md`). Milestone 1:
 crate split, incremental thread model, markdown block model, selectable
 markdown thread with copy (`docs/m1-acceptance.md`).
+
+![P2-M2 New agent from the Team "+"](docs/p2-m2-new-agent.png)
+
+![P2-M2 Characters dialog with the imported Electron characters](docs/p2-m2-characters.png)
 
 ![P2-M1 roster, running strip and pill](docs/p2-m1-roster.png)
 
@@ -104,13 +114,21 @@ Session (folder picker); reading bookmarks; reconnect after the daemon restarts.
 Per-ID status: `docs/phase1-summary.md`.
 
 **P2-M1 adds:** the roster, the running strip, needs-you, avatars, opening a
-not-running agent. Your agents show **interim faces** (not the ones Electron
-shows) until the Electron data import (P2-M2, decision D10); characters you
-assigned to plain sessions in Electron don't show yet. View prefs (roster
-visibility and width, last viewed) live in `agent-studio-rs/agent-studio.view-prefs.json`.
+not-running agent. View prefs (roster visibility and width, last viewed) live
+in `agent-studio-rs/agent-studio.view-prefs.json`.
 
-**Not yet:** SSH hosts and remote sessions (Phase 3); the board, agent
-dialogs, tasks cards, accounts, notifications, tags (rest of Phase 2); files,
+**P2-M2 adds:** creating, configuring and deleting agents; characters (dialog
+and Character ▸); the gear menu (title bar, right) with About. **Your Electron
+data is imported**: at start and whenever it changes the app reads
+`~/Library/Application Support/agent-studio/electron-export.json` (written by an
+Electron build that has the export, commit `9ac1c9c`) or, without it, a temp
+copy of that folder's `Local Storage/leveldb` — it never writes Electron's
+files. Your agents then show their Electron faces. Gear → "Re-import from Agent
+Studio (Electron)" re-applies it. Adding Claude accounts and signing in come
+with P2-M5.
+
+**Not yet:** SSH hosts and remote sessions (Phase 3); the board, task
+cards, adding accounts / sign-in, notifications, tags (rest of Phase 2); files,
 editors, git, terminal, skills — file links only log (Phase 4); HTML preview,
 in-app browser, Mermaid (Phase 5); auto-update; one window only; IME is untested.
 
@@ -125,11 +143,11 @@ chat. Running the binary from Terminal shows the same log live.
 
 | crate | what |
 |---|---|
-| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. `media.rs` (M4): port of `chat-media.ts` (`classifyImageSrc`, tool images, `isFenceClosed`, `textKey`) plus `ChatImage`'s placeholder/caption logic, `data:` decoding, lightbox paging, agent roots (`chat-media.json`).  M5: `models.rs` (mode / model / effort pickers + their state, `pickers.json`), `bookmarks.rs` (`bookmarks.json`), `new_session.rs` + `fuzzy.rs` (`new-session.json`, `fuzzy.json`), `session.rs` (`SessionMeta`, session-format helpers, pill status, lane, connection banner, reconnect backoff; `title-bar.json`), `overlay.rs` (CHAT-004 timing). P2-M1: `attention.rs` (needs-you.ts), `roster.rs` (roster-groups.ts + the roster / strip / toggle logic; `roster.json`), `recent.rs`, `characters.rs` (animals, FNV-1a look mapping, the v3 store, adoption, display titles, interim agent faces; `characters.json`), `view_prefs.rs`, `motion.rs` (the avatar keyframes and the dot pulse as functions of time). Dogfood: `engine_guard.rs` (recognising engine daemons on a `ps` line — a port of `parseDaemonCmd`, wider for marked daemons — the connect/refuse verdict, and the refusal / not-installed texts). |
-| `crates/host` | Side effects behind traits, **no GPUI** (PLAN §2.1; std only): `motion.rs` (P2-M1: the OS reduce-motion setting), `opener.rs` (M5) — open a link in a new browser window (BROW-003, Linux `xdg-settings`, else the OS handler); `media.rs` — `MediaProvider` (what chat images are read through; local now, SSH in Phase 3), `LocalFs` (confined like `providers/local.ts`, Electron's `404 …` reasons), `fetch_https` (system `curl`, https only, 25 MB). |
+| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. `media.rs` (M4): port of `chat-media.ts` (`classifyImageSrc`, tool images, `isFenceClosed`, `textKey`) plus `ChatImage`'s placeholder/caption logic, `data:` decoding, lightbox paging, agent roots (`chat-media.json`).  M5: `models.rs` (mode / model / effort pickers + their state, `pickers.json`), `bookmarks.rs` (`bookmarks.json`), `new_session.rs` + `fuzzy.rs` (`new-session.json`, `fuzzy.json`), `session.rs` (`SessionMeta`, session-format helpers, pill status, lane, connection banner, reconnect backoff; `title-bar.json`), `overlay.rs` (CHAT-004 timing). P2-M1: `attention.rs` (needs-you.ts), `roster.rs` (roster-groups.ts + the roster / strip / toggle logic; `roster.json`), `recent.rs`, `characters.rs` (animals, FNV-1a look mapping, the v3 store, adoption, display titles, interim agent faces; `characters.json`), `view_prefs.rs`, `motion.rs` (the avatar keyframes and the dot pulse as functions of time). P2-M2: `agents.rs` (AgentInfo, ClaudeAccount, the agent dialogs, account picker, characters dialog, Character submenu, session / gear menus, About; `agents.json`), `electron_data.rs` (the Electron export, Chromium LevelDB key/value decoding, the merge into the Rust stores; `electron-export.json`). Dogfood: `engine_guard.rs` (recognising engine daemons on a `ps` line — a port of `parseDaemonCmd`, wider for marked daemons — the connect/refuse verdict, and the refusal / not-installed texts). |
+| `crates/host` | Side effects behind traits, **no GPUI** (PLAN §2.1): `electron_data.rs` (P2-M2: finding the Electron app's data — the export file or a temp copy of its localStorage LevelDB read with rusty-leveldb; read-only), `motion.rs` (P2-M1: the OS reduce-motion setting), `opener.rs` (M5) — open a link in a new browser window (BROW-003, Linux `xdg-settings`, else the OS handler); `media.rs` — `MediaProvider` (what chat images are read through; local now, SSH in Phase 3), `LocalFs` (confined like `providers/local.ts`, Electron's `404 …` reasons), `fetch_https` (system `curl`, https only, 25 MB). |
 | `crates/engine_client` | Engine client, **no GPUI**: `hub.rs` (M5: reconnect with Electron's backoff, `Connector`s for the local engine and the sandbox, the attach protocol; a guard refusal stops the loop), `guard.rs` (which engine: the installed Electron app's, overrides; `LocalEngine` = guarded `connect-info` + connector), wire codec (`wire.rs`), blocking IPC client over the Unix socket with a reader thread (`client.rs`), typed `sessionManager` calls (`api.rs`), `connect-info` / daemon start (`engine.rs`), attach/seq-dedupe state that keeps the `ThreadModel` and returns deltas (`attach.rs`), and a throwaway fake-adapter daemon (`sandbox.rs`). Re-exports `studio_core::thread` as `engine_client::thread`. |
 | `crates/ui` | Reusable GPUI widgets, never talks to the engine: `avatar.rs` (P2-M1: avatar on its disc with a motion frame, status dot with the pulse; the 54 faces are embedded by `assets.rs` as `animals/<name>.png`), `menu.rs` (M5: context menus and dropdowns — rows, ✓, descriptions, submenus, outside-click / Escape), `selectable_text.rs` (a `StyledText` wrapper that paints the selection, link cursors, and registers its layout for hit-testing), `markdown_view.rs` (blocks → elements: headings, lists, task lists, tables, quotes, rules, highlighted code blocks with Copy, "Open in browser" for html fences), `code.rs` (token colours + highlight cache), `assets.rs` (embedded Lucide icons served as `icons/<name>.svg`), `theme.rs`, `probe.rs` (scripted selection/copy checks + frame timing used by the bench and the bake-off). |
-| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `thread_view/media.rs` (inline images, placeholders, lightbox), `images.rs` (image store: background load + decode, 4096 px cap, 256 MB LRU), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `chrome.rs` (M5: session pill + menu, rename, banners, overlay, toasts, dialogs), `palette.rs` (M5: New Session picker), `thread_view/bookmarks.rs` (M5: bookmarks, link menu), `roster.rs` (P2-M1: roster, strip, toggle, sash, seen tracking, view prefs and characters persistence, the animation ticker), `startup_error.rs` (the full-window refusal / not-installed / startup-error screen), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
+| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `thread_view/media.rs` (inline images, placeholders, lightbox), `images.rs` (image store: background load + decode, 4096 px cap, 256 MB LRU), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `chrome.rs` (M5: session pill + menu, rename, banners, overlay, toasts, dialogs), `palette.rs` (M5: New Session picker), `thread_view/bookmarks.rs` (M5: bookmarks, link menu), `roster.rs` (P2-M1: roster, strip, toggle, sash, seen tracking, view prefs and characters persistence, the animation ticker — paused in the background since P2-M2), `agents.rs` (P2-M2: New agent / Agent settings / Delete agent / Characters dialogs), `team.rs` (P2-M2: opening them, their events, gear menu, Character ▸, the runtime import), `import.rs` (P2-M2: the Electron import into the Rust files), `startup_error.rs` (the full-window refusal / not-installed / startup-error screen), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
 | `crates/bakeoff` | Only for the M1 bake-off: the same thread with gpui-component's `TextView` (see `docs/m1-bakeoff.md`). |
 
 ## Run
@@ -207,6 +225,7 @@ AGENT_STUDIO_PROBE=media ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 
 AGENT_STUDIO_PROBE=m5 ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # M5: 55 checks, incl. killing the daemon
 AGENT_STUDIO_PROBE=stress ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 AGENT_STUDIO_PROBE=roster ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # P2-M1: 43 checks
+AGENT_STUDIO_PROBE=agents ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # P2-M2: 68 checks
 AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-gpui --sandbox 2>&1 | grep probe   # no --demo; see "Session load"
 ```
 
@@ -241,7 +260,11 @@ The `--demo` seed also has a **team** (P2-M1): agent "Mia" whose front chat
 waits for a permission, with a running and a finished task; agent "Bo Builder"
 with no front chat; a plain running session. Screenshots of it:
 `AGENT_STUDIO_SCREENSHOT_P2=team|hidden` (window focused, Mia's chat open;
-`hidden` hides the roster), `AGENT_STUDIO_SCREENSHOT_WIDTH=<px>`.
+`hidden` hides the roster), `AGENT_STUDIO_SCREENSHOT_WIDTH=<px>`. P2-M2: the
+demo also writes `<sandbox>/electron-userdata/electron-export.json` (Mia's
+Electron face, "Scout" on the plain session; `AGENT_STUDIO_ELECTRON_DATA`
+overrides the folder) and imports it;
+`AGENT_STUDIO_SCREENSHOT_P2M2=new-agent|settings|delete|characters|char-menu|gear|about`.
 
 The demo's fake adapter answers a few special prompts (see the header of
 `tests/engine/fake-adapter.mjs`): `demo-tools` (thinking, tool calls with
@@ -399,7 +422,7 @@ cargo test --release -p agent-studio-gpui -- --ignored --nocapture bench_model  
 - `core/tests/roster.rs` (P2-M1) — `needs-you.json`, `roster-groups.json`,
   `recent-sessions.json`, `display-title.json`, `roster.json`,
   `characters.json`; `engine_client/tests/agents_contract.rs` — `createAgent`,
-  `listAgents`, `openAgent`, task sessions.
+  `listAgents`, `openAgent`, task sessions; P2-M2: `agents.json`, `electron-export.json` (`core/tests/agents.rs`), `characters.json` storeOps, `host/tests/electron_data.rs` (a throwaway Electron profile's LevelDB, snappy tables, source untouched), contract `agent_dialog_calls`.
 - `engine_client/tests/guard_contract.rs` — the engine guard against two
   sandbox engine builds with different ENGINE_IDs on one state dir (the second
   a copy with its BUILD_ID patched, under `/tmp` only): another build's daemon
@@ -424,13 +447,13 @@ uses its `Textarea` for the composer and its `Root` as the window root; the
 `futures` (channel from the reader thread to the UI), `pulldown-cmark` 0.13
 (now in `core`), `syntect` 5.3 (MIT; `default-features = false`,
 `default-syntaxes` + `regex-fancy` — pure Rust, no themes; M3), `image` 0.25
-(M4; the version and formats gpui already links). Icons: 32
+(M4; the version and formats gpui already links), `rusty-leveldb` 4.0 (P2-M2, MIT, in `host`: the Electron LevelDB fallback; pulls snap (BSD-3), crc32c, integer-encoding, rand 0.8, fs2, errno — MIT/Apache). Icons: 32
 Lucide SVGs (ISC, `crates/ui/assets/icons/LICENSE`) copied from the
 gpui-kit-assets crate gpui-component already depends on.
 
 ## Known gaps
 
-- One host (local); no SSH hosts, agents, tasks, settings, editors, terminal,
+- One host (local); no SSH hosts, task cards, accounts sign-in, editors, terminal,
   HTML preview. See `docs/phase1-summary.md` for every Phase 1 gap.
 - Composer: IME composition goes through gpui-component's input handler and
   our keys step aside while composing, but no real IME was tested; the "follow up" flag (COMP-008) waits for

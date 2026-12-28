@@ -200,7 +200,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             b.tone == studio_core::roster::Tone::Needs
                 && b.needs.iter().any(|c| c.name == TEAM_AGENT && c.reason.as_deref() == Some("Needs approval"))
                 && !b.needs.iter().any(|c| c.sub.as_deref().is_some_and(|s| s.starts_with("Task ·")))
-                && b.running.iter().any(|c| c.name == TEAM_PLAIN_RUNNING)
+                && b.running.iter().any(|c| c.name == TEAM_PLAIN_RUNNING || c.sub.as_deref() == Some(TEAM_PLAIN_RUNNING))
                 && b.running.iter().any(|c| c.sub.as_deref() == Some("Task · Port the roster #42") || c.name == TEAM_AGENT)
         })
     });

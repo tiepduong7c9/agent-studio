@@ -139,7 +139,7 @@ pub enum AgentMode {
 }
 
 pub enum AgentDialogEvent {
-    Created { agent: AgentInfo, session: SessionMeta, name: String, role: String, look: &'static str },
+    Created { agent: Box<AgentInfo>, session: Box<SessionMeta>, name: String, role: String, look: &'static str },
     Saved { restart: Vec<String> },
     AskDelete { id: String },
     Close,
@@ -217,7 +217,7 @@ impl AgentDialog {
                 .spawn(async move {
                     // Older engines have no accounts: an empty list (ACCT-001).
                     let accounts = c.list_accounts().unwrap_or_default();
-                    let agent = id.map(|id| c.list_agents().map(|l| l.into_iter().find(|a| a.id == id)));
+                    let agent = id.map(|id| c.list_agents().map(|l| l.into_iter().find(|a| a.id == id)).map_err(|e| e.message));
                     (accounts, agent)
                 })
                 .await;
@@ -231,7 +231,7 @@ impl AgentDialog {
                         this.agent = Some(a);
                     }
                     Some(Ok(None)) => this.error = Some(logic::NOT_FOUND.into()),
-                    Some(Err(e)) => this.error = Some(logic::ipc_error(&e.message)),
+                    Some(Err(e)) => this.error = Some(logic::ipc_error(&e)),
                     None => {}
                 }
                 this.loading = false;
@@ -346,8 +346,8 @@ impl AgentDialog {
                     let r = cx.background_executor().spawn(async move { c.create_agent_with(&name, &role, &edit) }).await;
                     let _ = this.update(cx, |this, cx| match r {
                         Ok(made) => cx.emit(AgentDialogEvent::Created {
-                            agent: made.agent,
-                            session: made.session,
+                            agent: Box::new(made.agent),
+                            session: Box::new(made.session),
                             name: n.character.name,
                             role: n.character.role,
                             look,
