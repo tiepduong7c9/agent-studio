@@ -137,6 +137,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 
 | | |
 |---|---|
-| release binary | TBD |
-| probes | TBD |
-| tests | TBD |
+| release binary | 35.40 MB (P2-M3: 34.76 MB; +0.64 MB, no new crate) · `Agent Studio GPUI.app` 35 MB |
+| probes | composer 47, cards 32, media 15, m5 55, stress 19, roster 43, agents 68, tasks 28, **board 73**, load 23 (release, two runs: replay app 40 / 38 ms of 250, settled 154 / 120 ms after the last byte of 300, UI behind ≤ 19 ms of 250) — all pass. One m5 run missed MODEL-002's model-label check (a timing flake in a Phase 1 check; two re-runs 55/55); the board probe's Later click once landed between buttons while cards moved and is retried (logged as INFO). |
+| tests | `cargo test --workspace`, clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 672 + engine 59), `tsc -p tsconfig.web.json`, `electron-vite build` — all pass. Linux: not compiled here (no Linux target / system libraries on this Mac); the P2-M4 code has no `#[cfg]` platform blocks, only `cfg!()` expressions whose both branches compile on macOS. |
+| window | 1400×900 at start (Phase 1: 1100×820), minimum 800×500 |
