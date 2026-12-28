@@ -102,6 +102,6 @@ unread and capture badges and click → switcher stay with P2-M3 / M4 / M7.
 
 | | |
 |---|---|
-| release binary | see README (faces +1.4 MB) |
+| release binary | 33.24 MB (M5: 30.94 MB; +2.3 MB: the 54 faces 1.4 MB + roster code; no new crate) |
 | load probe (release, 500-round resume) | replay app 41 ms (budget 250), settled 193 ms after the last byte (budget 300); snapshot re-open app 27 ms (150), settled 196 ms (300) — all in budget |
 | probes | composer 47, cards 32, media 15, m5 55, stress 19, load 23, **roster 43** — all pass |
