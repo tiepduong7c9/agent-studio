@@ -378,6 +378,16 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, hub: 
 
   handle('app:version', async () => app.getVersion())
 
+  // The renderer's persisted view state for the Rust app (PLAN D10,
+  // docs/rewrite/ELECTRON-DATA.md): written atomically, never read back here.
+  handle('app:writeElectronExport', async (json: string) => {
+    if (typeof json !== 'string' || json.length > 16 * 1024 * 1024) throw new Error('Bad export')
+    const file = path.join(app.getPath('userData'), 'electron-export.json')
+    const tmp = `${file}.${process.pid}.tmp`
+    await fsp.writeFile(tmp, json, 'utf8')
+    await fsp.rename(tmp, file)
+  })
+
   // The board's "needs you" count, mirrored onto the macOS dock icon (and the
   // Unity launcher on Linux, where supported). 0 clears the badge.
   handle('app:badge', async (count: number) => {
