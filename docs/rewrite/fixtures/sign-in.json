@@ -1,0 +1,483 @@
+{
+  "description": "Sign-in without a visible terminal and expired logins (PLAN D19; reference rules in tests/unit/sign-in.mjs — Electron has none). loginProblem(text): the short reason when an error or reply says the login is gone (the ACP adapter's 'Authentication required[: …]' (-32000), the CLI's 'run /login' texts minus usage-limit banners, HTTP 401 / authentication_error, 'OAuth token has expired', 'Invalid API key'), else null. turnLoginProblem(items): the same for the last turn, items {kind: user|assistant|error|other, text} walked back to the last user prompt. signInView(state): {phase: starting|waiting|codeSent|signedIn|failed, line, url, canOpen} from the hidden terminal's text and links, started, exited ('running' = not exited, null = exited without a code, else the code), sent, error. signedOutCard(account|null, reason, signedIn). ownLoginCommand(binary): this machine's own login (accountLoginCommand without CLAUDE_CONFIG_DIR).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "loginProblem",
+      "name": "ACP authRequired, bare",
+      "args": [
+        "Authentication required"
+      ],
+      "expected": "Authentication required"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "ACP authRequired with the CLI text",
+      "args": [
+        "Authentication required: Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile"
+      ],
+      "expected": "Login expired"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "session start refused",
+      "args": [
+        "Failed to start Claude (ACP): Authentication required: Not logged in · Please run /login"
+      ],
+      "expected": "Not logged in"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "CLI text as a reply (older adapter)",
+      "args": [
+        "Not logged in · Please run /login"
+      ],
+      "expected": "Not logged in"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "session expired sentence",
+      "args": [
+        "Session expired. Please run /login to sign in again."
+      ],
+      "expected": "Session expired"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "invalid API key",
+      "args": [
+        "Invalid API key · Please run /login"
+      ],
+      "expected": "Invalid API key"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "HTTP 401 with JSON",
+      "args": [
+        "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}}"
+      ],
+      "expected": "Authentication failed (401)"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "OAuth token expired",
+      "args": [
+        "OAuth token has expired. Please obtain a new token or refresh your existing token."
+      ],
+      "expected": "OAuth token has expired"
+    },
+    {
+      "fn": "loginProblem",
+      "name": "usage-limit banner mentioning /login is not a login problem",
+      "args": [
+        "You've hit your limit · resets 3pm (Europe/London). Run /login to switch accounts"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "loginProblem",
+      "name": "ordinary error",
+      "args": [
+        "fake adapter failure"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "loginProblem",
+      "name": "401 in an unrelated number",
+      "args": [
+        "Processed 401 files"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "loginProblem",
+      "name": "empty",
+      "args": [
+        ""
+      ],
+      "expected": null
+    },
+    {
+      "fn": "loginProblem",
+      "name": "Vietnamese around the CLI text",
+      "args": [
+        "Lỗi – ⌘: Login expired · Run /login to sign in again 🚀"
+      ],
+      "expected": "Lỗi – ⌘: Login expired"
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "the last turn ended with the auth error",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "text": "sửa lỗi"
+          },
+          {
+            "kind": "assistant",
+            "text": "Đang xem…"
+          },
+          {
+            "kind": "error",
+            "text": "Authentication required"
+          }
+        ]
+      ],
+      "expected": "Authentication required"
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "an older turn had it, the last one is fine",
+      "args": [
+        [
+          {
+            "kind": "error",
+            "text": "Authentication required"
+          },
+          {
+            "kind": "user",
+            "text": "retry"
+          },
+          {
+            "kind": "assistant",
+            "text": "Done."
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "reply text from an older adapter",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "text": "hi"
+          },
+          {
+            "kind": "assistant",
+            "text": "Not logged in · Please run /login"
+          }
+        ]
+      ],
+      "expected": "Not logged in"
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "tool output mentioning /login is not checked",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "text": "hi"
+          },
+          {
+            "kind": "other",
+            "text": "grep: run /login"
+          },
+          {
+            "kind": "assistant",
+            "text": "ok"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "nothing",
+      "args": [
+        []
+      ],
+      "expected": null
+    },
+    {
+      "fn": "signInView",
+      "name": "before the command is known",
+      "args": [
+        {
+          "text": "",
+          "links": [],
+          "started": false,
+          "exited": "running",
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "starting",
+        "line": "Preparing the sign-in…",
+        "url": null,
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "shell started, no link yet",
+      "args": [
+        {
+          "text": "sh-3.2$ ",
+          "links": [],
+          "started": true,
+          "exited": "running",
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "starting",
+        "line": "Starting Claude’s sign-in…",
+        "url": null,
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "the link is on screen",
+      "args": [
+        {
+          "text": "sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state\n\nPaste code here if prompted > ",
+          "links": [
+            "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state"
+          ],
+          "started": true,
+          "exited": "running",
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "waiting",
+        "line": "Open the sign-in page, sign in, then paste the code it shows here.",
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state",
+        "canOpen": true
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "code sent",
+      "args": [
+        {
+          "text": "sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state\n\nPaste code here if prompted > ",
+          "links": [
+            "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state"
+          ],
+          "started": true,
+          "exited": "running",
+          "sent": true,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "codeSent",
+        "line": "Code sent — waiting for Claude to confirm…",
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state",
+        "canOpen": true
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "signed in, with the email",
+      "args": [
+        {
+          "text": "sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state\n\nPaste code here if prompted > \nLogin successful. Logged in as nguyễn.thảo@ví-dụ.example\nsh-3.2$ ",
+          "links": [
+            "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state"
+          ],
+          "started": true,
+          "exited": "running",
+          "sent": true,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "signedIn",
+        "line": "Signed in as nguyễn.thảo@ví-dụ.example.",
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state",
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "wrong code",
+      "args": [
+        {
+          "text": "sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state\n\nPaste code here if prompted > \nOAuth error: Invalid code\nsh-3.2$ ",
+          "links": [
+            "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state"
+          ],
+          "started": true,
+          "exited": "running",
+          "sent": true,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "failed",
+        "line": "Sign-in failed: OAuth error: Invalid code",
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state",
+        "canOpen": true
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "the shell exited",
+      "args": [
+        {
+          "text": "sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\nhttps://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state\n\nPaste code here if prompted > ",
+          "links": [
+            "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state"
+          ],
+          "started": false,
+          "exited": 1,
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "failed",
+        "line": "The sign-in stopped (exit code 1). Start again.",
+        "url": "https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state",
+        "canOpen": true
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "exited without a code",
+      "args": [
+        {
+          "text": "",
+          "links": [],
+          "started": false,
+          "exited": null,
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "failed",
+        "line": "The sign-in stopped. Start again.",
+        "url": null,
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "engine refused the command",
+      "args": [
+        {
+          "text": "",
+          "links": [],
+          "started": false,
+          "exited": "running",
+          "sent": false,
+          "error": "Unknown account x"
+        }
+      ],
+      "expected": {
+        "phase": "failed",
+        "line": "Unknown account x",
+        "url": null,
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signInView",
+      "name": "an unrelated link only",
+      "args": [
+        {
+          "text": "see https://example.com/help",
+          "links": [
+            "https://example.com/help"
+          ],
+          "started": true,
+          "exited": "running",
+          "sent": false,
+          "error": null
+        }
+      ],
+      "expected": {
+        "phase": "starting",
+        "line": "Starting Claude’s sign-in…",
+        "url": null,
+        "canOpen": false
+      }
+    },
+    {
+      "fn": "signedOutCard",
+      "name": "an account, signed out",
+      "args": [
+        "Công việc – ⌘ 🚀",
+        "Login expired",
+        false
+      ],
+      "expected": {
+        "title": "Công việc – ⌘ 🚀 is signed out — Sign in",
+        "detail": "Login expired",
+        "actions": [
+          "Sign in"
+        ]
+      }
+    },
+    {
+      "fn": "signedOutCard",
+      "name": "own login, signed out",
+      "args": [
+        null,
+        "Authentication required",
+        false
+      ],
+      "expected": {
+        "title": "Your Claude login is signed out — Sign in",
+        "detail": "Authentication required",
+        "actions": [
+          "Sign in"
+        ]
+      }
+    },
+    {
+      "fn": "signedOutCard",
+      "name": "signed in again",
+      "args": [
+        "Công việc – ⌘ 🚀",
+        "Login expired",
+        true
+      ],
+      "expected": {
+        "title": "Công việc – ⌘ 🚀 is signed in again",
+        "detail": "Send the last prompt again, or restart the session if it still fails.",
+        "actions": [
+          "Retry",
+          "Restart session"
+        ]
+      }
+    },
+    {
+      "fn": "ownLoginCommand",
+      "name": "bundled binary, spaces in the path",
+      "args": [
+        "/Applications/Agent Studio.app/Contents/Resources/engine/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
+      ],
+      "expected": "'/Applications/Agent Studio.app/Contents/Resources/engine/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude' auth login --claudeai"
+    },
+    {
+      "fn": "ownLoginCommand",
+      "name": "on PATH",
+      "args": [
+        "claude"
+      ],
+      "expected": "'claude' auth login --claudeai"
+    },
+    {
+      "fn": "ownLoginCommand",
+      "name": "path with an apostrophe",
+      "args": [
+        "/Users/o'neil/claude"
+      ],
+      "expected": "'/Users/o'\\''neil/claude' auth login --claudeai"
+    }
+  ]
+}

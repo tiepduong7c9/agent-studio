@@ -13,8 +13,9 @@ use super::P;
 use crate::agents::AgentMode;
 use crate::login::LoginDialog;
 use gpui::{point, px, App, AsyncApp, Entity};
-use studio_core::accounts::{UsageAccount, UsageData, UsageDetail, UsageWindow, CODE_HINT, CODE_SENT};
+use studio_core::accounts::{UsageAccount, UsageData, UsageDetail, UsageWindow, CODE_HINT};
 use studio_core::agents::ADD_ACCOUNT;
+use studio_core::signin::Phase;
 
 const FAKE_EMAIL: &str = "nguyễn.thảo.sandbox@ví-dụ.example";
 const ACCOUNT_NAME: &str = "Công việc – ⌘ 🚀";
@@ -230,28 +231,40 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let sel = d.read(cx).account_id.clone();
         let acct = d.read(cx).accounts.iter().find(|a| Some(&a.id) == sel.as_ref()).cloned();
         acct.is_some_and(|a| a.name == ACCOUNT_NAME && !a.logged_in)
-            && p.login(cx).is_some_and(|l| l.read(cx).account.name == ACCOUNT_NAME)
+            && p.login(cx).is_some_and(|l| l.read(cx).target.name() == ACCOUNT_NAME)
             && p.agent_dlg(cx).is_some()
     })
     .await;
     p.expect(cx, "ACCT-003 title 'Sign in: Công việc – ⌘ 🚀'", |p, cx| {
         p.login(cx).is_some_and(|l| {
-            studio_core::accounts::login_dialog(None, &l.read(cx).account.name).title == format!("Sign in: {ACCOUNT_NAME}")
+            studio_core::accounts::login_dialog(None, l.read(cx).target.name()).title == format!("Sign in: {ACCOUNT_NAME}")
         })
     });
 
-    // ── ACCT-003 the sign-in dialog, the fake login ─────────────────────────
-    p.until_long(cx, "ACCT-003 the login runs in the terminal (cwd = its config folder) and asks for the code", |p, cx| {
-        p.term(cx).contains("Paste code here if prompted >")
+    // ── ACCT-003 / D19 the sign-in dialog without a terminal, the fake login ─
+    p.until_long(cx, "D19 the login runs hidden; 'Open sign-in page' is enabled for the link it printed", |p, cx| {
+        p.login(cx).is_some_and(|l| {
+            let v = l.read(cx).view();
+            v.phase == Phase::Waiting && v.can_open && v.url.as_deref().is_some_and(|u| u.starts_with("https://claude.ai/oauth/authorize?"))
+        })
     })
     .await;
-    p.expect(cx, "ACCT-003 the command typed is the engine's (CLAUDE_CONFIG_DIR=… auth login --claudeai)", |p, cx| {
+    p.expect(cx, "D19 no terminal on screen (no terminal pane painted; Details collapsed)", |p, cx| {
+        let hits = p.ws.read(cx).roster.hits.borrow().clone();
+        !hits.contains_key("login-terminal") && p.login(cx).is_some_and(|l| !l.read(cx).details) && hits.contains_key("login-open")
+    });
+    p.expect(cx, "ACCT-003 the hidden command is the engine's (CLAUDE_CONFIG_DIR=… auth login --claudeai)", |p, cx| {
         let t = p.term(cx);
         t.contains("CLAUDE_CONFIG_DIR=") && t.contains("auth login --claudeai")
     });
-    p.expect(cx, "ACCT-003 the sign-in link is recognised (clickable row)", |p, cx| {
-        p.login(cx)
-            .is_some_and(|l| l.read(cx).screen.lock().unwrap().links().iter().any(|u| u.starts_with("https://claude.ai/oauth/authorize?")))
+    p.expect(cx, "D19 status line: 'Open the sign-in page, sign in, then paste the code it shows here.'", |p, cx| {
+        p.login(cx).is_some_and(|l| l.read(cx).view().line == "Open the sign-in page, sign in, then paste the code it shows here.")
+    });
+    p.shot(cx, "p2-m6-sign-in-waiting.png").await;
+    let clicked = p.click_hit(cx, "login-open", false).await;
+    p.check("D19 click 'Open sign-in page'", clicked, "not painted");
+    p.expect(cx, "D19 it asks for the printed link (recorded only in the sandbox: no browser)", |p, cx| {
+        p.login(cx).is_some_and(|l| l.read(cx).opened.as_deref().is_some_and(|u| u.starts_with("https://claude.ai/oauth/authorize?")))
     });
     p.click_hit(cx, "login-code", false).await;
     p.type_text(cx, "abcdef");
@@ -261,27 +274,33 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     p.shot(cx, "p2-m5-login-hint.png").await;
     p.click_hit(cx, "login-send", false).await;
-    p.until(cx, "ACCT-003 Send code still sends it; the login refuses it", |p, cx| p.term(cx).contains("OAuth error: Invalid code")).await;
-    p.expect(cx, "ACCT-003 'Sent. The terminal says whether it worked.'; the field is empty", |p, cx| {
-        p.login(cx).is_some_and(|l| l.read(cx).code_state(cx).hint == Some(CODE_SENT) && l.read(cx).code_text(cx).is_empty())
+    p.until(cx, "D19 Send code still sends it; the login refuses it: 'Sign-in failed: OAuth error: Invalid code'", |p, cx| {
+        p.login(cx).is_some_and(|l| {
+            let v = l.read(cx).view();
+            v.phase == Phase::Failed && v.line == "Sign-in failed: OAuth error: Invalid code"
+        })
+    })
+    .await;
+    p.expect(cx, "ACCT-003 the field is empty after sending", |p, cx| p.login(cx).is_some_and(|l| l.read(cx).code_text(cx).is_empty()));
+    p.expect(cx, "ACCT-003 the CLI read the code with echo off (not in the hidden output either)", |p, cx| !p.term(cx).contains("abcdef"));
+    p.shot(cx, "p2-m6-sign-in-failed.png").await;
+    // Details: the raw output, for troubleshooting.
+    let clicked = p.click_hit(cx, "login-details", false).await;
+    p.check("D19 click 'Details'", clicked, "not painted");
+    p.expect(cx, "D19 Details shows the raw output", |p, cx| {
+        p.login(cx).is_some_and(|l| l.read(cx).details) && p.term(cx).contains("OAuth error")
     });
-    p.expect(cx, "ACCT-003 the CLI read it with echo off (not on screen)", |p, cx| !p.term(cx).contains("abcdef"));
-    // Keys in the terminal go to its shell, not the dialogs.
-    p.click_hit(cx, "login-terminal", false).await;
-    p.type_text(cx, "echo xin-chào");
-    p.key(cx, "enter");
-    p.until(cx, "ACCT-003 keys typed in the terminal reach the shell (ê, à)", |p, cx| p.term(cx).lines().any(|l| l.trim() == "xin-chào"))
-        .await;
+    p.shot(cx, "p2-m6-sign-in-details.png").await;
+    p.click_hit(cx, "login-details", false).await;
+    p.expect(cx, "D19 a second click collapses it", |p, cx| p.login(cx).is_some_and(|l| !l.read(cx).details));
     p.key(cx, "escape");
     p.wait(cx, 100).await;
-    p.expect(cx, "ACCT-003 Escape in the terminal closes neither dialog", |p, cx| p.login(cx).is_some() && p.agent_dlg(cx).is_some());
+    p.expect(cx, "ACCT-003 Escape in the code field closes neither dialog", |p, cx| p.login(cx).is_some() && p.agent_dlg(cx).is_some());
     // Start again: a fresh run.
     let run0 = cx.update(|cx| p.login(cx).map(|l| l.read(cx).run).unwrap_or(0));
     p.click_hit(cx, "login-restart", false).await;
-    p.until(cx, "ACCT-003 Start again: a fresh terminal asks again", move |p, cx| {
-        p.login(cx).is_some_and(|l| l.read(cx).run == run0 + 1)
-            && p.term(cx).contains("Paste code here")
-            && !p.term(cx).contains("OAuth error")
+    p.until(cx, "ACCT-003 Start again: a fresh login waits for a code again", move |p, cx| {
+        p.login(cx).is_some_and(|l| l.read(cx).run == run0 + 1 && l.read(cx).view().phase == Phase::Waiting)
     })
     .await;
     p.click_hit(cx, "login-code", false).await;
@@ -299,8 +318,14 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         })
     });
     p.key(cx, "enter");
-    p.until(cx, "ACCT-003 Enter sends it: 'Login successful.'", |p, cx| p.term(cx).contains("Login successful.")).await;
-    p.expect(cx, "ACCT-003 the code never shows in the terminal", |p, cx| !p.term(cx).contains("abc123"));
+    p.until(cx, "D19 Enter sends it: 'Signed in as <email>.'", |p, cx| {
+        p.login(cx).is_some_and(|l| {
+            let v = l.read(cx).view();
+            v.phase == Phase::SignedIn && v.line == format!("Signed in as {FAKE_EMAIL}.") && !v.can_open
+        })
+    })
+    .await;
+    p.expect(cx, "ACCT-003 the code never shows (hidden output included)", |p, cx| !p.term(cx).contains("abc123"));
     p.shot(cx, "p2-m5-signed-in.png").await;
     p.click_hit(cx, "login-done", false).await;
     p.until(cx, "ACCT-003 Done closes it and reloads the list: '<name> — <email>', 'Signed in as …', 'Sign in again'", |p, cx| {
@@ -369,4 +394,97 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.ws.read(cx).usage_target().key().is_empty() && b.summary.as_deref() == Some("5h 51% · 7d 5%")
     });
     p.clear_toasts(cx);
+
+    // ── D19: the account's login expires in a session ───────────────────────
+    let acct = cx.update(|cx| d.read(cx).accounts.iter().find(|a| a.name == ACCOUNT_NAME).cloned());
+    let agent_sid = cx.update(|cx| {
+        p.ws.read(cx)
+            .sessions
+            .iter()
+            .find(|m| m.account_id.is_some() && m.account_id == acct.as_ref().map(|a| a.id.clone()))
+            .map(|m| m.id.clone())
+    });
+    let (Some(acct), Some(sid)) = (acct, agent_sid) else {
+        p.check("D19 the account and its agent session", false, "missing");
+        return;
+    };
+    // The fake adapter fails every prompt of this config folder like an expired login.
+    let marker = std::path::Path::new(&acct.config_dir).join(".fake-expired");
+    p.check("D19 (setup) the account's login marked expired for the fake adapter", std::fs::write(&marker, "").is_ok(), "write failed");
+    let s1 = sid.clone();
+    p.ws_do(cx, move |ws, w, cx| ws.select(s1, w, cx));
+    p.wait(cx, 300).await;
+    p.ws_do(cx, |ws, _, cx| {
+        ws.roster.probe_focus = Some(false);
+        ws.roster_on_focus(false, cx)
+    });
+    let n0 = cx.update(|cx| p.ws.read(cx).notify.posted.len());
+    let c = cx.update(|cx| p.ws.read(cx).client.clone());
+    let s1 = sid.clone();
+    let _ = cx.background_executor().spawn(async move { c.prompt_text(&s1, "xin chào – ⌘ 🚀").ok() }).await;
+    let s1 = sid.clone();
+    p.until_long(cx, "D19 the turn fails on the login: the chat gets the signed-out card ('Login expired')", move |p, cx| {
+        p.ws.read(cx).signed_out.get(&s1).is_some_and(|e| e.reason == "Login expired" && !e.signed_in)
+    })
+    .await;
+    let s1 = sid.clone();
+    p.expect(cx, "D19 the engine's error is the adapter's 'Authentication required: Login expired · …'", move |p, cx| {
+        let ws = p.ws.read(cx);
+        ws.selected.as_deref() == Some(s1.as_str())
+            && ws.thread.thread_items().iter().any(|i| matches!(i, studio_core::thread::ThreadItem::Error { message, .. } if message.starts_with("Authentication required: Login expired")))
+    });
+    let s1 = sid.clone();
+    p.expect(cx, "D19 in the background: a notification 'Signed out of Claude — sign in to continue.' (recorded)", move |p, cx| {
+        p.ws.read(cx).notify.posted.iter().skip(n0).any(|n| n.sid == s1 && n.body == "Signed out of Claude — sign in to continue.")
+    });
+    let s1 = sid.clone();
+    p.expect(cx, "D19 … and the needs-you mark", move |p, cx| p.ws.read(cx).roster.attention.done.contains_key(&s1));
+    p.ws_do(cx, |ws, _, cx| {
+        ws.roster.probe_focus = Some(true);
+        ws.roster_on_focus(true, cx)
+    });
+    p.until(cx, "D19 card: '<account> is signed out — Sign in' (the account's name), painted", |p, cx| {
+        let hits = p.ws.read(cx).roster.hits.borrow().clone();
+        let ws = p.ws.read(cx);
+        let e = ws.selected.as_ref().and_then(|s| ws.signed_out.get(s));
+        hits.contains_key("signed-out-sign-in") && e.is_some_and(|e| e.account.as_ref().is_some_and(|a| a.name == ACCOUNT_NAME))
+    })
+    .await;
+    p.shot(cx, "p2-m6-signed-out-card.png").await;
+    let clicked = p.click_hit(cx, "signed-out-sign-in", false).await;
+    p.check("D19 click 'Sign in' on the card", clicked, "not painted");
+    p.until(cx, "D19 it opens the sign-in dialog for that session's account", |p, cx| {
+        p.login(cx).is_some_and(|l| l.read(cx).target.account_id().is_some() && l.read(cx).target.name() == ACCOUNT_NAME)
+    })
+    .await;
+    p.until_long(cx, "D19 the login waits for its code", |p, cx| p.login(cx).is_some_and(|l| l.read(cx).view().phase == Phase::Waiting))
+        .await;
+    p.click_hit(cx, "login-code", false).await;
+    p.type_text(cx, "mã-mới#trạng-thái");
+    p.key(cx, "enter");
+    p.until(cx, "D19 signed in again", |p, cx| p.login(cx).is_some_and(|l| l.read(cx).view().phase == Phase::SignedIn)).await;
+    p.click_hit(cx, "login-done", false).await;
+    let s1 = sid.clone();
+    p.until(cx, "D19 the card now says '… is signed in again' with Retry / Restart session", move |p, cx| {
+        let hits = p.ws.read(cx).roster.hits.borrow().clone();
+        p.login(cx).is_none() && p.ws.read(cx).signed_out.get(&s1).is_some_and(|e| e.signed_in) && hits.contains_key("signed-out-retry")
+    })
+    .await;
+    p.expect(cx, "D19 the fake login cleared the expired marker", move |_, _| !marker.exists());
+    p.shot(cx, "p2-m6-signed-in-again.png").await;
+    let clicked = p.click_hit(cx, "signed-out-retry", false).await;
+    p.check("D19 click 'Retry'", clicked, "not painted");
+    let s1 = sid.clone();
+    p.until_long(cx, "D19 Retry sends the last prompt again; it works and the card goes", move |p, cx| {
+        let ws = p.ws.read(cx);
+        let replies = ws
+            .thread
+            .thread_items()
+            .iter()
+            .filter(|i| matches!(i, studio_core::thread::ThreadItem::Assistant { text, .. } if text.contains("xin chào – ⌘ 🚀")))
+            .count();
+        !ws.signed_out.contains_key(&s1) && replies >= 1
+    })
+    .await;
+    p.ws_do(cx, |ws, _, _| ws.roster.probe_focus = None);
 }

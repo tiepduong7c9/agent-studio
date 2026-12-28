@@ -6,6 +6,8 @@
 #   claude auth status --json   the engine's getUsage (usage.cjs): signed in
 #                               when the config folder has .claude.json
 #   claude auth login …         the sign-in dialog (accountLoginCommand): prints
+#                               (a success also removes .fake-expired, the
+#                               fake adapter's "this login expired" marker)
 #                               a sign-in link, reads a code with echo off like
 #                               the real login, and on `<code>#<state>` writes a
 #                               fake login into $CLAUDE_CONFIG_DIR
@@ -41,6 +43,7 @@ case "$1 $2" in
         mkdir -p "$dir"
         printf '{"oauthAccount":{"emailAddress":"%s"}}\n' "$email" > "$dir/.claude.json"
         printf '{"claudeAiOauth":{"accessToken":"sandbox-fake-not-a-token"}}\n' > "$dir/.credentials.json"
+        rm -f "$dir/.fake-expired"
         printf '\033[32mLogin successful.\033[0m Logged in as %s\n' "$email"
         exit 0
         ;;

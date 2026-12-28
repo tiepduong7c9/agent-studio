@@ -22,6 +22,8 @@ pub enum Kind {
     Done,
     /// A permission prompt or form is waiting.
     Waiting,
+    /// The session's Claude login is gone (PLAN D19; Rust app only).
+    SignedOut,
 }
 
 /// One notification to send.
@@ -38,6 +40,7 @@ pub fn notification_text(name: &str, kind: Kind) -> (String, String) {
     let body = match kind {
         Kind::Done => "Finished responding.",
         Kind::Waiting => "Waiting for your input.",
+        Kind::SignedOut => "Signed out of Claude — sign in to continue.",
     };
     let title = if name.is_empty() { "Claude Code" } else { name };
     (title.to_string(), body.to_string())

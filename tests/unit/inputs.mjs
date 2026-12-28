@@ -1411,7 +1411,51 @@ const notificationCases = {
   ],
 };
 
+// ── sign-in without a terminal, expired logins (PLAN D19) ────────────────────
+const FAKE_URL = 'https://claude.ai/oauth/authorize?code=true&client_id=sandbox-fake&state=sandbox-state';
+const screen = (extra) => `sh-3.2$ CLAUDE_CONFIG_DIR='/h/.agent-studio/accounts/x' 'claude' auth login --claudeai\nClaude Code sign-in (sandbox fake)\nOpening browser to sign in…\nBrowser didn't open? Use the url below to sign in:\n\n${FAKE_URL}\n\nPaste code here if prompted > ${extra}`;
+const signInCases = {
+  description: "Sign-in without a visible terminal and expired logins (PLAN D19; reference rules in tests/unit/sign-in.mjs — Electron has none). loginProblem(text): the short reason when an error or reply says the login is gone (the ACP adapter's 'Authentication required[: …]' (-32000), the CLI's 'run /login' texts minus usage-limit banners, HTTP 401 / authentication_error, 'OAuth token has expired', 'Invalid API key'), else null. turnLoginProblem(items): the same for the last turn, items {kind: user|assistant|error|other, text} walked back to the last user prompt. signInView(state): {phase: starting|waiting|codeSent|signedIn|failed, line, url, canOpen} from the hidden terminal's text and links, started, exited ('running' = not exited, null = exited without a code, else the code), sent, error. signedOutCard(account|null, reason, signedIn). ownLoginCommand(binary): this machine's own login (accountLoginCommand without CLAUDE_CONFIG_DIR).",
+  cases: [
+    ['loginProblem', 'ACP authRequired, bare', ['Authentication required']],
+    ['loginProblem', 'ACP authRequired with the CLI text', ['Authentication required: Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile']],
+    ['loginProblem', 'session start refused', ['Failed to start Claude (ACP): Authentication required: Not logged in · Please run /login']],
+    ['loginProblem', 'CLI text as a reply (older adapter)', ['Not logged in · Please run /login']],
+    ['loginProblem', 'session expired sentence', ['Session expired. Please run /login to sign in again.']],
+    ['loginProblem', 'invalid API key', ['Invalid API key · Please run /login']],
+    ['loginProblem', 'HTTP 401 with JSON', ['API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired. Please obtain a new token or refresh your existing token."}}']],
+    ['loginProblem', 'OAuth token expired', ['OAuth token has expired. Please obtain a new token or refresh your existing token.']],
+    ['loginProblem', 'usage-limit banner mentioning /login is not a login problem', ["You've hit your limit · resets 3pm (Europe/London). Run /login to switch accounts"]],
+    ['loginProblem', 'ordinary error', ['fake adapter failure']],
+    ['loginProblem', '401 in an unrelated number', ['Processed 401 files']],
+    ['loginProblem', 'empty', ['']],
+    ['loginProblem', 'Vietnamese around the CLI text', ['Lỗi – ⌘: Login expired · Run /login to sign in again 🚀']],
+    ['turnLoginProblem', 'the last turn ended with the auth error', [[{ kind: 'user', text: 'sửa lỗi' }, { kind: 'assistant', text: 'Đang xem…' }, { kind: 'error', text: 'Authentication required' }]]],
+    ['turnLoginProblem', 'an older turn had it, the last one is fine', [[{ kind: 'error', text: 'Authentication required' }, { kind: 'user', text: 'retry' }, { kind: 'assistant', text: 'Done.' }]]],
+    ['turnLoginProblem', 'reply text from an older adapter', [[{ kind: 'user', text: 'hi' }, { kind: 'assistant', text: 'Not logged in · Please run /login' }]]],
+    ['turnLoginProblem', 'tool output mentioning /login is not checked', [[{ kind: 'user', text: 'hi' }, { kind: 'other', text: 'grep: run /login' }, { kind: 'assistant', text: 'ok' }]]],
+    ['turnLoginProblem', 'nothing', [[]]],
+    ['signInView', 'before the command is known', [{ text: '', links: [], started: false, exited: 'running', sent: false, error: null }]],
+    ['signInView', 'shell started, no link yet', [{ text: 'sh-3.2$ ', links: [], started: true, exited: 'running', sent: false, error: null }]],
+    ['signInView', 'the link is on screen', [{ text: screen(''), links: [FAKE_URL], started: true, exited: 'running', sent: false, error: null }]],
+    ['signInView', 'code sent', [{ text: screen(''), links: [FAKE_URL], started: true, exited: 'running', sent: true, error: null }]],
+    ['signInView', 'signed in, with the email', [{ text: screen('\nLogin successful. Logged in as nguyễn.thảo@ví-dụ.example\nsh-3.2$ '), links: [FAKE_URL], started: true, exited: 'running', sent: true, error: null }]],
+    ['signInView', 'wrong code', [{ text: screen('\nOAuth error: Invalid code\nsh-3.2$ '), links: [FAKE_URL], started: true, exited: 'running', sent: true, error: null }]],
+    ['signInView', 'the shell exited', [{ text: screen(''), links: [FAKE_URL], started: false, exited: 1, sent: false, error: null }]],
+    ['signInView', 'exited without a code', [{ text: '', links: [], started: false, exited: null, sent: false, error: null }]],
+    ['signInView', 'engine refused the command', [{ text: '', links: [], started: false, exited: 'running', sent: false, error: 'Unknown account x' }]],
+    ['signInView', 'an unrelated link only', [{ text: 'see https://example.com/help', links: ['https://example.com/help'], started: true, exited: 'running', sent: false, error: null }]],
+    ['signedOutCard', 'an account, signed out', ['Công việc – ⌘ 🚀', 'Login expired', false]],
+    ['signedOutCard', 'own login, signed out', [null, 'Authentication required', false]],
+    ['signedOutCard', 'signed in again', ['Công việc – ⌘ 🚀', 'Login expired', true]],
+    ['ownLoginCommand', 'bundled binary, spaces in the path', ["/Applications/Agent Studio.app/Contents/Resources/engine/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"]],
+    ['ownLoginCommand', 'on PATH', ["claude"]],
+    ['ownLoginCommand', 'path with an apostrophe', ["/Users/o'neil/claude"]],
+  ],
+};
+
 export const INPUTS = {
+  'sign-in.json': signInCases,
   'theme.json': themeCases,
   'notifications.json': notificationCases,
   'accounts.json': accountsCases,

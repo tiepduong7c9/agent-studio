@@ -127,6 +127,9 @@ pub struct Workspace {
     _appearance: gpui::Subscription,
     /// P2-M6: OS notifications and the dock badge (NOTIF-001…005).
     pub(crate) notify: crate::notifications::NotifyCtl,
+    /// D19: sessions whose login is gone (the card in their chat).
+    pub(crate) signed_out: std::collections::HashMap<String, crate::signed_out::SignedOut>,
+    pub(crate) engine_dir: Option<std::path::PathBuf>,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -356,6 +359,8 @@ impl Workspace {
             theme,
             _appearance: appearance,
             notify,
+            signed_out: Default::default(),
+            engine_dir: s.engine_dir,
         };
         ws.start_import_poll(cx);
         crate::notifications::self_test(cx);
@@ -412,6 +417,8 @@ impl Workspace {
             self.composer.update(cx, |c, _| c.set_history(hist));
         }
         self.sync_composer(cx);
+        // D19: an expired login ends this turn → the card.
+        self.signed_out_check(cx);
     }
 
     /// Working/waiting, context meter, advertised commands, conversation id.
@@ -1790,6 +1797,7 @@ impl Render for Workspace {
                             .h_full()
                             .when(board_open, |d| d.hidden())
                             .child(div().relative().flex().flex_col().flex_1().min_h_0().child(thread).children(overlay))
+                            .children(self.render_signed_out(cx))
                             .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
                     )
                     .children(board)

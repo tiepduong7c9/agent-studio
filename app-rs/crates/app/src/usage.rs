@@ -6,7 +6,7 @@
 //! background executor. The sign-in dialog (ACCT-003) opens from here too.
 
 use crate::chrome::ToastKind;
-use crate::login::{LoginDialog, LoginEvent};
+use crate::login::{LoginDialog, LoginEvent, LoginTarget};
 use crate::workspace::{now_ms_u64, Msg, Workspace};
 use engine_client::api::{ClaudeAccount, UsageDetail};
 use gpui::{canvas, div, prelude::*, px, rgb, AnyElement, Bounds, Context, MouseButton, Pixels, Window};
@@ -167,14 +167,29 @@ impl Workspace {
     // ── ACCT-003: the sign-in dialog ─────────────────────────────────────────
 
     pub(crate) fn open_login(&mut self, account: ClaudeAccount, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_login_target(LoginTarget::Account(account), None, window, cx);
+    }
+
+    /// The sign-in dialog for an account or this machine's own login; `for_session`:
+    /// opened from that chat's signed-out card (D19).
+    pub(crate) fn open_login_target(
+        &mut self,
+        target: LoginTarget,
+        for_session: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let env = self.sandbox_env();
         let client = self.client.clone();
-        let d = cx.new(|cx| LoginDialog::new(client, account, env, window, cx));
+        let d = cx.new(|cx| LoginDialog::new(client, target, env, window, cx));
         #[cfg(feature = "screenshot")]
         d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
-        let sub = cx.subscribe_in(&d, window, |this, _, ev: &LoginEvent, window, cx| match ev {
-            LoginEvent::Done => {
+        let sub = cx.subscribe_in(&d, window, move |this, _, ev: &LoginEvent, window, cx| match ev {
+            LoginEvent::Done { signed_in } => {
                 this.chrome.login = None;
+                if let (true, Some(sid)) = (*signed_in, &for_session) {
+                    this.signed_out_signed_in(sid);
+                }
                 // The picker shows the account's email now.
                 if let Some((d, _)) = &this.chrome.agent_dialog {
                     d.update(cx, |d, cx| {

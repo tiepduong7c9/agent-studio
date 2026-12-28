@@ -32,6 +32,7 @@ pub mod roster;
 pub mod safe;
 pub mod selection;
 pub mod session;
+pub mod signin;
 pub mod studio;
 pub mod terminal;
 pub mod text;

@@ -42,6 +42,7 @@ import * as agents from './agents.mjs';
 import * as accounts from './accounts.mjs';
 import * as theme from './theme.mjs';
 import * as notify from './notify.mjs';
+import * as signIn from './sign-in.mjs';
 import * as taskCards from './task-cards.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
@@ -53,6 +54,13 @@ export const SUBJECTS = {
     themeFor: ([stored]) => theme.themeFor(stored),
     availableThemes: () => theme.available(),
     color: (args) => theme.colorOp(args),
+  },
+  'sign-in.json': {
+    loginProblem: ([t]) => signIn.loginProblem(t),
+    turnLoginProblem: ([items]) => signIn.turnLoginProblem(items),
+    signInView: ([s]) => signIn.signInView({ ...s, exited: s.exited === 'running' ? undefined : s.exited }),
+    signedOutCard: ([a, r, s]) => signIn.signedOutCard(a, r, s),
+    ownLoginCommand: ([b]) => signIn.ownLoginCommand(b),
   },
   'notifications.json': {
     notificationText: ([name, kind]) => notify.notificationText(name, kind),

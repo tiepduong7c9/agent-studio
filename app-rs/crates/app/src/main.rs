@@ -26,6 +26,7 @@ mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod roster;
+mod signed_out;
 mod startup_error;
 mod switcher;
 mod tasks;
@@ -58,6 +59,9 @@ pub struct Startup {
     pub select_first: bool,
     /// How to connect again after the transport drops (CHAT-003/005).
     pub connector: engine_client::hub::Connector,
+    /// The engine folder in use (its bundled Claude binary signs in this
+    /// machine's own login, D19).
+    pub engine_dir: Option<std::path::PathBuf>,
 }
 
 fn connect(args: &[String]) -> Result<Startup> {
@@ -91,7 +95,8 @@ fn connect(args: &[String]) -> Result<Startup> {
         let engine_id = info.version.clone();
         sb.info = Some(info);
         let connector = eng.connector(CTX);
-        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector });
+        let engine_dir = Some(sb.engine_dir.clone());
+        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector, engine_dir });
     }
     // The installed Electron app's engine by default (PLAN §2.8); never the repo's.
     let choice = choose_engine(&Overrides::from_env(), Platform::current(), |p| p.is_file(), engine::node_on_path)?;
@@ -99,7 +104,15 @@ fn connect(args: &[String]) -> Result<Startup> {
     let eng = LocalEngine::for_user(&choice, allow_restart)?;
     let (client, info) = eng.connect(CTX)?;
     let connector = eng.connector(CTX);
-    Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first, connector })
+    Ok(Startup {
+        client,
+        engine_id: info.version,
+        sandbox: None,
+        demo: false,
+        select_first,
+        connector,
+        engine_dir: Some(choice.engine_dir),
+    })
 }
 
 /// AGENT_STUDIO_SCREENSHOT=<png> [AGENT_STUDIO_SCREENSHOT_DELAY_MS]: save the

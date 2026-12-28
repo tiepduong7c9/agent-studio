@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use studio_core::attention::Attention;
 use studio_core::notify::*;
 use studio_core::session::SessionMeta;
+use studio_core::signin::{self, SignInState, TurnItem};
 use studio_core::theme::{self, builtin, css_var_name, Color};
 
 fn fixture(name: &str) -> Value {
@@ -184,4 +185,50 @@ fn notifications_fixture() {
         _ => panic!("notifications.json: no fn {f}"),
     });
     assert_eq!(n, 19);
+}
+
+#[test]
+fn sign_in_fixture() {
+    let n = each("sign-in.json", |f, a| match f {
+        "loginProblem" => json!(signin::login_problem(a[0].as_str().unwrap())),
+        "turnLoginProblem" => {
+            let items: Vec<(String, String)> = a[0]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| (i["kind"].as_str().unwrap().to_string(), i["text"].as_str().unwrap().to_string()))
+                .collect();
+            let turn = items.iter().map(|(k, t)| match k.as_str() {
+                "user" => TurnItem::User,
+                "assistant" => TurnItem::Assistant(t),
+                "error" => TurnItem::Error(t),
+                _ => TurnItem::Other,
+            });
+            json!(signin::turn_login_problem(turn.collect::<Vec<_>>().into_iter()))
+        }
+        "signInView" => {
+            let s = &a[0];
+            let links: Vec<String> = de(&s["links"]);
+            let exited = match &s["exited"] {
+                Value::String(r) if r == "running" => None,
+                Value::Null => Some(None),
+                v => Some(v.as_i64()),
+            };
+            let st = SignInState {
+                text: s["text"].as_str().unwrap(),
+                links: &links,
+                started: s["started"].as_bool().unwrap(),
+                exited,
+                sent: s["sent"].as_bool().unwrap(),
+                error: s["error"].as_str(),
+            };
+            serde_json::to_value(signin::sign_in_view(&st)).unwrap()
+        }
+        "signedOutCard" => {
+            serde_json::to_value(signin::signed_out_card(a[0].as_str(), a[1].as_str().unwrap(), a[2].as_bool().unwrap())).unwrap()
+        }
+        "ownLoginCommand" => json!(signin::own_login_command(a[0].as_str().unwrap())),
+        _ => panic!("sign-in.json: no fn {f}"),
+    });
+    assert_eq!(n, 34);
 }
