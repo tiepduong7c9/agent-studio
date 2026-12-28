@@ -3,6 +3,7 @@
 //! fixtures in docs/rewrite/fixtures).
 
 pub mod agents;
+pub mod app_messages;
 pub mod attention;
 pub mod bookmarks;
 pub mod cards;
@@ -27,6 +28,7 @@ pub mod roster;
 pub mod safe;
 pub mod selection;
 pub mod session;
+pub mod studio;
 pub mod text;
 pub mod thread;
 pub mod view_prefs;

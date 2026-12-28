@@ -312,6 +312,36 @@ impl Client {
         Ok(self.call(SM, "kill", Some(json!(sid)))?.as_bool().unwrap_or(false))
     }
 
+    /// SESS-010: make `sid` the one controller session (None clears it).
+    /// Returns the ids whose role changed; the caller restarts the live ones.
+    /// `Unknown session <sid>` for an unknown id.
+    pub fn set_controller(&self, sid: Option<&str>) -> Result<Vec<String>, EngineError> {
+        decode(self.call(SM, "setController", Some(sid.map_or(Value::Null, |s| json!(s))))?)
+    }
+
+    /// STUDIO-001: claim a relayed request; only the first caller gets true.
+    pub fn studio_claim(&self, id: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "studioClaim", Some(json!(id)))?.as_bool().unwrap_or(false))
+    }
+
+    /// STUDIO-001: answer a claimed request (unknown ids are ignored).
+    pub fn studio_respond(&self, id: &str, result: &crate::studio::StudioResult) -> Result<(), EngineError> {
+        self.call(SM, "studioRespond", Some(json!({ "id": id, "result": result }))).map(|_| ())
+    }
+
+    /// What the controller's MCP server calls (tests stand in for it):
+    /// resolves when an app answers.
+    pub fn studio_request(
+        &self,
+        caller_sid: &str,
+        tool: &str,
+        args: Value,
+        timeout: std::time::Duration,
+    ) -> Result<crate::studio::StudioResult, EngineError> {
+        let arg = crate::wire::Wire::from_json(&json!({ "callerSid": caller_sid, "tool": tool, "args": args }));
+        decode(self.call_wire_timeout(SM, "studioRequest", arg, timeout)?.into_json())
+    }
+
     /// Full session list on every change.
     pub fn on_did_change_sessions(&self, cb: impl Fn(Vec<SessionMeta>) + Send + Sync + 'static) -> Subscription {
         self.listen(SM, "onDidChangeSessions", None, move |v| {

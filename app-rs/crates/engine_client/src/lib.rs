@@ -12,6 +12,7 @@ pub mod engine;
 pub mod guard;
 pub mod hub;
 pub mod sandbox;
+pub mod studio;
 pub use studio_core::thread;
 pub mod wire;
 
