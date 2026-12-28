@@ -9,3 +9,4 @@ pub mod media;
 pub mod motion;
 
 pub mod opener;
+pub mod pty;

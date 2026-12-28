@@ -63,6 +63,8 @@ impl Usage {
 
 /// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
 pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
+/// `AcpUsageDetail` (`getUsage`) lives in `studio_core::accounts`.
+pub use studio_core::accounts::UsageDetail;
 
 /// `createAgent`'s reply.
 #[derive(Clone, Debug, Deserialize)]
@@ -256,9 +258,27 @@ impl Client {
         decode(self.call(SM, "listAccounts", None)?)
     }
 
-    /// ACCT-002 (P2-M5's dialog; the contract test uses it now).
+    /// ACCT-002: a new Claude account on this host (not signed in yet).
+    /// `An account needs a name.`; older engines: `Unknown command`.
     pub fn create_account(&self, name: &str) -> Result<ClaudeAccount, EngineError> {
         decode(self.call(SM, "createAccount", Some(json!(name)))?)
+    }
+
+    /// ACCT-003: the shell command that signs an account in with Claude's own
+    /// login (`CLAUDE_CONFIG_DIR='<dir>' '<claude>' auth login --claudeai`).
+    /// `Unknown account <id>`.
+    pub fn account_login_command(&self, id: &str) -> Result<String, EngineError> {
+        decode(self.call(SM, "accountLoginCommand", Some(json!(id)))?)
+    }
+
+    /// ACCT-004…006: account + subscription usage of one of this host's Claude
+    /// logins (None = the host user's own). Nulls without credentials or when
+    /// the endpoint can't be reached. Can take a few seconds (it runs
+    /// `claude auth status` and an https request on the host).
+    pub fn get_usage(&self, account_id: Option<&str>) -> Result<UsageDetail, EngineError> {
+        let arg = account_id.map(|a| json!(a));
+        let v = self.call_wire_timeout(SM, "getUsage", arg.as_ref().map(crate::wire::Wire::from_json).unwrap_or(crate::wire::Wire::Undefined), std::time::Duration::from_secs(45))?;
+        decode(v.into_json())
     }
 
     /// MODEL-001 (fire-and-forget; `acp_mode` follows).

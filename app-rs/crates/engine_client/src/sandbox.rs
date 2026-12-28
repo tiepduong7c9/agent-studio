@@ -3,7 +3,9 @@
 //! - copies engine/dist/*.js + package.json under /tmp/ase-rs-*,
 //! - replaces @agentclientprotocol/claude-agent-acp with tests/engine/fake-adapter.mjs,
 //! - HOME and CLAUDE_CONFIG_DIR point inside the sandbox (no Keychain, no
-//!   real ~/.agent-studio, never the user's daemon), minimal PATH, no API keys.
+//!   real ~/.agent-studio, never the user's daemon), minimal PATH, no API keys,
+//! - a fake `claude` CLI (tests/engine/fake-claude.sh) first on PATH and Node's
+//!   fetch pointed at a refusing proxy: no real login, no network.
 
 use crate::client::Client;
 use crate::engine::{find_node, parse_connect_info, ConnectInfo};
@@ -92,6 +94,15 @@ impl Sandbox {
             r#"{"name":"@agentclientprotocol/claude-agent-acp","version":"0.0.0-fake","type":"module","main":"dist/index.js"}"#,
         )?;
         fs::copy(repo.join("tests/engine/fake-adapter.mjs"), fake.join("dist/index.js"))?;
+        // P2-M5: a fake `claude` CLI first on PATH (getUsage's `auth status`, the
+        // sign-in dialog's `auth login`), so no test ever runs the real one.
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin)?;
+        fs::copy(repo.join("tests/engine/fake-claude.sh"), bin.join("claude"))?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755))?;
+        }
 
         let mut env: BTreeMap<String, String> = std::env::vars()
             .filter(|(k, _)| {
@@ -109,7 +120,16 @@ impl Sandbox {
             ("HOME", home.display().to_string()),
             ("USERPROFILE", home.display().to_string()),
             ("CLAUDE_CONFIG_DIR", claude_dir.display().to_string()),
-            ("PATH", format!("{node_dir}:/usr/bin:/bin")),
+            ("PATH", format!("{}:{node_dir}:/usr/bin:/bin", bin.display())),
+            // The sign-in terminal's shell: plain sh (a zsh without ~/.zshrc asks
+            // its new-user questions first).
+            ("SHELL", "/bin/sh".into()),
+            // No network from the daemon: Node's fetch goes through a proxy that
+            // refuses (getUsage after a fake sign-in, AI titles).
+            ("NODE_USE_ENV_PROXY", "1".into()),
+            ("HTTPS_PROXY", "http://127.0.0.1:9".into()),
+            ("HTTP_PROXY", "http://127.0.0.1:9".into()),
+            ("NO_PROXY", "".into()),
             ("AGENT_STUDIO_IDLE_SUSPEND_MS", "0".into()),
             ("GIT_CONFIG_NOSYSTEM", "1".into()),
             ("GIT_AUTHOR_NAME", "Test".into()),
