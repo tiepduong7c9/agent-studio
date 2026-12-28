@@ -1139,7 +1139,6 @@ impl Workspace {
     fn selected_meta(&self) -> Option<&SessionMeta> {
         self.sessions.iter().find(|m| Some(&m.id) == self.selected.as_ref())
     }
-
 }
 
 pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u32) -> gpui::Stateful<gpui::Div> {
@@ -1648,6 +1647,20 @@ impl Workspace {
 
     pub fn probe_error_dialog(&mut self, message: &str, cx: &mut Context<Self>) {
         self.chrome.dialog = Some(crate::chrome::Dialog::Error { message: message.into() });
+        cx.notify();
+    }
+
+    /// Screenshot helper (P2-M1).
+    pub fn demo_p2(&mut self, mode: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.roster_on_focus(true, cx);
+        self.roster.attention.done.retain(|sid, _| self.sessions.iter().any(|m| m.id == *sid && m.name == TEAM_DONE_TASK));
+        if let Some(sid) = self.sessions.iter().find(|m| m.name == TEAM_AGENT && m.agent_id.is_some()).map(|m| m.id.clone()) {
+            self.named = true;
+            self.select(sid, window, cx);
+        }
+        if mode == "hidden" {
+            self.roster.prefs.roster_visible = false;
+        }
         cx.notify();
     }
 

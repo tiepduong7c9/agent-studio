@@ -21,8 +21,8 @@ use studio_core::attention::{statuses, Attention, Viewing};
 use studio_core::characters::{interim_agent_characters, AgentFace, Character, CharacterStore};
 use studio_core::motion::{frame, loops, Frame, STILL};
 use studio_core::roster::{
-    clamp_roster_width, recent_cards_shown, roster_model, roster_toggle, running_bar, Card, CardLane, GroupView, HeadView, Motion,
-    Row, StatusClass, Tone,
+    clamp_roster_width, recent_cards_shown, roster_model, roster_toggle, running_bar, Card, CardLane, GroupView, HeadView, Motion, Row,
+    StatusClass, Tone,
 };
 use studio_core::session::now_ms;
 use studio_core::view_prefs::ViewPrefs;
@@ -32,7 +32,7 @@ use ui::theme::*;
 
 /// Avatar frames per second while something on screen moves (a GPUI window
 /// redraws whole, so not every display frame).
-const ANIM_FPS: u64 = 24;
+const ANIM_FPS: u64 = 15;
 
 pub struct Roster {
     pub attention: Attention,
@@ -74,7 +74,8 @@ impl Roster {
     pub fn new(data_dir: Option<PathBuf>) -> Roster {
         let store_path = data_dir.as_ref().map(|d| d.join("agent-studio.characters.json"));
         let prefs_path = data_dir.as_ref().map(|d| d.join("agent-studio.view-prefs.json"));
-        let store = store_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| CharacterStore::from_json(&t)).unwrap_or_default();
+        let store =
+            store_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| CharacterStore::from_json(&t)).unwrap_or_default();
         let prefs = prefs_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| ViewPrefs::from_json(&t)).unwrap_or_default();
         Roster {
             attention: Attention::default(),
@@ -137,8 +138,7 @@ impl Roster {
 
     /// Rebuild the effective characters: saved + interim agent faces, adoption.
     fn rebuild_chars(&mut self, sessions: &[engine_client::SessionMeta]) {
-        let faces: Vec<AgentFace> =
-            self.agents.iter().map(|a| AgentFace { id: &a.id, name: &a.name, role: &a.role, host: None }).collect();
+        let faces: Vec<AgentFace> = self.agents.iter().map(|a| AgentFace { id: &a.id, name: &a.name, role: &a.role, host: None }).collect();
         let mut chars = self.store.clone();
         chars.characters.extend(interim_agent_characters(&self.store, &faces));
         chars.adopt_agent_sessions(sessions.iter().map(|s| (s.id.as_str(), s.agent_id.as_deref(), s.host.as_deref())));
@@ -246,8 +246,7 @@ impl Workspace {
         self.roster.attention.apply_sessions(&prev, &self.sessions, viewing, now);
         self.roster.prev = prev;
         self.roster.prev.extend(statuses(&self.sessions));
-        if self.roster.store.adopt_agent_sessions(self.sessions.iter().map(|s| (s.id.as_str(), s.agent_id.as_deref(), s.host.as_deref())))
-        {
+        if self.roster.store.adopt_agent_sessions(self.sessions.iter().map(|s| (s.id.as_str(), s.agent_id.as_deref(), s.host.as_deref()))) {
             self.roster.save_store();
         }
         // SESS-013 (prune guard: the engine reported, the connection is up).
@@ -566,21 +565,14 @@ impl Workspace {
         let name_line: AnyElement = match renaming {
             Some(r) => rename_field(r, px(150.), cx),
             None => {
-                let mut line = div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .max_w_full()
-                            .truncate()
-                            .font_weight(if recent { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
-                            .child(title_text(&c.name, window)),
-                    );
+                let mut line = div().flex().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().gap(px(4.)).child(
+                    div()
+                        .flex_none()
+                        .max_w_full()
+                        .truncate()
+                        .font_weight(if recent { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
+                        .child(title_text(&c.name, window)),
+                );
                 if let Some(b) = busy {
                     line = line.child(div().text_color(rgb(DIM)).child(b));
                 } else if let Some(r) = &c.reason {
@@ -589,7 +581,13 @@ impl Workspace {
                             .flex()
                             .min_w_0()
                             .truncate()
-                            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(rgb(mix(LANE_NEEDS, TEXT, 0.72))).child(r.clone()))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(mix(LANE_NEEDS, TEXT, 0.72)))
+                                    .child(r.clone()),
+                            )
                             .when_some(c.sub.clone(), |d, s| d.child(div().ml_1().text_color(rgb(DIM)).truncate().child(format!("· {s}")))),
                     );
                 } else if let Some(s) = &c.sub {
@@ -613,7 +611,13 @@ impl Workspace {
             .bg(rgb(bg))
             .text_size(px(12.))
             .cursor_pointer()
-            .map(|d| if recent { d.flex_1().flex_basis(px(0.)).min_w_0().max_w(px(200.)).text_color(rgb(DIM)) } else { d.flex_none().min_w(px(150.)).max_w(px(230.)) })
+            .map(|d| {
+                if recent {
+                    d.flex_1().flex_basis(px(0.)).min_w_0().max_w(px(200.)).text_color(rgb(DIM))
+                } else {
+                    d.flex_none().min_w(px(150.)).max_w(px(230.))
+                }
+            })
             .when(c.current, |d| d.border_color(rgb(lane_color)))
             .hover(|d| d.border_color(rgb(BORDER)))
             .tooltip(tip(c.tooltip.clone()))
@@ -809,7 +813,14 @@ impl Workspace {
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
-                                .child(div().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(DIM)).child(name.clone()))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(DIM))
+                                        .child(name.clone()),
+                                )
                                 .child(
                                     div()
                                         .flex()
@@ -856,7 +867,14 @@ impl Workspace {
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
-                                .child(div().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(DIM)).child(name.clone()))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(DIM))
+                                        .child(name.clone()),
+                                )
                                 .child(div().text_size(px(11.)).text_color(rgb(DIM)).child(text.clone())),
                         ),
                 );
@@ -890,9 +908,8 @@ impl Workspace {
                 .child(title_text(&r.name, window))
                 .into_any_element(),
         };
-        let dot = dot_color(r.status.cls).map(|c| {
-            div().absolute().right(px(-1.)).bottom(px(-1.)).child(status_dot(10., c, pulse, Some(PANEL))).into_any_element()
-        });
+        let dot = dot_color(r.status.cls)
+            .map(|c| div().absolute().right(px(-1.)).bottom(px(-1.)).child(status_dot(10., c, pulse, Some(PANEL))).into_any_element());
         row_shell(SharedString::from(format!("s-{}", r.id)), r.current)
             .children(self.roster.hit(format!("s-{}", r.id)))
             .when(r.nested, |d| d.py(px(3.)))

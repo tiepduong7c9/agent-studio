@@ -147,7 +147,14 @@ impl Workspace {
     }
 
     /// The session menu opened from `origin` (its Rename edits there).
-    pub(crate) fn open_session_menu_at(&mut self, sid: String, at: Point<Pixels>, origin: RenameAt, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_session_menu_at(
+        &mut self,
+        sid: String,
+        at: Point<Pixels>,
+        origin: RenameAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let busy = self.chrome.busy.contains_key(&sid);
         let items = vec![
             MenuItem::action("rename", "Rename").icon("pencil"),

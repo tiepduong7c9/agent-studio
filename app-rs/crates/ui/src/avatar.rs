@@ -24,16 +24,7 @@ pub fn avatar(animal: &str, size: f32, frame: Frame, dim: bool) -> Div {
         .border_1()
         .border_color(rgba(0x00000014))
         .when(dim, |d| d.opacity(0.6))
-        .child(
-            img(animal_path(animal))
-                .absolute()
-                .left(px(left))
-                .top(px(top))
-                .w(px(w))
-                .h(px(h))
-                .object_fit(ObjectFit::Fill)
-                .grayscale(dim),
-        )
+        .child(img(animal_path(animal)).absolute().left(px(left)).top(px(top)).w(px(w)).h(px(h)).object_fit(ObjectFit::Fill).grayscale(dim))
 }
 
 /// A still avatar.

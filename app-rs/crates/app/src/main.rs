@@ -134,6 +134,24 @@ fn screenshot_after_delay(cx: &mut App) {
                     cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                 }
             }
+            // P2-M1: AGENT_STUDIO_SCREENSHOT_P2=team|hidden (window focused, the
+            // finished sessions looked at, Mia's front chat open; "hidden" also
+            // hides the roster); AGENT_STUDIO_SCREENSHOT_WIDTH=<px> resizes first.
+            if let Ok(mode) = std::env::var("AGENT_STUDIO_SCREENSHOT_P2") {
+                let width = std::env::var("AGENT_STUDIO_SCREENSHOT_WIDTH").ok().and_then(|v| v.parse::<f32>().ok());
+                for _ in 0..6 {
+                    cx.update(|cx| {
+                        let _ = w.update(cx, |_, window, cx| {
+                            if let Some(wd) = width {
+                                window.resize(gpui::size(px(wd), px(820.)));
+                            }
+                            ws.update(cx, |ws, cx| ws.demo_p2(&mode, window, cx))
+                        });
+                        redraw(w, cx)
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                }
+            }
             // M5: AGENT_STUDIO_SCREENSHOT_M5=banner|pickers|link-menu|session-menu|palette|bookmarks.
             if let Ok(m5) = std::env::var("AGENT_STUDIO_SCREENSHOT_M5") {
                 let tv = cx.update(|cx| ws.read(cx).probe_thread_view());
@@ -376,7 +394,10 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster")) {
+        if matches!(
+            std::env::var("AGENT_STUDIO_PROBE").as_deref(),
+            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster")
+        ) {
             probe::run(cx);
         }
     });

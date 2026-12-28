@@ -8,7 +8,7 @@
 
 use super::P;
 use crate::workspace::{TEAM_AGENT, TEAM_DONE_TASK, TEAM_IDLE_AGENT, TEAM_PLAIN_RUNNING, TEAM_RUNNING_TASK};
-use gpui::{point, px, size, App, AsyncApp, Bounds, MouseButton, MouseDownEvent, MouseUpEvent, Modifiers, Pixels, PlatformInput, Point};
+use gpui::{point, px, size, App, AsyncApp, Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point};
 use studio_core::motion::STILL;
 use studio_core::roster::{roster_model, running_bar, HeadView, Motion, StatusClass};
 use studio_core::session::{now_ms, SessionMeta};
@@ -122,7 +122,11 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let a0 = cx.update(|cx| p.ws.read(cx).roster.anim_frames);
     p.wait(cx, 1000).await;
     let a1 = cx.update(|cx| p.ws.read(cx).roster.anim_frames);
-    p.check(&format!("CHAR-002 animation ticks at a low rate while sessions run ({} frames/s)", a1 - a0), (10..=30).contains(&(a1 - a0)), "");
+    p.check(
+        &format!("CHAR-002 animation ticks at a low rate while sessions run ({} frames/s)", a1 - a0),
+        (10..=30).contains(&(a1 - a0)),
+        "",
+    );
     p.ws_do(cx, |ws, _, cx| {
         ws.roster.reduced_motion = true;
         cx.notify();
@@ -155,8 +159,16 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             });
             p.expect(cx, "WIN-010 Recent leaves out the session on screen", |p, cx| {
                 let ws = p.ws.read(cx);
-                running_bar(&ws.sessions, &ws.roster.attention, &ws.roster.chars, &ws.roster.prefs.last_viewed, ws.selected.as_deref(), false, now_ms())
-                    .is_some_and(|b| !b.recent.iter().any(|c| c.id == sid))
+                running_bar(
+                    &ws.sessions,
+                    &ws.roster.attention,
+                    &ws.roster.chars,
+                    &ws.roster.prefs.last_viewed,
+                    ws.selected.as_deref(),
+                    false,
+                    now_ms(),
+                )
+                .is_some_and(|b| !b.recent.iter().any(|c| c.id == sid))
             });
         }
         None => p.check("ROSTER-012 a Done row to click", false, "none"),
@@ -175,20 +187,36 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     // ── WIN-010/011 strip ───────────────────────────────────────────────────
     p.expect(cx, "WIN-010 strip: Needs you (main chats only) + Running lanes, amber", |p, cx| {
         let ws = p.ws.read(cx);
-        let b = running_bar(&ws.sessions, &ws.roster.attention, &ws.roster.chars, &ws.roster.prefs.last_viewed, ws.selected.as_deref(), false, now_ms());
+        let b = running_bar(
+            &ws.sessions,
+            &ws.roster.attention,
+            &ws.roster.chars,
+            &ws.roster.prefs.last_viewed,
+            ws.selected.as_deref(),
+            false,
+            now_ms(),
+        );
         b.is_some_and(|b| {
             b.tone == studio_core::roster::Tone::Needs
                 && b.needs.iter().any(|c| c.name == TEAM_AGENT && c.reason.as_deref() == Some("Needs approval"))
                 && !b.needs.iter().any(|c| c.sub.as_deref().is_some_and(|s| s.starts_with("Task ·")))
                 && b.running.iter().any(|c| c.name == TEAM_PLAIN_RUNNING)
-                && b.running.iter().any(|c| c.sub.as_deref() == Some(&format!("Task · Port the roster #42")[..]) || c.name == TEAM_AGENT)
+                && b.running.iter().any(|c| c.sub.as_deref() == Some("Task · Port the roster #42") || c.name == TEAM_AGENT)
         })
     });
     let _ = TEAM_RUNNING_TASK;
     // The first card on the strip that isn't the session on screen.
     let target = cx.update(|cx| {
         let ws = p.ws.read(cx);
-        let b = running_bar(&ws.sessions, &ws.roster.attention, &ws.roster.chars, &ws.roster.prefs.last_viewed, ws.selected.as_deref(), false, now_ms());
+        let b = running_bar(
+            &ws.sessions,
+            &ws.roster.attention,
+            &ws.roster.chars,
+            &ws.roster.prefs.last_viewed,
+            ws.selected.as_deref(),
+            false,
+            now_ms(),
+        );
         b.and_then(|b| b.needs.into_iter().chain(b.running).find(|c| !c.current).map(|c| c.id))
     });
     match target {
@@ -219,7 +247,11 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.check(&format!("WIN-012 at {w} px: room {room:.0} px → {shown} Recent card(s)"), shown == expect, "");
         seen.push(shown);
     }
-    p.check(&format!("WIN-012 cards drop as the room narrows ({seen:?})"), seen.first() == Some(&3) && seen.windows(2).all(|w| w[0] >= w[1]) && seen.iter().any(|n| *n < 3), "");
+    p.check(
+        &format!("WIN-012 cards drop as the room narrows ({seen:?})"),
+        seen.first() == Some(&3) && seen.windows(2).all(|w| w[0] >= w[1]) && seen.iter().any(|n| *n < 3),
+        "",
+    );
     cx.update(|cx| {
         let _ = p.w.update(cx, |_, window, _| window.resize(size(px(1100.), px(820.))));
     });
@@ -228,14 +260,18 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     // ── WIN-007 / ROSTER-001 toggle ─────────────────────────────────────────
     let clicked = p.click_key(cx, "roster-toggle").await;
     p.check("WIN-007 click the roster toggle (real click)", clicked, "");
-    p.expect(cx, "ROSTER-001 the roster hides", |p, cx| !p.ws.read(cx).roster.prefs.roster_visible && !p.ws.read(cx).roster.hits.borrow().contains_key("roster-sash"));
+    p.expect(cx, "ROSTER-001 the roster hides", |p, cx| {
+        !p.ws.read(cx).roster.prefs.roster_visible && !p.ws.read(cx).roster.hits.borrow().contains_key("roster-sash")
+    });
     p.expect(cx, "WIN-007 hidden: badge counts the other sessions that need you", |p, cx| {
         let ws = p.ws.read(cx);
         let t = studio_core::roster::roster_toggle(&ws.sessions, &ws.roster.attention, ws.selected.as_deref(), false);
         t.badge > 0 && t.tooltip.contains("need")
     });
     p.wait(cx, 400).await;
-    p.expect(cx, "ROSTER-001 visibility persisted (activeBarVisible false)", |p, cx| p.ws.read(cx).probe_prefs_file().contains("\"activeBarVisible\":false"));
+    p.expect(cx, "ROSTER-001 visibility persisted (activeBarVisible false)", |p, cx| {
+        p.ws.read(cx).probe_prefs_file().contains("\"activeBarVisible\":false")
+    });
     p.click_key(cx, "roster-toggle").await;
     p.expect(cx, "ROSTER-001 shown again", |p, cx| p.ws.read(cx).roster.prefs.roster_visible);
 
@@ -245,20 +281,54 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     if let Some(b) = p.hit(cx, "roster-sash") {
         let at = center(b);
         let m = Modifiers::default();
-        p.dispatch(cx, PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: at, modifiers: m, click_count: 1, first_mouse: false }));
+        p.dispatch(
+            cx,
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: m,
+                click_count: 1,
+                first_mouse: false,
+            }),
+        );
         for dx in [20., 50., 80.] {
             p.mouse_move(cx, point(at.x - px(dx), at.y), Some(MouseButton::Left));
             p.wait(cx, 30).await;
         }
-        p.dispatch(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: point(at.x - px(80.), at.y), modifiers: m, click_count: 1 }));
+        p.dispatch(
+            cx,
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: point(at.x - px(80.), at.y),
+                modifiers: m,
+                click_count: 1,
+            }),
+        );
         p.wait(cx, 400).await;
         let w1 = cx.update(|cx| p.ws.read(cx).roster.prefs.roster_width);
         p.check(&format!("NAV-007 dragging the sash 80 px left widens the roster ({w0} → {w1})"), (w1 - w0 - 80.).abs() < 1.0, "");
         p.expect(cx, "NAV-007 width persisted", |p, cx| p.ws.read(cx).probe_prefs_file().contains(&format!("\"rosterWidth\":{}", w1)));
         // Clamped at a third of the window.
-        p.dispatch(cx, PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: point(at.x - px(80.), at.y), modifiers: m, click_count: 1, first_mouse: false }));
+        p.dispatch(
+            cx,
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: point(at.x - px(80.), at.y),
+                modifiers: m,
+                click_count: 1,
+                first_mouse: false,
+            }),
+        );
         p.mouse_move(cx, point(px(20.), at.y), Some(MouseButton::Left));
-        p.dispatch(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: point(px(20.), at.y), modifiers: m, click_count: 1 }));
+        p.dispatch(
+            cx,
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: point(px(20.), at.y),
+                modifiers: m,
+                click_count: 1,
+            }),
+        );
         p.wait(cx, 100).await;
         let w2 = cx.update(|cx| p.ws.read(cx).roster.prefs.roster_width);
         p.check(&format!("NAV-007 clamped at a third of the 1100 px window ({w2})"), w2 == 366., "");
@@ -272,7 +342,11 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
 
     // ── AGENT-006 / ROSTER-007: open a not-running agent ────────────────────
     let bo_key = cx.update(|cx| {
-        p.model(cx).team.iter().find(|g| matches!(&g.head, HeadView::Agent { name, .. } if name == TEAM_IDLE_AGENT)).map(|g| format!("agent-{}", g.character_id))
+        p.model(cx)
+            .team
+            .iter()
+            .find(|g| matches!(&g.head, HeadView::Agent { name, .. } if name == TEAM_IDLE_AGENT))
+            .map(|g| format!("agent-{}", g.character_id))
     });
     match bo_key {
         Some(key) => {
@@ -280,7 +354,10 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             p.check("ROSTER-007 click 'Not running · click to start' (real click)", clicked, "");
             p.until_long(cx, "AGENT-006 a new front chat starts and opens", |p, cx| {
                 let ws = p.ws.read(cx);
-                ws.selected.as_ref().and_then(|s| ws.sessions.iter().find(|m| &m.id == s)).is_some_and(|m| m.name == TEAM_IDLE_AGENT && m.agent_id.is_some())
+                ws.selected
+                    .as_ref()
+                    .and_then(|s| ws.sessions.iter().find(|m| &m.id == s))
+                    .is_some_and(|m| m.name == TEAM_IDLE_AGENT && m.agent_id.is_some())
             })
             .await;
             p.until(cx, "ROSTER-007 Bo is no longer 'Not running'", |p, cx| {
