@@ -87,16 +87,31 @@ fn controller_role_and_relay() {
     let r = call(&mcp, &ctrl, "list_sessions", json!({}));
     assert!(!r.is_error, "{r:?}");
     assert!(r.text.starts_with("2 sessions (connected hosts: local):\n"), "{}", r.text);
-    assert!(r.text.contains(&format!("- \"Điều phối – ⌘\" (this session, the controller) — id: {ctrl} · status: idle · host: local · folder: {cwd}")), "{}", r.text);
+    assert!(
+        r.text.contains(&format!(
+            "- \"Điều phối – ⌘\" (this session, the controller) — id: {ctrl} · status: idle · host: local · folder: {cwd}"
+        )),
+        "{}",
+        r.text
+    );
     assert!(r.text.contains(&format!("- \"Đích 🎯\" — id: {target} · status: idle")), "{}", r.text);
     let r = call(&mcp, &ctrl, "list_sessions", json!({ "status": ["running"] }));
     assert_eq!(r.text, "No matching sessions. Connected hosts: local.");
 
     // STUDIO-004 + STUDIO-008: delivered, labelled, waited for.
-    let r = call(&mcp, &ctrl, "send_prompt", json!({ "session_id": target, "message": "chào – say hi 👋", "wait": true, "timeout_seconds": 60 }));
+    let r = call(
+        &mcp,
+        &ctrl,
+        "send_prompt",
+        json!({ "session_id": target, "message": "chào – say hi 👋", "wait": true, "timeout_seconds": 60 }),
+    );
     assert!(!r.is_error, "{r:?}");
     let label = format!("[Message from session \"Điều phối – ⌘\" ({ctrl}) via Agent Studio]\n\nchào – say hi 👋");
-    assert!(r.text.starts_with(&format!("Session \"Đích 🎯\" ({target}): finished its turn.\n\nLatest turn:\nAssistant: Echo: ")), "{}", r.text);
+    assert!(
+        r.text.starts_with(&format!("Session \"Đích 🎯\" ({target}): finished its turn.\n\nLatest turn:\nAssistant: Echo: ")),
+        "{}",
+        r.text
+    );
     let snap = ui.snapshot(&target).unwrap().unwrap();
     let user = snap.events.iter().find(|e| e["type"] == "acp_user").expect("the delivered message");
     assert_eq!(user["blocks"][0]["text"], json!(label));

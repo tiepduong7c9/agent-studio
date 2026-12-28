@@ -262,7 +262,10 @@ pub fn turns_of(events: &[Value]) -> Vec<Turn> {
                     .and_then(Value::as_array)
                     .map(|a| a.iter().map(|o| o.get("name").and_then(Value::as_str).unwrap_or("")).collect::<Vec<_>>().join(" / "))
                     .unwrap_or_default();
-                let line = format!("Waiting for the user to approve: {what}{}", if opts.is_empty() { String::new() } else { format!(" ({opts})") });
+                let line = format!(
+                    "Waiting for the user to approve: {what}{}",
+                    if opts.is_empty() { String::new() } else { format!(" ({opts})") }
+                );
                 turns.last_mut().expect("a turn").pending.push(line);
             }
             "acp_elicitation" if !truthy(e.get("resolved")) => {

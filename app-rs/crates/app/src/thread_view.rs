@@ -9,6 +9,11 @@
 //! (or the window) keeps extending the selection.
 
 mod app_cards;
+#[cfg(feature = "screenshot")]
+pub use app_cards::ProbeAppRow;
+/// Probe: painted bounds by key (shared with the roster's).
+#[cfg(feature = "screenshot")]
+pub type HitMap = Rc<RefCell<HashMap<String, gpui::Bounds<Pixels>>>>;
 mod bookmarks;
 mod cards;
 mod media;
@@ -163,6 +168,9 @@ pub struct ThreadView {
     /// CHAT-023: replies unfolded ("Show more") and step lists opened, by "<row id>#<card>".
     expanded_replies: HashSet<String>,
     open_steps: HashSet<String>,
+    /// Probe: the hit map card buttons record their bounds in.
+    #[cfg(feature = "screenshot")]
+    hits: Option<HitMap>,
     _subs: Vec<Subscription>,
     debug: bool,
     /// The running session open's timing (logged by the paint pass once settled).
@@ -268,6 +276,8 @@ impl ThreadView {
             task_sessions: HashMap::new(),
             expanded_replies: HashSet::new(),
             open_steps: HashSet::new(),
+            #[cfg(feature = "screenshot")]
+            hits: None,
             trace: Rc::default(),
             last_load: Rc::default(),
         }

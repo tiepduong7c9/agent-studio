@@ -188,6 +188,8 @@ impl ThreadView {
             head = head.child(
                 div()
                     .id(SharedString::from(format!("task-open-{key}")))
+                    .relative()
+                    .children(self.hit(format!("task-open-{}", u.task_id)))
                     .ml_auto()
                     .flex_none()
                     .flex()
@@ -231,13 +233,13 @@ impl ThreadView {
                     r = r.child(note(n.clone()));
                 }
                 if folded {
-                    r = r.max_h(px(FOLD_PX)).overflow_hidden().child(
-                        div().absolute().left_0().right_0().bottom_0().h(px(66.)).bg(linear_gradient(
+                    r = r.max_h(px(FOLD_PX)).overflow_hidden().child(div().absolute().left_0().right_0().bottom_0().h(px(66.)).bg(
+                        linear_gradient(
                             180.,
-                            linear_color_stop(gpui::Hsla::from(rgba((PANEL << 8) as u32)), 0.),
+                            linear_color_stop(gpui::Hsla::from(rgba(PANEL << 8)), 0.),
                             linear_color_stop(gpui::Hsla::from(rgb(PANEL)), 1.),
-                        )),
-                    );
+                        ),
+                    ));
                 }
                 body = body.child(r);
             }
@@ -248,6 +250,8 @@ impl ThreadView {
             body = body.child(
                 div()
                     .id(SharedString::from(format!("task-more-{key}")))
+                    .relative()
+                    .children(self.hit(format!("task-more-{}", u.task_id)))
                     .mt(px(2.))
                     .text_size(px(12.))
                     .text_color(rgb(ACCENT))
@@ -276,6 +280,8 @@ impl ThreadView {
             let k = key.to_string();
             let toggle = div()
                 .id(SharedString::from(format!("task-steps-{key}")))
+                .relative()
+                .children(self.hit(format!("task-steps-{}", u.task_id)))
                 .flex()
                 .items_center()
                 .gap(px(3.))
@@ -330,6 +336,106 @@ impl ThreadView {
             .child(div().w(px(3.)).flex_none().bg(rgb(color)))
             .child(body)
             .into_any_element()
+    }
+}
+
+/// What the tasks probe reads of an app-message row.
+#[cfg(feature = "screenshot")]
+#[derive(Debug)]
+pub struct ProbeAppRow {
+    pub ix: usize,
+    pub system: Option<String>,
+    pub task_ids: Vec<String>,
+    pub chips: Vec<&'static str>,
+    /// "Open task" target per card.
+    pub open: Vec<Option<String>>,
+    pub tall: Vec<bool>,
+    pub expanded: Vec<bool>,
+    pub steps_open: Vec<bool>,
+    pub earlier: Vec<Option<String>>,
+}
+
+#[cfg(feature = "screenshot")]
+impl ThreadView {
+    /// Card buttons record their bounds here (the roster's hit map) for real clicks.
+    pub fn set_hits(&mut self, hits: HitMap) {
+        self.hits = Some(hits);
+    }
+
+    pub fn probe_app_rows(&self) -> Vec<ProbeAppRow> {
+        let width = self.card_width();
+        self.rows
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, r)| {
+                let app = r.app.as_deref()?;
+                let id = r.item.id();
+                let mut p = ProbeAppRow {
+                    ix,
+                    system: None,
+                    task_ids: Vec::new(),
+                    chips: Vec::new(),
+                    open: Vec::new(),
+                    tall: Vec::new(),
+                    expanded: Vec::new(),
+                    steps_open: Vec::new(),
+                    earlier: Vec::new(),
+                };
+                match &app.msg {
+                    AppMessage::System { text } => p.system = Some(text.clone()),
+                    AppMessage::Tasks { updates } => {
+                        for (i, (u, v)) in updates.iter().zip(&app.cards).enumerate() {
+                            let key = format!("{id}#{i}");
+                            p.task_ids.push(u.task_id.clone());
+                            p.chips.push(v.chip);
+                            p.open.push(self.task_sessions.get(&u.task_id).cloned());
+                            p.tall.push(!u.reply.is_empty() && logic::reply_is_tall(&u.reply, width));
+                            p.expanded.push(self.expanded_replies.contains(&key));
+                            p.steps_open.push(self.open_steps.contains(&key));
+                            p.earlier.push(v.earlier_label.clone());
+                        }
+                    }
+                }
+                Some(p)
+            })
+            .collect()
+    }
+
+    /// Scroll so row `ix` starts at the top of the thread.
+    pub fn probe_reveal(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) });
+        cx.notify();
+    }
+
+    /// CHAT-018: each row's (up, down) rail connectors.
+    pub fn probe_rails(&self) -> Vec<(bool, bool)> {
+        (0..self.rows.len()).map(|ix| rail_segments(|i| self.rows.get(i).map(|r| on_rail(&r.item)), ix)).collect()
+    }
+}
+
+impl ThreadView {
+    /// Probe: an invisible child recording the parent's painted bounds under `key`.
+    #[cfg(feature = "screenshot")]
+    fn hit(&self, key: String) -> Option<AnyElement> {
+        let hits = self.hits.clone()?;
+        Some(
+            gpui::canvas(
+                move |b, _, _| {
+                    hits.borrow_mut().insert(key.clone(), b);
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .into_any_element(),
+        )
+    }
+
+    #[cfg(not(feature = "screenshot"))]
+    fn hit(&self, _key: String) -> Option<AnyElement> {
+        None
     }
 }
 

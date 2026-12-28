@@ -292,6 +292,8 @@ impl Workspace {
         };
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = window.is_window_active();
+        #[cfg(feature = "screenshot")]
+        thread_view.update(cx, |tv, _| tv.set_hits(roster.hits.clone()));
         let activation = cx.observe_window_activation(window, |this, window, cx| this.roster_on_focus(window.is_window_active(), cx));
         let bookmarks =
             bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| BookmarkStore::from_json(&s)).unwrap_or_default();

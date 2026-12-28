@@ -233,7 +233,10 @@ fn steps_head(rest: &str) -> Option<(usize, Option<i64>, &str)> {
         } else if let Some(r) = after.strip_prefix("Recent steps (last ") {
             let Some((shown, r)) = r.split_once(" of ") else { continue };
             let Some((total, b)) = r.split_once("):\n") else { continue };
-            if shown.is_empty() || !shown.bytes().all(|b| b.is_ascii_digit()) || total.is_empty() || !total.bytes().all(|b| b.is_ascii_digit())
+            if shown.is_empty()
+                || !shown.bytes().all(|b| b.is_ascii_digit())
+                || total.is_empty()
+                || !total.bytes().all(|b| b.is_ascii_digit())
             {
                 continue;
             }
@@ -455,7 +458,7 @@ pub fn group_thousands(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -510,10 +513,8 @@ pub const FOLD_PX: f32 = 220.;
 /// wrapped line at ~7 px per character of 13 px text, 10 px per blank line.
 pub fn reply_is_tall(reply: &str, width_px: f32) -> bool {
     let per_line = (width_px / 7.0).max(20.0);
-    let lines: f32 = reply
-        .split('\n')
-        .map(|l| if l.trim().is_empty() { 0.5 } else { (l.chars().count() as f32 / per_line).ceil().max(1.0) })
-        .sum();
+    let lines: f32 =
+        reply.split('\n').map(|l| if l.trim().is_empty() { 0.5 } else { (l.chars().count() as f32 / per_line).ceil().max(1.0) }).sum();
     lines * 20.0 > FOLD_PX + 40.0
 }
 

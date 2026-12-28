@@ -15,11 +15,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use studio_core::session::SessionMeta;
-pub use studio_core::studio::{StudioRequest, StudioResult};
 use studio_core::studio::{
-    block_text, err, format_turns, host_key_of, hosts_text, js_str, labelled, list_text, no_session, ok, outcome_text, str_arg,
-    turns_arg, valid_cwd, wait_seconds, Outcome, NOT_CONTROLLER, TAKE_MESSAGE_S, TOOLS,
+    block_text, err, format_turns, host_key_of, hosts_text, js_str, labelled, list_text, no_session, ok, outcome_text, str_arg, turns_arg,
+    valid_cwd, wait_seconds, Outcome, NOT_CONTROLLER, TAKE_MESSAGE_S, TOOLS,
 };
+pub use studio_core::studio::{StudioRequest, StudioResult};
 
 /// A session's live events until dropped.
 pub struct Watch {
@@ -135,11 +135,15 @@ impl<O: StudioOps> StudioTools<O> {
                 let seconds = wait_seconds(args.get("timeout_seconds"));
                 let wait = wants_wait(args).then_some(seconds);
                 Ok(match self.deliver(&s.id, blocks, wait)? {
-                    Delivery::Busy => err(format!("Another message to \"{}\" is still being delivered. Wait for it, then try again.", s.name)),
+                    Delivery::Busy => {
+                        err(format!("Another message to \"{}\" is still being delivered. Wait for it, then try again.", s.name))
+                    }
                     Delivery::Failed => {
                         err(format!("\"{}\" didn't take the message (it may have failed to start). Check it with read_session.", s.name))
                     }
-                    Delivery::Sent => ok(format!("Sent to \"{}\" ({}). Use wait_for_session or read_session to see the reply.", s.name, s.id)),
+                    Delivery::Sent => {
+                        ok(format!("Sent to \"{}\" ({}). Use wait_for_session or read_session to see the reply.", s.name, s.id))
+                    }
                     Delivery::Ended(o) => ok(self.outcome_text(&s, o, seconds)),
                 })
             }
@@ -159,7 +163,11 @@ impl<O: StudioOps> StudioTools<O> {
                 let key = host_key_of(args.get("host").and_then(Value::as_str));
                 let keys = self.ops.host_keys();
                 if !keys.contains(&key) {
-                    return Ok(err(format!("Host \"{}\" isn't connected. Connected hosts: {}.", js_str(args.get("host")), hosts_text(&keys))));
+                    return Ok(err(format!(
+                        "Host \"{}\" isn't connected. Connected hosts: {}.",
+                        js_str(args.get("host")),
+                        hosts_text(&keys)
+                    )));
                 }
                 let meta = self.ops.create(&key, cwd, str_arg(args, "name"))?;
                 let host = if key == "local" { "local" } else { key.get(4..).unwrap_or("") };
@@ -171,7 +179,9 @@ impl<O: StudioOps> StudioTools<O> {
                 let seconds = wait_seconds(args.get("timeout_seconds"));
                 let wait = wants_wait(args).then_some(seconds);
                 Ok(match self.deliver(&meta.id, blocks, wait)? {
-                    Delivery::Busy | Delivery::Failed => err(format!("Started session {at}, but it didn't take the message. Check it with read_session.")),
+                    Delivery::Busy | Delivery::Failed => {
+                        err(format!("Started session {at}, but it didn't take the message. Check it with read_session."))
+                    }
                     Delivery::Sent => {
                         ok(format!("Started session {at} and sent the message. Use wait_for_session or read_session to see the reply."))
                     }

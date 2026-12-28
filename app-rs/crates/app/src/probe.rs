@@ -9,6 +9,7 @@ mod load;
 mod m5;
 mod roster;
 mod stress;
+mod tasks;
 
 use crate::composer::Composer;
 use crate::workspace::Workspace;
@@ -142,6 +143,8 @@ pub fn run(cx: &mut App) {
             roster::steps(&mut p, cx).await;
         } else if which == "agents" {
             agents::steps(&mut p, cx).await;
+        } else if which == "tasks" {
+            tasks::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {

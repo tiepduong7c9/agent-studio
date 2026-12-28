@@ -17,15 +17,15 @@ use studio_core::roster::{roster_model, HeadView, Motion};
 use studio_core::session::now_ms;
 
 impl P {
-    fn named_sid(&self, cx: &App, name: &str) -> Option<String> {
+    pub(super) fn named_sid(&self, cx: &App, name: &str) -> Option<String> {
         self.ws.read(cx).sessions.iter().find(|m| m.name == name).map(|m| m.id.clone())
     }
 
-    fn hit_rect(&self, cx: &mut AsyncApp, key: &str) -> Option<Bounds<Pixels>> {
+    pub(super) fn hit_rect(&self, cx: &mut AsyncApp, key: &str) -> Option<Bounds<Pixels>> {
         cx.update(|cx| self.ws.read(cx).roster.hits.borrow().get(key).copied())
     }
 
-    async fn click_hit(&mut self, cx: &mut AsyncApp, key: &str, right: bool) -> bool {
+    pub(super) async fn click_hit(&mut self, cx: &mut AsyncApp, key: &str, right: bool) -> bool {
         self.wait(cx, 80).await;
         let vp = cx.update(|cx| self.w.update(cx, |_, window, _| window.viewport_size()).ok());
         // A roster row below the fold: scroll the roster with the wheel, as a person would.
@@ -63,11 +63,11 @@ impl P {
         true
     }
 
-    fn menu_labels_now(&self, cx: &App) -> Vec<String> {
+    pub(super) fn menu_labels_now(&self, cx: &App) -> Vec<String> {
         self.ws.read(cx).chrome.menu.as_ref().map(|m| m.menu.read(cx).labels()).unwrap_or_default()
     }
 
-    fn choose_menu(&self, cx: &mut AsyncApp, id: &str) -> bool {
+    pub(super) fn choose_menu(&self, cx: &mut AsyncApp, id: &str) -> bool {
         let m = cx.update(|cx| self.ws.read(cx).chrome.menu.as_ref().map(|m| m.menu.clone()));
         match m {
             Some(m) => cx.update(|cx| m.update(cx, |m, cx| m.choose(id, cx))),
@@ -87,7 +87,7 @@ impl P {
         self.ws.read(cx).chrome.characters.as_ref().map(|(d, _)| d.clone())
     }
 
-    fn open_menu_for(&self, cx: &mut AsyncApp, sid: &str) {
+    pub(super) fn open_menu_for(&self, cx: &mut AsyncApp, sid: &str) {
         let sid = sid.to_string();
         self.ws_do(cx, move |ws, window, cx| ws.open_session_menu(sid, point(px(400.), px(40.)), window, cx));
     }
