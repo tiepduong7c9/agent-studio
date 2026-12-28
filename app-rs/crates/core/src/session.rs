@@ -134,6 +134,103 @@ pub fn rel_time(ms: Option<f64>, now_ms: f64) -> String {
     format!("{}d", (h / 24.0).floor())
 }
 
+/// `Math.round`: halves round up (towards +∞).
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// `untilLabel`: "in 5m" / "in 3h" / "in 2d" / "now" for a future time; empty
+/// without one (None, 0).
+pub fn until_label(at: Option<f64>, now_ms: f64) -> String {
+    let Some(at) = at.filter(|a| *a != 0.0 && !a.is_nan()) else { return String::new() };
+    let m = js_round((at - now_ms) / 60_000.0);
+    if m <= 0.0 {
+        return "now".into();
+    }
+    if m < 60.0 {
+        return format!("in {m}m");
+    }
+    let h = js_round(m / 60.0);
+    if h < 24.0 {
+        format!("in {h}h")
+    } else {
+        format!("in {}d", js_round(h / 24.0))
+    }
+}
+
+/// A JS truthy number field (`loop.at`, `cron.at`).
+fn at_of(v: &Value) -> Option<f64> {
+    v.get("at").and_then(Value::as_f64).filter(|a| *a != 0.0 && !a.is_nan())
+}
+
+fn truthy_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+fn crons(schedule: &Value) -> &[Value] {
+    schedule.get("crons").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+fn has_loop(schedule: &Value) -> bool {
+    schedule.get("loop").is_some_and(|l| !l.is_null())
+}
+
+/// `scheduleLabel`: what a session has armed, one line each (tooltips).
+pub fn schedule_label(schedule: &Value, now_ms: f64) -> String {
+    let mut parts = Vec::new();
+    if has_loop(schedule) {
+        let l = &schedule["loop"];
+        let when = until_label(at_of(l), now_ms);
+        let mut s = "Looping".to_string();
+        if !when.is_empty() {
+            s += &format!(" — next check {when}");
+        }
+        if let Some(r) = truthy_str(l, "reason") {
+            s += &format!(": {r}");
+        }
+        parts.push(s);
+    }
+    for c in crons(schedule) {
+        let recurring = c.get("recurring").and_then(Value::as_bool).unwrap_or(false);
+        let sched = c.get("schedule").and_then(Value::as_str).unwrap_or("");
+        let when = if recurring {
+            sched.to_string()
+        } else {
+            let u = until_label(at_of(c), now_ms);
+            if u.is_empty() {
+                sched.to_string()
+            } else {
+                u
+            }
+        };
+        let mut s = format!("{} {when}", if recurring { "Scheduled" } else { "Reminder" });
+        if let Some(p) = truthy_str(c, "prompt") {
+            s += &format!(": {p}");
+        }
+        parts.push(s);
+    }
+    parts.join("\n")
+}
+
+/// `scheduleShort`: "Looping · next in 5m" / "Scheduled · next in 2h".
+pub fn schedule_short(schedule: &Value, now_ms: f64) -> String {
+    let lp = has_loop(schedule);
+    let times = lp.then(|| at_of(&schedule["loop"])).flatten().into_iter().chain(crons(schedule).iter().filter_map(at_of));
+    let soonest = times.fold(None, |m: Option<f64>, t| Some(m.map_or(t, |m| m.min(t))));
+    let when = until_label(soonest, now_ms);
+    let head = if lp { "Looping" } else { "Scheduled" };
+    if when.is_empty() {
+        head.to_string()
+    } else {
+        format!("{head} · next {when}")
+    }
+}
+
+/// A session with something armed (`schedule` present).
+pub fn is_scheduled(s: &SessionMeta) -> bool {
+    s.schedule.as_ref().is_some_and(|v| !v.is_null())
+}
+
 pub fn now_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
 }

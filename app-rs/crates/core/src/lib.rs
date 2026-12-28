@@ -2,8 +2,10 @@
 //! Everything here is covered by `cargo test` (unit tests + the shared JSON
 //! fixtures in docs/rewrite/fixtures).
 
+pub mod attention;
 pub mod bookmarks;
 pub mod cards;
+pub mod characters;
 pub mod composer;
 pub mod engine_guard;
 pub mod file_refs;
@@ -16,9 +18,12 @@ pub mod media;
 pub mod models;
 pub mod new_session;
 pub mod overlay;
+pub mod recent;
 pub mod resume;
+pub mod roster;
 pub mod safe;
 pub mod selection;
 pub mod session;
 pub mod text;
 pub mod thread;
+pub mod view_prefs;
