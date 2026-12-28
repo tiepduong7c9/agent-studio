@@ -268,7 +268,18 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         return;
     }
     let (later, review) = (asking[0].clone(), asking[1].clone());
-    let clicked = p.click_board(cx, &format!("later-{later}"), false).await;
+    // Cards move while sessions finish turns; click again if a move made the
+    // click land between buttons.
+    let mut clicked = false;
+    for _ in 0..3 {
+        clicked = p.click_board(cx, &format!("later-{later}"), false).await;
+        p.wait(cx, 200).await;
+        let l = later.clone();
+        if cx.update(|cx| p.ws.read(cx).roster.attention.snoozed.contains_key(&l)) {
+            break;
+        }
+        eprintln!("[probe] INFO Later click missed, again");
+    }
     let l2 = later.clone();
     p.until(cx, "BOARD-007 'Later' snoozes it: off Needs me and the needs-you count", move |p, cx| {
         let ws = p.ws.read(cx);

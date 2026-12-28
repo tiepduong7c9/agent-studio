@@ -464,6 +464,19 @@ other badges (captures, links). Export / import is last, as asked.
   switcher, global shortcuts; the frameless title bar (WIN-001…003, a Phase 0 item) because
   the board title bar needs it.
 - *Risks:* card badge "fit" needs text measurement before layout; frameless window on Linux.
+- **Done 2026-12-28** (`feat/app-rs-p2-m4`; `app-rs/docs/p2-m4-acceptance.md`): the board over
+  the chat and the roster (host columns, ordering, idle collapse, cards with capture badges
+  that fit — text measured with the window's text system —, Review / Later, filters and search
+  in the title bar, pinned strip with "+N more" and offline pins), pins and unread (session
+  menu, title-bar Pin, mail icons, COMP-008; the import unions them), the activity bar (board
+  button + badge, theme placeholder, the gear moved from the title bar), the palette's command
+  step and host scope, the session switcher, Mod+Shift+P / Mod+E / Mod+Space from any field,
+  the frameless title bar (macOS traffic lights inside it, a drag layer, double-click zoom;
+  Linux keeps the system frame for now). New fixtures `board.json` and `navigation.json`
+  (`studio_core::{board, navigation}`); no engine change, no new crate. Probe
+  `AGENT_STUDIO_PROBE=board` (73 checks). Remote columns, reconnect and host actions wait for
+  SSH (Phase 3); tag icons, worktree chips, links / tag buttons for P2-M7; activity-bar views,
+  Quick Open, Mod+N / Mod+S for Phase 4.
 
 **P2-M5 — Accounts, sign-in, usage, status bar** (5 d)
 - *IDs:* ACCT-002…ACCT-007, STATUS-001, STATUS-004…STATUS-006.

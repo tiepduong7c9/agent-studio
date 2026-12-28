@@ -842,7 +842,7 @@ impl Workspace {
                     .pr(px(6.))
                     .flex_none()
                     .child(div().flex_1().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(rgb(DIM)).child("SESSIONS"))
-                    // D13: Phase 1's "+ New" stays next to the palette and the board...
+                    // D13: Phase 1's "+ New" stays (the palette and the board are the other ways in).
                     .child(
                         div()
                             .id("new-session")

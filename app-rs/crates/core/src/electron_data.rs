@@ -402,6 +402,28 @@ mod tests {
         assert_eq!(v.map.len(), 1);
     }
 
+    /// P2-M4: pins, pin metadata and unread are unioned; other keys are Electron's.
+    #[test]
+    fn merge_unions_pins_and_unread() {
+        let mut rust = RustData {
+            prefs: ViewPrefs::from_json(
+                r#"{"state":{"pinnedSessions":{"r":true},"pinnedMeta":{"r":{"name":"Rust – ⌘","cwd":"/r","host":null}},"unreadSessions":{"r":true},"sessionTag":{"r":"bug"}},"version":2}"#,
+            ),
+            ..Default::default()
+        };
+        let src = Imported {
+            prefs: Some(ViewPrefs::from_json(
+                r#"{"state":{"pinnedSessions":{"e":true},"pinnedMeta":{"e":{"name":"Electron","cwd":"/e","host":"me@vm1"}},"unreadSessions":{"e":true},"sessionTag":{"e":"feature"}},"version":2}"#,
+            )),
+            ..Default::default()
+        };
+        assert!(merge(&mut rust, &src).prefs);
+        assert_eq!(rust.prefs.pinned().keys().collect::<Vec<_>>(), ["e", "r"]);
+        assert_eq!(rust.prefs.pinned_meta().keys().collect::<Vec<_>>(), ["e", "r"]);
+        assert_eq!(rust.prefs.unread().keys().collect::<Vec<_>>(), ["e", "r"]);
+        assert_eq!(rust.prefs.session_tag().keys().collect::<Vec<_>>(), ["e"]);
+    }
+
     #[test]
     fn fingerprint_follows_values() {
         let mut a = Values::default();

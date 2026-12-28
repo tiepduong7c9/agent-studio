@@ -189,10 +189,21 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let s2 = sid.clone();
     p.ws_do(cx, move |ws, window, cx| ws.open_session_menu(s2, gpui::point(gpui::px(400.), gpui::px(40.)), window, cx));
     p.wait(cx, 100).await;
-    p.expect(cx, "SESS-006 session menu rows (Phase 1 items + P2-M2 Character ▸ + P2-M3 controller)", |p, cx| {
+    p.expect(cx, "SESS-006 session menu rows (P2-M4 Pin / unread + Phase 1 items + P2-M2 Character ▸ + P2-M3 controller)", |p, cx| {
         let rows: Vec<String> = p.ws.read(cx).chrome.menu.as_ref().map(|m| m.menu.read(cx).labels()).unwrap_or_default();
         rows.into_iter().filter(|l| !l.starts_with("  ")).collect::<Vec<_>>()
-            == ["› Character", "—", "Rename", "Regenerate title", "Restart session", "Make Controller Session", "—", "Delete Session"]
+            == [
+                "Pin",
+                "Mark as unread",
+                "› Character",
+                "—",
+                "Rename",
+                "Regenerate title",
+                "Restart session",
+                "Make Controller Session",
+                "—",
+                "Delete Session",
+            ]
     });
     let chose = p
         .ws_do(cx, |ws, _, cx| ws.chrome.menu.as_ref().map(|m| m.menu.clone()).map(|m| m.update(cx, |m, cx| m.choose("rename", cx))))
@@ -262,7 +273,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "UI-005 error dialog shows and closes", |p, cx| p.ws.read(cx).chrome.dialog.is_none());
 
     // ── SESS-001: New Session picker → create → SESS-011 delete with confirm ─
-    p.ws_do(cx, |ws, window, cx| ws.open_palette(window, cx));
+    p.ws_do(cx, |ws, window, cx| ws.open_palette_targets(None, window, cx));
     p.until(cx, "SESS-001 picker lists the project, live-session folders and Browse folder…", |p, cx| {
         let Some(pal) = p.ws.read(cx).chrome.palette.clone() else { return false };
         let rows = pal.read(cx).probe_rows(cx);

@@ -306,10 +306,10 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.open_menu_for(cx, &ta_front);
     p.expect(
         cx,
-        "SESS-006 agent front chat: Character ▸, Agent settings…, Delete agent…, —, Rename, Regenerate, Restart, —, Delete",
+        "SESS-006 agent front chat: Pin, Mark as unread, Character ▸, Agent settings…, Delete agent…, —, Rename, Regenerate, Restart, —, Delete",
         |p, cx| {
             let (got, want) = labels(p, cx, &ta_front);
-            got == want && got[..3] == ["Character", "Agent settings…", "Delete agent…"]
+            got == want && got[..5] == ["Pin", "Mark as unread", "Character", "Agent settings…", "Delete agent…"]
         },
     );
     p.ws_do(cx, |ws, _, cx| {
