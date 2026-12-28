@@ -2,6 +2,7 @@
 //! Everything here is covered by `cargo test` (unit tests + the shared JSON
 //! fixtures in docs/rewrite/fixtures).
 
+pub mod accounts;
 pub mod agents;
 pub mod app_messages;
 pub mod attention;
@@ -31,6 +32,7 @@ pub mod safe;
 pub mod selection;
 pub mod session;
 pub mod studio;
+pub mod terminal;
 pub mod text;
 pub mod thread;
 pub mod view_prefs;

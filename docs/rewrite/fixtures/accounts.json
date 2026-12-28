@@ -1,0 +1,1221 @@
+{
+  "description": "Accounts, sign-in and usage (tests/unit/accounts.mjs: usage-store.ts, login-code.ts, and transcriptions of StatusBar.tsx, usage-warnings.ts, App.tsx usageTargets, AccountPicker.tsx LoginDialog / add field, acp-ipc.ts accounts errors). usageButton / usagePopover arg \"unfetched\" = undefined (never fetched), null = first fetch in flight. usageWarnings args: steps of [[usageKey, detail|null]] fed in order to one warned map; returns {toasts, warned} after each step. Rounding is JS Math.round (half up).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "usageKey",
+      "name": "local own login",
+      "args": [
+        null,
+        null
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "usageKey",
+      "name": "local account",
+      "args": [
+        null,
+        "work-ab12"
+      ],
+      "expected": "#work-ab12"
+    },
+    {
+      "fn": "usageKey",
+      "name": "remote own login",
+      "args": [
+        "me@box",
+        null
+      ],
+      "expected": "me@box"
+    },
+    {
+      "fn": "usageKey",
+      "name": "remote account",
+      "args": [
+        "me@box",
+        "work-ab12"
+      ],
+      "expected": "me@box#work-ab12"
+    },
+    {
+      "fn": "usageTargetOf",
+      "name": "no session → fallback host, own login",
+      "args": [
+        null,
+        "me@box"
+      ],
+      "expected": {
+        "host": "me@box",
+        "accountId": null
+      }
+    },
+    {
+      "fn": "usageTargetOf",
+      "name": "session with an account",
+      "args": [
+        {
+          "id": "s",
+          "host": "me@box",
+          "accountId": "work-ab12"
+        },
+        null
+      ],
+      "expected": {
+        "host": "me@box",
+        "accountId": "work-ab12"
+      }
+    },
+    {
+      "fn": "usageTargetOf",
+      "name": "local session, no account (fallback ignored)",
+      "args": [
+        {
+          "id": "s"
+        },
+        "me@box"
+      ],
+      "expected": {
+        "host": null,
+        "accountId": null
+      }
+    },
+    {
+      "fn": "shortEmail",
+      "name": "short stays",
+      "args": [
+        "me@example.com",
+        null
+      ],
+      "expected": "me@example.com"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "exactly 24",
+      "args": [
+        "abcdefghijkl@example.com",
+        null
+      ],
+      "expected": "abcdefghijkl@example.com"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "long keeps the domain",
+      "args": [
+        "averylongname@example.com",
+        null
+      ],
+      "expected": "averylongna…@example.com"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "non-ASCII local part and domain",
+      "args": [
+        "nguyễn.thị.thanh.hương@ví-dụ.example",
+        null
+      ],
+      "expected": "nguyễn.th…@ví-dụ.example"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "domain too long → cut from the end",
+      "args": [
+        "ab@an-extremely-long-domain-name.example",
+        null
+      ],
+      "expected": "ab@an-extremely-long-do…"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "no @",
+      "args": [
+        "a-very-long-login-name-without-domain",
+        null
+      ],
+      "expected": "a-very-long-login-name-…"
+    },
+    {
+      "fn": "shortEmail",
+      "name": "custom max",
+      "args": [
+        "averylongname@example.com",
+        18
+      ],
+      "expected": "avery…@example.com"
+    },
+    {
+      "fn": "peakUtil",
+      "name": "none",
+      "args": [
+        null
+      ],
+      "expected": 0
+    },
+    {
+      "fn": "peakUtil",
+      "name": "highest window",
+      "args": [
+        {
+          "five_hour": {
+            "utilization": 12,
+            "resets_at": "2026-12-25T15:00:00.000Z"
+          },
+          "seven_day": {
+            "utilization": 80,
+            "resets_at": "2026-12-29T12:00:00.000Z"
+          },
+          "seven_day_opus": {
+            "utilization": 91.4,
+            "resets_at": "2026-12-26T12:00:00.000Z"
+          }
+        }
+      ],
+      "expected": 91.4
+    },
+    {
+      "fn": "peakWindowLabel",
+      "name": "none",
+      "args": [
+        {}
+      ],
+      "expected": null
+    },
+    {
+      "fn": "peakWindowLabel",
+      "name": "7-day Opus at peak",
+      "args": [
+        {
+          "five_hour": {
+            "utilization": 12,
+            "resets_at": "2026-12-25T15:00:00.000Z"
+          },
+          "seven_day": {
+            "utilization": 80,
+            "resets_at": "2026-12-29T12:00:00.000Z"
+          },
+          "seven_day_opus": {
+            "utilization": 91.4,
+            "resets_at": "2026-12-26T12:00:00.000Z"
+          }
+        }
+      ],
+      "expected": "7-day Opus"
+    },
+    {
+      "fn": "peakWindowLabel",
+      "name": "tie keeps the first",
+      "args": [
+        {
+          "five_hour": {
+            "utilization": 50,
+            "resets_at": "2026-12-25T15:00:00.000Z"
+          },
+          "seven_day": {
+            "utilization": 50,
+            "resets_at": "2026-12-29T12:00:00.000Z"
+          }
+        }
+      ],
+      "expected": "5-hour"
+    },
+    {
+      "fn": "level",
+      "name": "74",
+      "args": [
+        74
+      ],
+      "expected": ""
+    },
+    {
+      "fn": "level",
+      "name": "75",
+      "args": [
+        75
+      ],
+      "expected": "warn"
+    },
+    {
+      "fn": "level",
+      "name": "89.9",
+      "args": [
+        89.9
+      ],
+      "expected": "warn"
+    },
+    {
+      "fn": "level",
+      "name": "90",
+      "args": [
+        90
+      ],
+      "expected": "danger"
+    },
+    {
+      "fn": "fmtResets",
+      "name": "missing",
+      "args": [
+        null
+      ],
+      "now": 1798200000000,
+      "expected": ""
+    },
+    {
+      "fn": "fmtResets",
+      "name": "past → now",
+      "args": [
+        "2026-12-25T11:59:00.000Z"
+      ],
+      "now": 1798200000000,
+      "expected": "Resets now"
+    },
+    {
+      "fn": "fmtResets",
+      "name": "minutes",
+      "args": [
+        "2026-12-25T12:59:30.000Z"
+      ],
+      "now": 1798200000000,
+      "expected": "Resets in 59m"
+    },
+    {
+      "fn": "fmtResets",
+      "name": "hours",
+      "args": [
+        "2026-12-25T15:05:00.000Z"
+      ],
+      "now": 1798200000000,
+      "expected": "Resets in 3h"
+    },
+    {
+      "fn": "fmtResets",
+      "name": "days",
+      "args": [
+        "2027-01-01T11:00:00.000Z"
+      ],
+      "now": 1798200000000,
+      "expected": "Resets in 6d"
+    },
+    {
+      "fn": "planLabel",
+      "name": "max",
+      "args": [
+        "max"
+      ],
+      "expected": "Claude Max"
+    },
+    {
+      "fn": "planLabel",
+      "name": "pro",
+      "args": [
+        "pro"
+      ],
+      "expected": "Claude Pro"
+    },
+    {
+      "fn": "planLabel",
+      "name": "none",
+      "args": [
+        null
+      ],
+      "expected": null
+    },
+    {
+      "fn": "usageButton",
+      "name": "never fetched",
+      "args": [
+        "unfetched"
+      ],
+      "expected": {
+        "plan": null,
+        "email": null,
+        "tooltip": "Subscription usage",
+        "dot": null,
+        "summary": null,
+        "placeholder": "Usage —"
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "first fetch in flight",
+      "args": [
+        null
+      ],
+      "expected": {
+        "plan": null,
+        "email": null,
+        "tooltip": "Subscription usage",
+        "dot": null,
+        "summary": null,
+        "placeholder": "Usage…"
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "no data (host unreachable)",
+      "args": [
+        {
+          "account": null,
+          "usage": null
+        }
+      ],
+      "expected": {
+        "plan": null,
+        "email": null,
+        "tooltip": "Subscription usage",
+        "dot": null,
+        "summary": null,
+        "placeholder": "Usage —"
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "email only",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com",
+            "subscriptionType": "pro",
+            "authMethod": "claude.ai"
+          },
+          "usage": null
+        }
+      ],
+      "expected": {
+        "plan": "Claude Pro",
+        "email": "me@example.com",
+        "tooltip": "Subscription usage — me@example.com",
+        "dot": null,
+        "summary": null,
+        "placeholder": "Usage —"
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "numbers, green",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com",
+            "subscriptionType": "max",
+            "authMethod": "claude.ai"
+          },
+          "usage": {
+            "five_hour": {
+              "utilization": 12.4,
+              "resets_at": "2026-12-25T15:00:00.000Z"
+            },
+            "seven_day": {
+              "utilization": 30.5,
+              "resets_at": "2026-12-29T12:00:00.000Z"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "plan": "Claude Max",
+        "email": "me@example.com",
+        "tooltip": "Subscription usage — me@example.com",
+        "dot": "",
+        "summary": "5h 12% · 7d 31%",
+        "placeholder": null
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "warn by an Opus window",
+      "args": [
+        {
+          "account": {
+            "email": "nguyễn.thị.thanh.hương@ví-dụ.example",
+            "subscriptionType": "max",
+            "authMethod": "claude.ai"
+          },
+          "usage": {
+            "five_hour": {
+              "utilization": 10,
+              "resets_at": "2026-12-25T15:00:00.000Z"
+            },
+            "seven_day": {
+              "utilization": 20,
+              "resets_at": "2026-12-29T12:00:00.000Z"
+            },
+            "seven_day_opus": {
+              "utilization": 76,
+              "resets_at": "2026-12-26T12:00:00.000Z"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "plan": "Claude Max",
+        "email": "nguyễn.th…@ví-dụ.example",
+        "tooltip": "Subscription usage — nguyễn.thị.thanh.hương@ví-dụ.example",
+        "dot": "warn",
+        "summary": "5h 10% · 7d 20%",
+        "placeholder": null
+      }
+    },
+    {
+      "fn": "usageButton",
+      "name": "danger, 5h missing reads 0",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com",
+            "subscriptionType": "max",
+            "authMethod": "claude.ai"
+          },
+          "usage": {
+            "five_hour": null,
+            "seven_day": {
+              "utilization": 95,
+              "resets_at": "2026-12-29T12:00:00.000Z"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "plan": "Claude Max",
+        "email": "me@example.com",
+        "tooltip": "Subscription usage — me@example.com",
+        "dot": "danger",
+        "summary": "5h 0% · 7d 95%",
+        "placeholder": null
+      }
+    },
+    {
+      "fn": "usagePopover",
+      "name": "no data",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com"
+          },
+          "usage": null
+        }
+      ],
+      "expected": {
+        "title": "Subscription usage",
+        "email": "me@example.com",
+        "rows": [],
+        "extra": null,
+        "empty": "Usage data unavailable."
+      }
+    },
+    {
+      "fn": "usagePopover",
+      "name": "all four windows, clamped, extra usage",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com",
+            "subscriptionType": "max",
+            "authMethod": "claude.ai"
+          },
+          "usage": {
+            "five_hour": {
+              "utilization": -3,
+              "resets_at": "2026-12-25T15:00:00.000Z"
+            },
+            "seven_day": {
+              "utilization": 104.6,
+              "resets_at": "2026-12-29T12:00:00.000Z"
+            },
+            "seven_day_opus": {
+              "utilization": 75,
+              "resets_at": "2026-12-25T12:20:00.000Z"
+            },
+            "seven_day_sonnet": {
+              "utilization": 90,
+              "resets_at": "2026-12-25T11:59:00.000Z"
+            },
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 50,
+              "used_credits": 12.5,
+              "utilization": 25,
+              "currency": "USD",
+              "disabled_reason": null
+            }
+          }
+        }
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "title": "Subscription usage",
+        "email": "me@example.com",
+        "rows": [
+          {
+            "label": "Session (5h)",
+            "pct": 0,
+            "level": "",
+            "resets": "Resets in 3h"
+          },
+          {
+            "label": "Weekly (7d)",
+            "pct": 100,
+            "level": "danger",
+            "resets": "Resets in 4d"
+          },
+          {
+            "label": "Weekly Opus",
+            "pct": 75,
+            "level": "warn",
+            "resets": "Resets in 20m"
+          },
+          {
+            "label": "Weekly Sonnet",
+            "pct": 90,
+            "level": "danger",
+            "resets": "Resets now"
+          }
+        ],
+        "extra": "12.5 USD",
+        "empty": null
+      }
+    },
+    {
+      "fn": "usagePopover",
+      "name": "extra usage at 0 hidden",
+      "args": [
+        {
+          "account": {
+            "email": "me@example.com",
+            "subscriptionType": "max",
+            "authMethod": "claude.ai"
+          },
+          "usage": {
+            "five_hour": {
+              "utilization": 5,
+              "resets_at": "2026-12-25T15:00:00.000Z"
+            },
+            "seven_day": {
+              "utilization": 6,
+              "resets_at": "2026-12-29T12:00:00.000Z"
+            },
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 50,
+              "used_credits": 0,
+              "utilization": 0,
+              "currency": "USD",
+              "disabled_reason": null
+            }
+          }
+        }
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "title": "Subscription usage",
+        "email": "me@example.com",
+        "rows": [
+          {
+            "label": "Session (5h)",
+            "pct": 5,
+            "level": "",
+            "resets": "Resets in 3h"
+          },
+          {
+            "label": "Weekly (7d)",
+            "pct": 6,
+            "level": "",
+            "resets": "Resets in 4d"
+          }
+        ],
+        "extra": null,
+        "empty": null
+      }
+    },
+    {
+      "fn": "usagePopover",
+      "name": "never fetched",
+      "args": [
+        "unfetched"
+      ],
+      "expected": {
+        "title": "Subscription usage",
+        "email": null,
+        "rows": [],
+        "extra": null,
+        "empty": "Usage data unavailable."
+      }
+    },
+    {
+      "fn": "usageWarnings",
+      "name": "bands, once each, re-armed below; email only for accounts, host only for remotes",
+      "args": [
+        [
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 49.4,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            [
+              "me@box#work-ab12",
+              {
+                "account": {
+                  "email": "wörk@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          ],
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 49.6,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            [
+              "me@box#work-ab12",
+              {
+                "account": {
+                  "email": "wörk@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 80,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          ],
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 60,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            [
+              "me@box#work-ab12",
+              null
+            ]
+          ],
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 80,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            [
+              "#work-ab12",
+              {
+                "account": {
+                  "email": "local@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 51,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 0,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          ],
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 5,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          ],
+          [
+            [
+              "",
+              {
+                "account": {
+                  "email": "me@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": {
+                    "utilization": 99,
+                    "resets_at": "2026-12-25T15:00:00.000Z"
+                  },
+                  "seven_day": {
+                    "utilization": 10,
+                    "resets_at": "2026-12-29T12:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            [
+              "me@box",
+              {
+                "account": {
+                  "email": "remote@example.com",
+                  "subscriptionType": "max",
+                  "authMethod": "claude.ai"
+                },
+                "usage": {
+                  "five_hour": null,
+                  "seven_day": null,
+                  "seven_day_sonnet": {
+                    "utilization": 50,
+                    "resets_at": "2026-12-26T12:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "warned": {
+            "": 0,
+            "me@box#work-ab12": 0
+          },
+          "toasts": []
+        },
+        {
+          "warned": {
+            "": 50,
+            "me@box#work-ab12": 75
+          },
+          "toasts": [
+            {
+              "kind": "warn",
+              "text": "Claude usage has reached 50% of the 5-hour limit."
+            },
+            {
+              "kind": "danger",
+              "text": "Claude usage for wörk@example.com on me@box has reached 80% of the 7-day limit."
+            }
+          ]
+        },
+        {
+          "warned": {
+            "": 50,
+            "me@box#work-ab12": 75
+          },
+          "toasts": []
+        },
+        {
+          "warned": {
+            "": 75,
+            "me@box#work-ab12": 75,
+            "#work-ab12": 50
+          },
+          "toasts": [
+            {
+              "kind": "danger",
+              "text": "Claude usage has reached 80% of the 5-hour limit."
+            },
+            {
+              "kind": "warn",
+              "text": "Claude usage for local@example.com has reached 51% of the 5-hour limit."
+            }
+          ]
+        },
+        {
+          "warned": {
+            "": 0,
+            "me@box#work-ab12": 75,
+            "#work-ab12": 50
+          },
+          "toasts": []
+        },
+        {
+          "warned": {
+            "": 75,
+            "me@box#work-ab12": 75,
+            "#work-ab12": 50,
+            "me@box": 50
+          },
+          "toasts": [
+            {
+              "kind": "danger",
+              "text": "Claude usage has reached 99% of the 5-hour limit."
+            },
+            {
+              "kind": "warn",
+              "text": "Claude usage on me@box has reached 50% of the 7-day Sonnet limit."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "pollTargets",
+      "name": "local, remotes, each session account once",
+      "args": [
+        [
+          "me@box",
+          "you@other"
+        ],
+        [
+          {
+            "id": "a",
+            "accountId": "work-ab12"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c",
+            "host": "me@box",
+            "accountId": "work-ab12"
+          },
+          {
+            "id": "d",
+            "accountId": "work-ab12"
+          },
+          {
+            "id": "e",
+            "host": "me@box",
+            "accountId": null
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "host": null,
+          "accountId": null
+        },
+        {
+          "host": "me@box",
+          "accountId": null
+        },
+        {
+          "host": "you@other",
+          "accountId": null
+        },
+        {
+          "host": null,
+          "accountId": "work-ab12"
+        },
+        {
+          "host": "me@box",
+          "accountId": "work-ab12"
+        }
+      ]
+    },
+    {
+      "fn": "pollTargets",
+      "name": "nothing but the local login",
+      "args": [
+        [],
+        []
+      ],
+      "expected": [
+        {
+          "host": null,
+          "accountId": null
+        }
+      ]
+    },
+    {
+      "fn": "loginDialog",
+      "name": "local",
+      "args": [
+        null,
+        {
+          "id": "work-ab12",
+          "name": "Công việc – ⌘ 🚀",
+          "configDir": "/h/.agent-studio/accounts/work-ab12",
+          "createdAt": "",
+          "loggedIn": false
+        }
+      ],
+      "expected": {
+        "title": "Sign in: Công việc – ⌘ 🚀",
+        "detail": "Claude's login runs below. Sign in with the Claude account this should use — it opens your browser. If the page shows a code, paste it in the box below the terminal and press Send. When it says you're logged in, close this.",
+        "placeholder": "Paste the code from the sign-in page"
+      }
+    },
+    {
+      "fn": "loginDialog",
+      "name": "remote",
+      "args": [
+        "me@box",
+        {
+          "id": "work-ab12",
+          "name": "Work",
+          "configDir": "/home/me/.agent-studio/accounts/work-ab12",
+          "createdAt": "",
+          "loggedIn": true,
+          "email": "me@example.com"
+        }
+      ],
+      "expected": {
+        "title": "Sign in: Work",
+        "detail": "Claude's login runs below on me@box. Sign in with the Claude account this should use — it opens your browser, or gives you a link to open. If the page shows a code, paste it in the box below the terminal and press Send. When it says you're logged in, close this.",
+        "placeholder": "Paste the code from the sign-in page"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "empty, not started",
+      "args": [
+        "",
+        false,
+        false
+      ],
+      "expected": {
+        "hint": null,
+        "canSend": false,
+        "input": null
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "whole code, started",
+      "args": [
+        "  abc#def \n",
+        false,
+        true
+      ],
+      "expected": {
+        "hint": null,
+        "canSend": true,
+        "input": "abc#def\r"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "whole code, terminal not started",
+      "args": [
+        "abc#def",
+        false,
+        false
+      ],
+      "expected": {
+        "hint": null,
+        "canSend": false,
+        "input": "abc#def\r"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "no # warns (Send still enabled)",
+      "args": [
+        "abcdef",
+        false,
+        true
+      ],
+      "expected": {
+        "hint": "That doesn't look like the whole code — copy all of it (it has a # in the middle).",
+        "canSend": true,
+        "input": "abcdef\r"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "two # warns",
+      "args": [
+        "a#b#c",
+        false,
+        true
+      ],
+      "expected": {
+        "hint": "That doesn't look like the whole code — copy all of it (it has a # in the middle).",
+        "canSend": true,
+        "input": "a#b#c\r"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "sent",
+      "args": [
+        "",
+        true,
+        true
+      ],
+      "expected": {
+        "hint": "Sent. The terminal says whether it worked.",
+        "canSend": false,
+        "input": null
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "blank after send keeps \"Sent.\"",
+      "args": [
+        "   ",
+        true,
+        true
+      ],
+      "expected": {
+        "hint": "Sent. The terminal says whether it worked.",
+        "canSend": false,
+        "input": null
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "nbsp, BOM, tabs and paste markers dropped",
+      "args": [
+        "\u001b[200~ ab\tc#d﻿ef\u001b[201~",
+        false,
+        true
+      ],
+      "expected": {
+        "hint": null,
+        "canSend": true,
+        "input": "abc#def\r"
+      }
+    },
+    {
+      "fn": "loginCodeState",
+      "name": "non-ASCII kept",
+      "args": [
+        "mã#tiếng-việt-✅",
+        false,
+        true
+      ],
+      "expected": {
+        "hint": null,
+        "canSend": true,
+        "input": "mã#tiếng-việt-✅\r"
+      }
+    },
+    {
+      "fn": "addAccount",
+      "name": "blank",
+      "args": [
+        "   "
+      ],
+      "expected": {
+        "canAdd": false,
+        "name": ""
+      }
+    },
+    {
+      "fn": "addAccount",
+      "name": "trimmed",
+      "args": [
+        "  Công việc – ⌘ 🚀 "
+      ],
+      "expected": {
+        "canAdd": true,
+        "name": "Công việc – ⌘ 🚀"
+      }
+    },
+    {
+      "fn": "accountError",
+      "name": "old engine",
+      "args": [
+        "Unknown command: createAccount"
+      ],
+      "expected": "This host's Agent Studio engine is too old for Claude accounts. Reconnect it to update the engine."
+    },
+    {
+      "fn": "accountError",
+      "name": "Electron wrapper",
+      "args": [
+        "Error invoking remote method 'accounts:create': Error: An account needs a name."
+      ],
+      "expected": "An account needs a name."
+    },
+    {
+      "fn": "accountError",
+      "name": "plain",
+      "args": [
+        "Unknown account nope-0000"
+      ],
+      "expected": "Unknown account nope-0000"
+    }
+  ]
+}

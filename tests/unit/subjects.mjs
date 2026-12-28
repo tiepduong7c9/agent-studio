@@ -39,11 +39,37 @@ import { useViewPrefsStore } from '../../src/renderer/src/view-prefs-store.ts';
 import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
 import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
 import * as agents from './agents.mjs';
+import * as accounts from './accounts.mjs';
 import * as taskCards from './task-cards.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
+  'accounts.json': {
+    usageKey: ([host, accountId]) => accounts.usageKey(host, accountId),
+    usageTargetOf: ([session, fallback]) => accounts.usageTargetOf(session, fallback),
+    shortEmail: ([email, max]) => accounts.shortEmail(email, max ?? undefined),
+    peakUtil: ([u]) => accounts.peakUtil(u),
+    peakWindowLabel: ([u]) => accounts.peakWindowLabel(u),
+    level: ([pct]) => accounts.level(pct),
+    fmtResets: ([iso]) => accounts.fmtResets(iso ?? undefined),
+    planLabel: ([t]) => accounts.planLabel(t ?? undefined),
+    usageButton: ([d]) => accounts.usageButton(d === 'unfetched' ? undefined : d),
+    usagePopover: ([d]) => accounts.usagePopover(d === 'unfetched' ? undefined : d),
+    usageWarnings: ([steps]) => {
+      let warned = {};
+      return steps.map((byKey) => {
+        const r = accounts.usageWarnings(warned, byKey);
+        warned = r.warned;
+        return r;
+      });
+    },
+    pollTargets: ([remotes, sessions]) => accounts.pollTargets(remotes, sessions),
+    loginDialog: ([host, account]) => accounts.loginDialog(host, account),
+    loginCodeState: ([code, sent, started]) => accounts.loginCodeState(code, sent, started),
+    addAccount: ([name]) => accounts.addAccount(name),
+    accountError: ([m]) => accounts.accountError(m),
+  },
   'needs-you.json': {
     laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
     needsYouList: ([sessions, a]) => needsYouList(sessions, a).map((s) => s.id),
