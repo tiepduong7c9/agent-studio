@@ -484,6 +484,18 @@ other badges (captures, links). Export / import is last, as asked.
   usage item, popover and threshold toasts.
 - *Risks:* ACCT-003 runs `claude auth login` in an embedded terminal, which is Phase 4 work
   (D11).
+- **Done 2026-12-28** (`feat/app-rs-p2-m5`; `app-rs/docs/p2-m5-acceptance.md`): "Add account…"
+  and "Sign in" in the account picker, the sign-in dialog (the engine's login command in a
+  minimal terminal pane on `portable-pty` 0.9 — MIT, approved in D11 — with our own small
+  screen model `studio_core::terminal`, no terminal-emulator crate; the code field), the
+  status bar (plan label, usage item, popover), usage polling and the 50 % / 75 % toasts. New
+  fixture `accounts.json` (`tests/unit/accounts.mjs`), `login-code.json` now runs in Rust;
+  contract test `accounts_contract.rs` (`createAccount`, `accountLoginCommand`, `getUsage`);
+  `host/tests/sign_in.rs` runs the sign-in in a real PTY against the sandbox's fake `claude`
+  (`tests/engine/fake-claude.sh`; the Rust sandbox also blocks Node's network). No engine
+  change. Probe `AGENT_STUDIO_PROBE=accounts` (57 checks). Remote hosts' logins and their
+  sign-in terminal wait for SSH (Phase 3); the side-panel alignment and branch items of the
+  status bar for Phase 4.
 
 **P2-M6 — Notifications, badge, theme, pruning** (4 d)
 - *IDs:* NOTIF-001…NOTIF-005, SESS-014, ROSTER-014, THEME-001, PREF-004.
