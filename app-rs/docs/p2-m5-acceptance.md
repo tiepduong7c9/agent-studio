@@ -134,6 +134,23 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
    every email without emoji; with one, the Rust app never cuts it in half
    (as D15's relay fix). *Recommend: accept.*
 
+## The board probe's "Later" flake — fixed at its cause
+
+Two causes, neither in the app: (1) the probe cleared the "done" marks as soon
+as four real-shape sessions were listed, while the other ~20 were still
+finishing their turns; each late one became a new needs-you card, so the
+column grew and cards moved under the pointer. (2) Right after reopening the
+board the probe asked for the Later button's position before a frame had
+drawn it (nothing found). The probe now waits for every seeded turn to finish
+and for the card to be drawn, then clicks once; the retry loop is gone. The
+new status bar also needed the probe's scrolling and its "is it visible"
+check to stay above the column footer and the status bar. 75 checks (two
+added), 3/3 runs. The m5 probe's MODEL-002 flake did not show up (55/55).
+
 ## Numbers
 
-(filled in below after the full run)
+| | |
+|---|---|
+| release binary | 36.01 MB (P2-M4: 35.40 MB; +0.61 MB with portable-pty, the terminal, dialogs, status bar) · `Agent Studio GPUI.app` 36 MB at `app-rs/target/macos/Agent Studio GPUI.app` |
+| probes | composer 47, cards 32, media 15, m5 55, stress 19, roster 43, agents 68, tasks 28, board 75, **accounts 57**, load 23 (release, two runs: replay app 40 / 41 ms of 250, settled 200 / 209 ms after the last byte of 300, UI behind ≤ 27 ms of 250) — all pass. |
+| tests | `cargo test --workspace` (189), clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 734 + engine 59), `tsc -p tsconfig.web.json`, `electron-vite build` — all pass. Linux: not compiled here (no Linux target on this Mac); `portable-pty` supports Linux, and the new code has no platform `#[cfg]` blocks. |
