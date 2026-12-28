@@ -3,7 +3,6 @@
 //! inline `targets` / `results` memos and `choose`. Shared fixture:
 //! `new-session.json`.
 
-use crate::fuzzy::fuzzy_match;
 use crate::session::{norm_root, SessionMeta};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -186,24 +185,9 @@ pub struct Ranked {
 }
 
 /// Index into `source` + highlight positions, best first (`results` memo).
+/// The same ranking as the command list (`navigation::rank_items`).
 pub fn rank_targets(query: &str, source: &[Target]) -> Vec<(usize, Vec<usize>)> {
-    let q = query.trim();
-    if q.is_empty() {
-        return (0..source.len().min(MAX_RESULTS)).map(|i| (i, Vec::new())).collect();
-    }
-    let mut scored: Vec<(usize, Vec<usize>, i64)> = Vec::new();
-    for (i, t) in source.iter().enumerate() {
-        if let Some(m) = fuzzy_match(q, &t.label) {
-            scored.push((i, m.positions, m.score + 1000));
-            continue;
-        }
-        if let Some(m) = fuzzy_match(q, &format!("{} {}", t.detail, t.badge)) {
-            scored.push((i, Vec::new(), m.score));
-        }
-    }
-    // Stable sort, as Array.sort: score desc, then the shorter label.
-    scored.sort_by(|a, b| b.2.cmp(&a.2).then(source[a.0].label.chars().count().cmp(&source[b.0].label.chars().count())));
-    scored.into_iter().take(MAX_RESULTS).map(|(i, p, _)| (i, p)).collect()
+    crate::navigation::rank_items(query, source.iter().map(|t| (t.label.as_str(), t.detail.as_str(), t.badge.as_str())))
 }
 
 /// `choose`: a remote "Browse folder…" (and the New Session command) keep the

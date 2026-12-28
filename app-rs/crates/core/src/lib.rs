@@ -5,6 +5,7 @@
 pub mod agents;
 pub mod app_messages;
 pub mod attention;
+pub mod board;
 pub mod bookmarks;
 pub mod cards;
 pub mod characters;
@@ -20,6 +21,7 @@ pub mod markdown;
 pub mod media;
 pub mod models;
 pub mod motion;
+pub mod navigation;
 pub mod new_session;
 pub mod overlay;
 pub mod recent;

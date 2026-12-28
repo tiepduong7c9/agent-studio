@@ -247,8 +247,9 @@ pub fn read_values(v: &Values) -> Imported {
 /// - characters: Electron's replace the same id, new ones are appended (in
 ///   Electron's order); characters made in the Rust app stay. Assignments:
 ///   Electron's for its sessions, the Rust app's for the rest.
-/// - view prefs: the keys the Rust app doesn't edit yet (pins, unread, tags
-///   per session, …) are Electron's; last-viewed times take the later of the
+/// - view prefs: pins, pin metadata and unread flags are unioned (Electron's
+///   join the Rust app's); the keys the Rust app doesn't edit yet (tags per
+///   session, …) are Electron's; last-viewed times take the later of the
 ///   two; roster visibility and width only when the Rust app had none.
 /// - bookmarks: per session, the Rust app's plus Electron's for other items.
 /// - recent commands: the Rust app's first, then Electron's others (max 12).
@@ -279,7 +280,19 @@ pub fn merge(rust: &mut RustData, src: &Imported) -> Report {
     if let Some(p) = &src.prefs {
         let before = rust.prefs.clone();
         for (k, v) in &p.other {
-            rust.prefs.other.insert(k.clone(), v.clone());
+            // Pins, their metadata and unread flags (edited in the Rust app
+            // since P2-M4) are unioned: Electron's entries join the Rust app's.
+            let union = [crate::view_prefs::PINNED, crate::view_prefs::PINNED_META, crate::view_prefs::UNREAD].contains(&k.as_str());
+            match (union, rust.prefs.other.get_mut(k), v) {
+                (true, Some(serde_json::Value::Object(mine)), serde_json::Value::Object(theirs)) => {
+                    for (id, x) in theirs {
+                        mine.insert(id.clone(), x.clone());
+                    }
+                }
+                _ => {
+                    rust.prefs.other.insert(k.clone(), v.clone());
+                }
+            }
         }
         for (sid, t) in &p.last_viewed {
             let e = rust.prefs.last_viewed.entry(sid.clone()).or_insert(*t);

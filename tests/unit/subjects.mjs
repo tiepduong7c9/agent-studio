@@ -33,6 +33,9 @@ import * as bookmarks from './bookmarks.mjs';
 import * as newSession from './new-session.mjs';
 import * as titleBar from './title-bar.mjs';
 import * as roster from './roster.mjs';
+import * as board from './board.mjs';
+import * as nav from './navigation.mjs';
+import { useViewPrefsStore } from '../../src/renderer/src/view-prefs-store.ts';
 import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
 import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
 import * as agents from './agents.mjs';
@@ -277,6 +280,36 @@ export const SUBJECTS = {
     rosterToggle: ([sessions, a, current, visible]) => roster.rosterToggle(sessions, a, current, visible),
     clampRosterWidth: ([cases]) => cases.map(([w, ww]) => roster.clampRosterWidth(w, ww)),
     characterTitle: ([cs]) => cs.map(roster.characterTitle),
+  },
+  'board.json': {
+    countsLabel: ([cs]) => cs.map(board.countsLabel),
+    boardModel: ([input]) => board.boardModel(input),
+    idleSplit: ([cs]) => cs.map(([active, idle, searching, showAll]) => board.idleSplit(active, idle, searching, showAll)),
+    pinsLimit: ([cs]) => cs.map(([w, n, expanded]) => board.pinsLimit(w, n, expanded)),
+    boardFilters: ([sessions, a]) => board.boardFilters(sessions, a),
+    boardButtonTitle: ([cs]) => cs.map(([open, n]) => board.boardButtonTitle(open, n)),
+    pinnedMetas: ([sessions, pinned]) => board.pinnedMetas(sessions, pinned),
+    // view-prefs-store.ts itself: togglePin / toggleUnread / rememberPinned / pruneSessions.
+    viewPrefsOps: ([state, ops]) => {
+      useViewPrefsStore.setState({ pinnedSessions: {}, pinnedMeta: {}, unreadSessions: {}, sessionTag: {}, lastViewed: {}, ...state });
+      const st = () => useViewPrefsStore.getState();
+      for (const [op, a] of ops) {
+        if (op === 'togglePin') st().togglePin(a);
+        else if (op === 'toggleUnread') st().toggleUnread(a);
+        else if (op === 'rememberPinned') st().rememberPinned(a);
+        else if (op === 'pruneSessions') st().pruneSessions(new Set(a));
+      }
+      const { pinnedSessions, pinnedMeta, unreadSessions, sessionTag, lastViewed } = st();
+      return { pinnedSessions, pinnedMeta, unreadSessions, sessionTag, lastViewed };
+    },
+  },
+  'navigation.json': {
+    paletteCommands: ([has]) => nav.paletteCommands(has),
+    rankPalette: ([q, items]) => nav.rankPalette(q, items),
+    keepsOpen: ([keys]) => keys.map(nav.keepsOpen),
+    paletteKey: ([cs]) => cs.map(([step, key, q]) => nav.paletteKey(step, key, q)),
+    paletteChrome: ([cs]) => cs.map(([step, scope]) => nav.paletteChrome(step, scope)),
+    switcher: ([sessions, captures, q]) => nav.switcher(sessions, captures, q),
   },
   'characters.json': {
     toAnimal: ([looks]) => looks.map(toAnimal),

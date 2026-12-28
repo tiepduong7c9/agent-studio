@@ -1,0 +1,1627 @@
+{
+  "description": "The command palette (CommandPalette.tsx: commands, results ranking, choose, Escape / Backspace, placeholder and crumb) and the session switcher (SessionSwitcher.tsx: most recently active first, captures then title then project/host, status texts). Inline logic transcribed in tests/unit/navigation.mjs; fuzzyMatch and session-format are the real modules. Positions are code-point indices (JS UTF-16 offsets mapped).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "paletteCommands",
+      "name": "with sessions",
+      "args": [
+        true
+      ],
+      "expected": [
+        {
+          "key": "new-session",
+          "icon": "add",
+          "label": "New Session",
+          "detail": "Create a Claude Code session"
+        },
+        {
+          "key": "goto-session",
+          "icon": "robot",
+          "label": "Go to Session",
+          "detail": "Jump to an open session (Ctrl/Cmd+E)"
+        },
+        {
+          "key": "open-board",
+          "icon": "editor-layout",
+          "label": "Open Sessions Board",
+          "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+        }
+      ]
+    },
+    {
+      "fn": "paletteCommands",
+      "name": "without sessions: no Go to Session",
+      "args": [
+        false
+      ],
+      "expected": [
+        {
+          "key": "new-session",
+          "icon": "add",
+          "label": "New Session",
+          "detail": "Create a Claude Code session"
+        },
+        {
+          "key": "open-board",
+          "icon": "editor-layout",
+          "label": "Open Sessions Board",
+          "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+        }
+      ]
+    },
+    {
+      "fn": "rankPalette",
+      "name": "empty query keeps the order",
+      "args": [
+        "",
+        [
+          {
+            "key": "new-session",
+            "icon": "add",
+            "label": "New Session",
+            "detail": "Create a Claude Code session"
+          },
+          {
+            "key": "goto-session",
+            "icon": "robot",
+            "label": "Go to Session",
+            "detail": "Jump to an open session (Ctrl/Cmd+E)"
+          },
+          {
+            "key": "open-board",
+            "icon": "editor-layout",
+            "label": "Open Sessions Board",
+            "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "key": "new-session",
+          "positions": []
+        },
+        {
+          "key": "goto-session",
+          "positions": []
+        },
+        {
+          "key": "open-board",
+          "positions": []
+        }
+      ]
+    },
+    {
+      "fn": "rankPalette",
+      "name": "\"board\" → Open Sessions Board",
+      "args": [
+        "board",
+        [
+          {
+            "key": "new-session",
+            "icon": "add",
+            "label": "New Session",
+            "detail": "Create a Claude Code session"
+          },
+          {
+            "key": "goto-session",
+            "icon": "robot",
+            "label": "Go to Session",
+            "detail": "Jump to an open session (Ctrl/Cmd+E)"
+          },
+          {
+            "key": "open-board",
+            "icon": "editor-layout",
+            "label": "Open Sessions Board",
+            "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "key": "open-board",
+          "positions": [
+            14,
+            15,
+            16,
+            17,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "rankPalette",
+      "name": "\"sess\" → label hits, shorter label first on ties",
+      "args": [
+        "sess",
+        [
+          {
+            "key": "new-session",
+            "icon": "add",
+            "label": "New Session",
+            "detail": "Create a Claude Code session"
+          },
+          {
+            "key": "goto-session",
+            "icon": "robot",
+            "label": "Go to Session",
+            "detail": "Jump to an open session (Ctrl/Cmd+E)"
+          },
+          {
+            "key": "open-board",
+            "icon": "editor-layout",
+            "label": "Open Sessions Board",
+            "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "key": "new-session",
+          "positions": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "key": "goto-session",
+          "positions": [
+            6,
+            7,
+            8,
+            9
+          ]
+        },
+        {
+          "key": "open-board",
+          "positions": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "rankPalette",
+      "name": "detail-only hit ranks below label hits, no highlight",
+      "args": [
+        "claude",
+        [
+          {
+            "key": "new-session",
+            "icon": "add",
+            "label": "New Session",
+            "detail": "Create a Claude Code session"
+          },
+          {
+            "key": "goto-session",
+            "icon": "robot",
+            "label": "Go to Session",
+            "detail": "Jump to an open session (Ctrl/Cmd+E)"
+          },
+          {
+            "key": "open-board",
+            "icon": "editor-layout",
+            "label": "Open Sessions Board",
+            "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "key": "new-session",
+          "positions": []
+        }
+      ]
+    },
+    {
+      "fn": "rankPalette",
+      "name": "no match",
+      "args": [
+        "zzzz",
+        [
+          {
+            "key": "new-session",
+            "icon": "add",
+            "label": "New Session",
+            "detail": "Create a Claude Code session"
+          },
+          {
+            "key": "goto-session",
+            "icon": "robot",
+            "label": "Go to Session",
+            "detail": "Jump to an open session (Ctrl/Cmd+E)"
+          },
+          {
+            "key": "open-board",
+            "icon": "editor-layout",
+            "label": "Open Sessions Board",
+            "detail": "Every host and session side by side (Ctrl/Cmd+Space)"
+          }
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "fn": "keepsOpen",
+      "name": "navigation vs leaf rows",
+      "args": [
+        [
+          "new-session",
+          "goto-session",
+          "open-board",
+          "browse:local",
+          "browse:me@vm1"
+        ]
+      ],
+      "expected": [
+        true,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "fn": "paletteKey",
+      "name": "Escape / Backspace per step",
+      "args": [
+        [
+          [
+            "commands",
+            "Escape",
+            ""
+          ],
+          [
+            "targets",
+            "Escape",
+            "x"
+          ],
+          [
+            "targets",
+            "Backspace",
+            ""
+          ],
+          [
+            "targets",
+            "Backspace",
+            "a"
+          ],
+          [
+            "commands",
+            "Backspace",
+            ""
+          ],
+          [
+            "targets",
+            "Enter",
+            ""
+          ]
+        ]
+      ],
+      "expected": [
+        "close",
+        "back",
+        "back",
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "fn": "paletteChrome",
+      "name": "placeholder and crumb",
+      "args": [
+        [
+          [
+            "commands",
+            null
+          ],
+          [
+            "targets",
+            null
+          ],
+          [
+            "targets",
+            {
+              "host": null
+            }
+          ],
+          [
+            "targets",
+            {
+              "host": "me@vm1"
+            }
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "placeholder": "Type a command",
+          "crumb": null
+        },
+        {
+          "placeholder": "Select a project or browse a folder to start a session",
+          "crumb": "New Session"
+        },
+        {
+          "placeholder": "Select a project on Local, or browse a folder",
+          "crumb": "New Session on Local"
+        },
+        {
+          "placeholder": "Select a project on me@vm1, or browse a folder",
+          "crumb": "New Session on me@vm1"
+        }
+      ]
+    },
+    {
+      "fn": "switcher",
+      "name": "empty query: most recently active first",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        ""
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s2",
+            "positions": [],
+            "hits": [],
+            "project": "docs",
+            "host": "local"
+          },
+          {
+            "id": "s1",
+            "positions": [],
+            "hits": [],
+            "project": "app",
+            "host": "local"
+          },
+          {
+            "id": "s4",
+            "positions": [],
+            "hits": [],
+            "project": "intl",
+            "host": "local"
+          },
+          {
+            "id": "s5",
+            "positions": [],
+            "hits": [],
+            "project": "web",
+            "host": "local"
+          },
+          {
+            "id": "s3",
+            "positions": [],
+            "hits": [],
+            "project": "api",
+            "host": "vm1"
+          },
+          {
+            "id": "s6",
+            "positions": [],
+            "hits": [],
+            "project": "web",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "exact capture first, then partial, then title",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "4002"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s5",
+            "positions": [],
+            "hits": [
+              "#4002"
+            ],
+            "project": "web",
+            "host": "local"
+          },
+          {
+            "id": "s6",
+            "positions": [],
+            "hits": [
+              "#40021"
+            ],
+            "project": "web",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "\"#4002\" exact label",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "#4002"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s5",
+            "positions": [],
+            "hits": [
+              "#4002"
+            ],
+            "project": "web",
+            "host": "local"
+          },
+          {
+            "id": "s6",
+            "positions": [],
+            "hits": [
+              "#40021"
+            ],
+            "project": "web",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "ticket id, case-insensitive",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "wolf-45"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s6",
+            "positions": [],
+            "hits": [
+              "WOLF-45"
+            ],
+            "project": "web",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "title fuzzy hits rank above project / host hits",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "login"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s5",
+            "positions": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "hits": [],
+            "project": "web",
+            "host": "local"
+          },
+          {
+            "id": "s1",
+            "positions": [
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "hits": [],
+            "project": "app",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "project folder only",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "docs"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s2",
+            "positions": [],
+            "hits": [],
+            "project": "docs",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "host only",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "vm1"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s3",
+            "positions": [],
+            "hits": [],
+            "project": "api",
+            "host": "vm1"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "after an emoji: code-point positions",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "tidy"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s2",
+            "positions": [
+              18,
+              19,
+              20,
+              21
+            ],
+            "hits": [],
+            "project": "docs",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "a title with \"/\" ranks by its last segment (fuzzyMatch basename rule)",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "zür"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s4",
+            "positions": [
+              15,
+              16,
+              17
+            ],
+            "hits": [],
+            "project": "intl",
+            "host": "local"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "Vietnamese",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "đăng"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [
+          {
+            "id": "s3",
+            "positions": [
+              8,
+              9,
+              10,
+              11
+            ],
+            "hits": [],
+            "project": "api",
+            "host": "vm1"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "no matching sessions",
+      "args": [
+        [
+          {
+            "id": "s1",
+            "name": "Fix login",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/app",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "s2",
+            "name": "Release notes ✅ 🚀 tidy",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/docs",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "s3",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/srv/api",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s4",
+            "name": "café / naïve / Zürich",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/intl",
+            "createdAt": "2026-12-25T09:00:00.000Z"
+          },
+          {
+            "id": "s5",
+            "name": "login page",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T08:00:00.000Z"
+          },
+          {
+            "id": "s6",
+            "name": "review",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w/web",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          }
+        ],
+        {
+          "s5": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "4002",
+              "label": "#4002",
+              "url": "u1"
+            }
+          ],
+          "s6": [
+            {
+              "patternId": "gh-pr",
+              "kind": "pr",
+              "id": "40021",
+              "label": "#40021",
+              "url": "u2"
+            },
+            {
+              "patternId": "jira",
+              "kind": "ticket",
+              "id": "WOLF-45",
+              "label": "WOLF-45",
+              "url": "u3"
+            }
+          ]
+        },
+        "qqqq"
+      ],
+      "expected": {
+        "order": [
+          "s2",
+          "s1",
+          "s4",
+          "s5",
+          "s3",
+          "s6"
+        ],
+        "results": [],
+        "status": "No matching sessions"
+      }
+    },
+    {
+      "fn": "switcher",
+      "name": "no open sessions",
+      "args": [
+        [],
+        {},
+        ""
+      ],
+      "expected": {
+        "order": [],
+        "results": [],
+        "status": "No open sessions"
+      }
+    }
+  ]
+}

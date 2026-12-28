@@ -4,6 +4,7 @@
 //! last-viewed times (PREF-003); every other key (pins, tags, unread …) is kept
 //! as read so later milestones and the Electron import see it unchanged.
 
+use crate::board::PinnedMeta;
 use crate::recent::stamp_viewed;
 use crate::roster::ROSTER_DEFAULT_WIDTH;
 use serde_json::{json, Map, Value};
@@ -69,13 +70,126 @@ impl ViewPrefs {
         stamp_viewed(&mut self.last_viewed, sid, now);
     }
 
-    /// The part of `pruneSessions` P2-M1 owns: last-viewed times of gone sessions.
-    pub fn prune_sessions(&mut self, live: &HashSet<String>) -> bool {
+    /// `pruneSessions` (SESS-013 / PREF-004): pins, pin metadata, unread
+    /// flags, tags and last-viewed times of gone sessions. A pin cached on a
+    /// remote host is kept (with its unread flag and tag): the Rust app can't
+    /// connect SSH hosts until Phase 3, so their sessions are never listed —
+    /// Electron's guard (every remembered host connected) never holds.
+    /// `keep_remote: false` is Electron's prune exactly (fixture).
+    pub fn prune_sessions(&mut self, live: &HashSet<String>, keep_remote: bool) -> bool {
+        let remote: HashSet<String> = self
+            .pinned_meta()
+            .into_iter()
+            .filter(|(_, m)| keep_remote && m.host.as_deref().is_some_and(|h| !h.is_empty()))
+            .map(|(id, _)| id)
+            .collect();
+        let keep = |k: &String| live.contains(k) || remote.contains(k);
         let n = self.last_viewed.len();
         self.last_viewed.retain(|k, _| live.contains(k));
-        n != self.last_viewed.len()
+        let mut changed = n != self.last_viewed.len();
+        for key in [PINNED, PINNED_META, UNREAD, SESSION_TAG] {
+            if let Some(Value::Object(m)) = self.other.get_mut(key) {
+                let n = m.len();
+                m.retain(|k, _| keep(k));
+                changed |= n != m.len();
+            }
+        }
+        changed
+    }
+
+    fn flags(&self, key: &str) -> BTreeMap<String, bool> {
+        match self.other.get(key) {
+            Some(Value::Object(m)) => m.iter().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| (k.clone(), true)).collect(),
+            _ => BTreeMap::new(),
+        }
+    }
+
+    fn flag(&self, key: &str, sid: &str) -> bool {
+        self.other.get(key).and_then(|m| m.get(sid)).and_then(Value::as_bool) == Some(true)
+    }
+
+    fn map_mut(&mut self, key: &str) -> &mut Map<String, Value> {
+        let slot = self.other.entry(key.to_string()).or_insert_with(|| Value::Object(Map::new()));
+        if !slot.is_object() {
+            *slot = Value::Object(Map::new());
+        }
+        slot.as_object_mut().expect("an object")
+    }
+
+    /// `pinnedSessions` (BOARD-012).
+    pub fn pinned(&self) -> BTreeMap<String, bool> {
+        self.flags(PINNED)
+    }
+
+    pub fn is_pinned(&self, sid: &str) -> bool {
+        self.flag(PINNED, sid)
+    }
+
+    /// `togglePin`: unpinning also drops the cached metadata.
+    pub fn toggle_pin(&mut self, sid: &str) {
+        if self.is_pinned(sid) {
+            self.map_mut(PINNED).remove(sid);
+            self.map_mut(PINNED_META).remove(sid);
+        } else {
+            self.map_mut(PINNED).insert(sid.to_string(), json!(true));
+        }
+    }
+
+    /// `pinnedMeta` (PREF-002).
+    pub fn pinned_meta(&self) -> BTreeMap<String, PinnedMeta> {
+        match self.other.get(PINNED_META) {
+            Some(Value::Object(m)) => {
+                m.iter().filter_map(|(k, v)| serde_json::from_value(v.clone()).ok().map(|p| (k.clone(), p))).collect()
+            }
+            _ => BTreeMap::new(),
+        }
+    }
+
+    /// `rememberPinned`: refresh the cache; true when something changed.
+    pub fn remember_pinned(&mut self, metas: &[(String, PinnedMeta)]) -> bool {
+        let known = self.pinned_meta();
+        let mut changed = false;
+        for (id, m) in metas {
+            if known.get(id) == Some(m) {
+                continue;
+            }
+            self.map_mut(PINNED_META).insert(id.clone(), json!({ "name": m.name, "cwd": m.cwd, "host": m.host }));
+            changed = true;
+        }
+        changed
+    }
+
+    /// `unreadSessions` (BOARD-013).
+    pub fn unread(&self) -> BTreeMap<String, bool> {
+        self.flags(UNREAD)
+    }
+
+    pub fn is_unread(&self, sid: &str) -> bool {
+        self.flag(UNREAD, sid)
+    }
+
+    /// `toggleUnread`.
+    pub fn toggle_unread(&mut self, sid: &str) {
+        if self.is_unread(sid) {
+            self.map_mut(UNREAD).remove(sid);
+        } else {
+            self.map_mut(UNREAD).insert(sid.to_string(), json!(true));
+        }
+    }
+
+    /// `sessionTag` (read-only until P2-M7).
+    pub fn session_tag(&self) -> std::collections::HashMap<String, String> {
+        match self.other.get(SESSION_TAG) {
+            Some(Value::Object(m)) => m.iter().filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_string()))).collect(),
+            _ => Default::default(),
+        }
     }
 }
+
+pub const PINNED: &str = "pinnedSessions";
+pub const PINNED_META: &str = "pinnedMeta";
+pub const UNREAD: &str = "unreadSessions";
+pub const SESSION_TAG: &str = "sessionTag";
 
 #[cfg(test)]
 mod tests {
@@ -105,7 +219,7 @@ mod tests {
         let mut p = ViewPrefs::default();
         p.stamp_viewed("a", 1);
         p.stamp_viewed("b", 2);
-        assert!(p.prune_sessions(&["b".to_string()].into_iter().collect()));
+        assert!(p.prune_sessions(&["b".to_string()].into_iter().collect(), true));
         assert_eq!(p.last_viewed.keys().collect::<Vec<_>>(), vec!["b"]);
     }
 }

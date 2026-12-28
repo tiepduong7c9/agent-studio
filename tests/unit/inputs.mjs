@@ -981,6 +981,114 @@ const rosterCases = {
     ['characterTitle', 'generic, named + role, unnamed', [[{ id: 'generic', name: '', role: '', look: 'owl' }, { id: 'c1', name: 'Mia', role: ' Release ', look: 'fox' }, { id: 'c2', name: ' ', role: '', look: 'cow' }]]],
   ],
 };
+// ── board, pins, unread, palette, switcher (P2-M4) ──────────────────────────
+const bSessions = [
+  ...rSessions,
+  meta('ctl', { name: 'Controller – điều phối ⌘', claudeStatus: 'idle', controller: true, createdAt: t(0.5) }),
+  meta('vm-run', { name: 'deploy on vm 🚀', claudeStatus: 'working', host: 'me@vm1', cwd: '/srv/api', createdAt: t(2) }),
+  meta('vm2-idle', { name: 'logs', claudeStatus: 'idle', host: 'ops@alpha', cwd: '/var/log', createdAt: t(12) }),
+];
+const bTags = [{ id: 'bug', name: 'Bug', color: 'red' }, { id: 'blocked', name: ' Blocked ', color: 'amber' }];
+const bCaptures = {
+  'old1': [{ patternId: 'gh-pr', kind: 'pr', id: '4002', label: '#4002', url: 'https://github.com/o/r/pull/4002' }],
+  'old2': [{ patternId: 'gh-pr', kind: 'pr', id: '4102', label: '#4102', url: 'https://github.com/o/r/pull/4102' }, { patternId: 'jira', kind: 'ticket', id: 'WOLF-45', label: 'WOLF-45', url: 'https://x/WOLF-45' }],
+};
+const bInput = (extra = {}) => ({
+  sessions: bSessions,
+  attention: rAttention,
+  chars: rChars,
+  pinned: { 'mia-front': true, ctl: true, 'vm-run': true, 'gone-remote': true, 'gone-local': true, 'off-host': true },
+  pinnedMeta: {
+    'vm-run': { name: 'deploy on vm 🚀', cwd: '/srv/api', host: 'me@vm1' },
+    'gone-remote': { name: 'Phiên cũ – máy chủ', cwd: '/srv/old', host: 'ops@beta' },
+    'off-host': { name: 'unknown host pin', cwd: '/x', host: 'nobody@nowhere' },
+    'gone-local': { name: 'gone local', cwd: '/w', host: null },
+  },
+  unread: { old3: true, 'mia-front': true },
+  remoteHosts: ['ops@beta', 'me@vm1', 'ops@alpha'],
+  engineStatus: { 'ssh:me@vm1': 'connected', 'ssh:ops@beta': 'lost', 'ssh:ops@alpha': 'reconnecting' },
+  filter: 'all',
+  query: '',
+  captures: bCaptures,
+  tags: bTags,
+  sessionTag: { old4: 'blocked', old5: 'bug', 'old6': 'deleted-tag' },
+  current: 'mia-front',
+  busy: { old0: 'restarting' },
+  ...extra,
+});
+const boardCases = {
+  description: 'The sessions board (SessionsBoard.tsx: countsLabel, cardStatus, pinStatus, byUrgency, the columns / pins / offline pins memo, BoardCard / PinTile texts, BoardColumn idle collapse, empty text and host menu, PinnedStrip fit, BoardFilters), the activity bar board button tooltip (ActivityBar.tsx), the rememberPinned effect (App.tsx) and the view-prefs store itself (togglePin, toggleUnread, rememberPinned, pruneSessions). Inline logic transcribed in tests/unit/board.mjs. input = { sessions, attention, chars, pinned, pinnedMeta, unread, remoteHosts, engineStatus, filter, query, captures, tags, sessionTag, current, busy }.',
+  cases: [
+    ['countsLabel', 'non-zero lanes, running first; none', [[{ needs: 1, running: 1, scheduled: 0, idle: 5 }, { needs: 0, running: 0, scheduled: 2, idle: 0 }, { needs: 0, running: 0, scheduled: 0, idle: 0 }]]],
+    ['boardModel', 'all: host columns, ordering, cards, pins, offline pins', [bInput()], NOW],
+    ['boardModel', 'Active only', [bInput({ filter: 'active' })], NOW],
+    ['boardModel', 'Needs me (snoozed left out; offline pins hidden)', [bInput({ filter: 'needs' })], NOW],
+    ['boardModel', 'search by PR number', [bInput({ query: ' 4002 ' })], NOW],
+    ['boardModel', 'search by tag name', [bInput({ query: 'BLOCKED' })], NOW],
+    ['boardModel', 'search by host label (cards and offline pins)', [bInput({ query: 'beta' })], NOW],
+    ['boardModel', 'search by folder fragment, Vietnamese title', [bInput({ query: 'đăng' })], NOW],
+    ['boardModel', 'search with no matches', [bInput({ query: 'zzzz' })], NOW],
+    ['boardModel', 'no sessions, no hosts, no pins', [bInput({ sessions: [], remoteHosts: [], pinned: {}, pinnedMeta: {}, engineStatus: {} })], NOW],
+    ['idleSplit', 'cap 5, floor 3, searching / show all', [[[0, 8, false, false], [1, 8, false, false], [3, 8, false, false], [1, 8, false, true], [1, 8, true, false], [1, 3, false, true], [0, 0, false, false], [6, 2, false, false]]]],
+    ['pinsLimit', 'tiles of 212 + 8 gap, "+N more" 98', [[[1000, 3, false], [1000, 5, false], [1000, 4, false], [1000, 5, true], [100, 3, false], [0, 0, false], [652, 3, false], [651, 3, false]]]],
+    ['boardFilters', 'live counts', [bSessions, rAttention]],
+    ['boardFilters', 'nothing active → no counts', [[meta('a')], A0]],
+    ['boardButtonTitle', 'open / closed, 0 / 1 / 3', [[[false, 0], [true, 0], [false, 1], [true, 3]]]],
+    ['pinnedMetas', 'pinned live sessions only', [bSessions, { 'vm-run': true, ctl: true, nope: true }]],
+    ['viewPrefsOps', 'pin / unpin drops the cache; unread toggles; prune keeps live', [
+      { pinnedSessions: { a: true }, pinnedMeta: { a: { name: 'A', cwd: '/a', host: null } }, unreadSessions: {}, sessionTag: { a: 'bug', z: 'bug' }, lastViewed: { a: 1, z: 2 } },
+      [['togglePin', 'b'], ['rememberPinned', [{ id: 'b', name: 'Bé – ⌘', cwd: '/b', host: 'me@vm1' }]], ['togglePin', 'a'], ['toggleUnread', 'b'], ['toggleUnread', 'c'], ['toggleUnread', 'c'], ['pruneSessions', ['b', 'a']]],
+    ]],
+    ['viewPrefsOps', 'rememberPinned: unchanged metadata is a no-op; prune drops gone pins and their cache', [
+      { pinnedSessions: { a: true, g: true }, pinnedMeta: { a: { name: 'A', cwd: '/a', host: null }, g: { name: 'G', cwd: '/g', host: 'x@y' } }, unreadSessions: { g: true } },
+      [['rememberPinned', [{ id: 'a', name: 'A', cwd: '/a', host: null }]], ['rememberPinned', [{ id: 'a', name: 'A2', cwd: '/a', host: null }]], ['pruneSessions', ['a']]],
+    ]],
+  ],
+};
+const nCmds = [
+  { key: 'new-session', icon: 'add', label: 'New Session', detail: 'Create a Claude Code session' },
+  { key: 'goto-session', icon: 'robot', label: 'Go to Session', detail: 'Jump to an open session (Ctrl/Cmd+E)' },
+  { key: 'open-board', icon: 'editor-layout', label: 'Open Sessions Board', detail: 'Every host and session side by side (Ctrl/Cmd+Space)' },
+];
+const nSessions = [
+  meta('s1', { name: 'Fix login', cwd: '/w/app', lastAttachedAt: t(2) }),
+  meta('s2', { name: 'Release notes ✅ 🚀 tidy', cwd: '/w/docs', createdAt: t(1) }),
+  meta('s3', { name: 'Sửa lỗi đăng nhập', cwd: '/srv/api', host: 'me@vm1', createdAt: t(5) }),
+  meta('s4', { name: 'café / naïve / Zürich', cwd: '/w/intl', createdAt: t(3) }),
+  meta('s5', { name: 'login page', cwd: '/w/web', createdAt: t(4) }),
+  meta('s6', { name: 'review', cwd: '/w/web', createdAt: t(6) }),
+];
+const nCaptures = {
+  s5: [{ patternId: 'gh-pr', kind: 'pr', id: '4002', label: '#4002', url: 'u1' }],
+  s6: [{ patternId: 'gh-pr', kind: 'pr', id: '40021', label: '#40021', url: 'u2' }, { patternId: 'jira', kind: 'ticket', id: 'WOLF-45', label: 'WOLF-45', url: 'u3' }],
+};
+const navigationCases = {
+  description: 'The command palette (CommandPalette.tsx: commands, results ranking, choose, Escape / Backspace, placeholder and crumb) and the session switcher (SessionSwitcher.tsx: most recently active first, captures then title then project/host, status texts). Inline logic transcribed in tests/unit/navigation.mjs; fuzzyMatch and session-format are the real modules. Positions are code-point indices (JS UTF-16 offsets mapped).',
+  cases: [
+    ['paletteCommands', 'with sessions', [true]],
+    ['paletteCommands', 'without sessions: no Go to Session', [false]],
+    ['rankPalette', 'empty query keeps the order', ['', nCmds]],
+    ['rankPalette', '"board" → Open Sessions Board', ['board', nCmds]],
+    ['rankPalette', '"sess" → label hits, shorter label first on ties', ['sess', nCmds]],
+    ['rankPalette', 'detail-only hit ranks below label hits, no highlight', ['claude', nCmds]],
+    ['rankPalette', 'no match', ['zzzz', nCmds]],
+    ['keepsOpen', 'navigation vs leaf rows', [['new-session', 'goto-session', 'open-board', 'browse:local', 'browse:me@vm1']]],
+    ['paletteKey', 'Escape / Backspace per step', [[['commands', 'Escape', ''], ['targets', 'Escape', 'x'], ['targets', 'Backspace', ''], ['targets', 'Backspace', 'a'], ['commands', 'Backspace', ''], ['targets', 'Enter', '']]]],
+    ['paletteChrome', 'placeholder and crumb', [[['commands', null], ['targets', null], ['targets', { host: null }], ['targets', { host: 'me@vm1' }]]]],
+    ['switcher', 'empty query: most recently active first', [nSessions, nCaptures, '']],
+    ['switcher', 'exact capture first, then partial, then title', [nSessions, nCaptures, '4002']],
+    ['switcher', '"#4002" exact label', [nSessions, nCaptures, '#4002']],
+    ['switcher', 'ticket id, case-insensitive', [nSessions, nCaptures, 'wolf-45']],
+    ['switcher', 'title fuzzy hits rank above project / host hits', [nSessions, nCaptures, 'login']],
+    ['switcher', 'project folder only', [nSessions, nCaptures, 'docs']],
+    ['switcher', 'host only', [nSessions, nCaptures, 'vm1']],
+    ['switcher', 'after an emoji: code-point positions', [nSessions, nCaptures, 'tidy']],
+    ['switcher', 'a title with "/" ranks by its last segment (fuzzyMatch basename rule)', [nSessions, nCaptures, 'zür']],
+    ['switcher', 'Vietnamese', [nSessions, nCaptures, 'đăng']],
+    ['switcher', 'no matching sessions', [nSessions, nCaptures, 'qqqq']],
+    ['switcher', 'no open sessions', [[], {}, '']],
+  ],
+};
 const charactersCases = {
   description: 'Characters (src/renderer/src/characters-store.ts, characters/animals.ts): toAnimal maps any stored look to one of the 54 animals (an animal id as is; a 3D look {body, head} and anything else by FNV-1a over UTF-16 code units of "body|head" / JSON.stringify(look)); characterLabel; the persisted store { state: { characters, assignments }, version } migrated to version 3 by the store itself (accent dropped, looks mapped); adoptAgentSessions gives an agent session without a character its agent\'s character (matched by agent id and host).',
   cases: [
@@ -1115,6 +1223,8 @@ export const INPUTS = {
   'new-session.json': newSessionCases,
   'title-bar.json': titleBarCases,
   'roster.json': rosterCases,
+  'board.json': boardCases,
+  'navigation.json': navigationCases,
   'characters.json': charactersCases,
   'agents.json': agentsCases,
   'electron-export.json': electronExportCases,

@@ -94,7 +94,7 @@ in `~/Library/Application Support/agent-studio-rs` (Linux:
 | Electron key | Rust file | Rule |
 |---|---|---|
 | `agent-studio.characters` | `agent-studio.characters.json` | Characters matched by id: Electron's version replaces the Rust one, new ones are appended; characters made in the Rust app stay. Assignments: Electron's for its sessions, the Rust app's for the rest. |
-| `agent-studio.view-prefs` | `agent-studio.view-prefs.json` | Keys the Rust app doesn't edit yet (pins, unread, tag per session, …) come from Electron; last-viewed times take the later one; roster visibility and width only if the Rust app had no prefs yet. |
+| `agent-studio.view-prefs` | `agent-studio.view-prefs.json` | Pins (`pinnedSessions`, `pinnedMeta`) and unread flags (`unreadSessions`), edited in the Rust app since P2-M4, are unioned: Electron's join the Rust app's (an unpin in Electron doesn't reach the Rust app, an unpin in the Rust app comes back while Electron still has the pin). Keys the Rust app doesn't edit yet (tag per session, …) come from Electron; last-viewed times take the later one; roster visibility and width only if the Rust app had no prefs yet. |
 | `agent-studio.bookmarks` | `agent-studio.bookmarks.json` | Per session: the Rust app's plus Electron's bookmarks on other items. |
 | `agent-studio.recent-commands` | `recent-commands.json` | The Rust app's first, then Electron's others, at most 12. |
 | `agent-studio.tags`, `agent-studio.captures`, `studio.colorTheme` | `agent-studio.tags.json`, `agent-studio.captures.json`, `studio.colorTheme.json` | Electron's raw value, kept until the milestones that use them (tags and captures P2-M7, theme P2-M6). |
