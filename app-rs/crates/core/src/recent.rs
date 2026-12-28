@@ -16,7 +16,7 @@ pub fn stamp_viewed(last_viewed: &mut BTreeMap<String, i64>, sid: &str, now: i64
         return;
     }
     let mut ids: Vec<(String, i64)> = last_viewed.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    ids.sort_by(|a, b| b.1.cmp(&a.1));
+    ids.sort_by_key(|x| std::cmp::Reverse(x.1));
     for (id, _) in ids.into_iter().skip(LAST_VIEWED_KEEP) {
         last_viewed.remove(&id);
     }
