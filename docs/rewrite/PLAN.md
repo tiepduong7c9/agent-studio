@@ -799,7 +799,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D16 on 2026-12-28)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D17 on 2026-12-28)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -819,6 +819,7 @@ free and is the fallback if russh misbehaves with a host.
 | D14 | P2-M2 differences (`app-rs/docs/p2-m2-acceptance.md` "Differences"): (1) the gear sits in the title bar (menu opens below it) until the activity bar; (2) the gear menu shows later-milestone items disabled, plus the Rust-only "Re-import from Agent Studio (Electron)"; (3) About shows "0.1.0 (Rust app)"; (4) the import merges, so a character deleted in Electron after an import stays in the Rust app. | Accept all four. | **Decided (2026-12-28): all four accepted** — the gear moves to the activity bar in P2-M4. The Electron export commit (9ac1c9c) goes into a separate Electron PR later, together with the agent export/import PR. |
 | D15 | P2-M3 differences (`app-rs/docs/p2-m3-acceptance.md` "Differences"): (1) the task-update card's reply fold height is estimated from the text, not measured (borderline replies may fold differently); (2) the controller badge also sits on roster rows; (3) each relay call answered writes `[studio] <tool> from <sid>: ok\|error` to the app log; (4) two relay fixes: a failed session watch no longer leaks "being delivered to", and a clip never cuts an emoji in half. | Accept all four. | **Decided (2026-12-28): all four accepted.** Electron still has both relay bugs of (4) (`deliver` leaks the session on a failed watch; JS clips can split a surrogate pair). |
 | D16 | P2-M4 differences (`app-rs/docs/p2-m4-acceptance.md` "Differences"): (1) pin tiles without a character show the session title; (2) macOS uses the native traffic lights inside the frameless title bar, Linux keeps the system frame; (3) the Electron import unions pins and unread; (4) remote pins stay cached with offline tiles; (5) the fuzzy highlight uses correct character offsets; (6) capture-badge fit uses the computed column width. | Accept all six. | **Decided (2026-12-28): all six accepted** — (2) Linux keeps the system frame until its first real run, then gets client-side decorations; (4) until Phase 3 brings SSH; (5) Electron's Quick Open ranking quirk is kept and revisited with NAV-010 in Phase 4. |
+| D17 | P2-M5 differences (`app-rs/docs/p2-m5-acceptance.md` "Differences"): (1) the sign-in terminal is a minimal plain-text pane, not xterm.js; (2) the login command is typed after the shell has drawn its prompt (2 s at the latest); (3) the sign-in dialog blocks the app shortcuts (Mod+Shift+P, Mod+E, Mod+Space); (4) an unparseable reset time shows no "Resets …" line; (5) emails are shortened by characters, not UTF-16 units. | Accept all five. | **Decided (2026-12-28): all five accepted** — (1) until the Phase 4 terminal (TERM-*) replaces it. |
 
 ---
 
