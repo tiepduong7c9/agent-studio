@@ -1,7 +1,11 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { randomUUID } from 'crypto'
 import { promises as fsp } from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import type {
+  AgentImportOptions,
+  AgentImportStage,
   AgentInfo,
   AgentSettings,
   ClaudeAccount,
@@ -600,6 +604,179 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
   ipcMain.handle('accounts:loginCommand', async (_e, arg: { host?: string | null; id: string }) =>
     (await accountsEngine(arg.host)).accountLoginCommand(arg.id).catch(tooOld))
 
+  // ── moving agents between hosts ──────────────────────────────────────────
+  // The engine of the agent's host writes its archive (engine
+  // agent-transfer.ts); it comes here in chunks over the engine connection
+  // (local or SSH) and goes to a file (Export) or on to another host's engine
+  // (Import, Copy). A "source" is an archive on this machine the import/copy
+  // dialog works from: the user's file, or for Copy a temp file deleted when
+  // the dialog closes. Staging uploads it to a target host and previews there.
+
+  const TRANSFER_CHUNK = 1024 * 1024
+  interface TransferSource {
+    file: string
+    temp: boolean
+    /** Host key → transfer token of the copy staged there. */
+    staged: Map<string, string>
+  }
+  const sources = new Map<string, TransferSource>()
+  const transferTooOld = (err: any): never => {
+    if (/unknown command/i.test(err?.message || '')) {
+      throw new Error("This host's Agent Studio engine is too old to move agents. Reconnect it to update the engine.")
+    }
+    throw err
+  }
+  const hostLabelOf = (host: string | null): string => host ?? os.hostname()
+
+  /** Exports agent `id` on its host into `dest` on this machine. */
+  const downloadExport = async (
+    sm: Engine['sm'],
+    id: string,
+    options: { includeHistory: boolean; sourceLabel: string; app: Record<string, unknown> | null },
+    dest: string
+  ) => {
+    const res = await sm.exportAgent(id, options).catch(transferTooOld)
+    const part = `${dest}.part`
+    const fh = await fsp.open(part, 'w')
+    try {
+      for (let off = 0; off < res.size; ) {
+        const b64 = await sm.readTransfer(res.token, off, TRANSFER_CHUNK)
+        if (!b64) throw new Error('The export ended early. Try again.')
+        const buf = Buffer.from(b64, 'base64')
+        await fh.write(buf)
+        off += buf.length
+      }
+    } catch (err) {
+      await fh.close()
+      await fsp.rm(part, { force: true })
+      throw err
+    } finally {
+      void sm.closeTransfer(res.token).catch(() => {})
+    }
+    await fh.close()
+    await fsp.rename(part, dest)
+    return res
+  }
+
+  /** Sends a local archive to a host's engine; returns its transfer token. */
+  const uploadArchive = async (sm: Engine['sm'], file: string): Promise<string> => {
+    const token = await sm.beginImport().catch(transferTooOld)
+    const fh = await fsp.open(file, 'r')
+    const buf = Buffer.alloc(TRANSFER_CHUNK)
+    try {
+      for (;;) {
+        const { bytesRead } = await fh.read(buf, 0, TRANSFER_CHUNK, null)
+        if (!bytesRead) break
+        await sm.writeImport(token, buf.subarray(0, bytesRead).toString('base64'))
+      }
+    } catch (err) {
+      void sm.closeTransfer(token).catch(() => {})
+      throw err
+    } finally {
+      await fh.close()
+    }
+    return token
+  }
+
+  const sourceOf = (id: string): TransferSource => {
+    const s = sources.get(id)
+    if (!s) throw new Error('This import was closed. Start again.')
+    return s
+  }
+
+  // Export: pick where to save, then stream the archive there.
+  ipcMain.handle(
+    'agents:export',
+    async (_e, arg: { host?: string | null; id: string; name: string; includeHistory: boolean; app?: Record<string, unknown> | null }) => {
+      const win = getWindow()
+      const safe = arg.name.trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^\.+/, '') || 'agent'
+      const opts = {
+        title: `Export ${arg.name}`,
+        defaultPath: `${safe}.agent-studio-agent`,
+        buttonLabel: 'Export',
+        filters: [{ name: 'Agent Studio agent', extensions: ['agent-studio-agent'] }]
+      }
+      const pick = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (pick.canceled || !pick.filePath) return null
+      const sm = (await connectHost(ensureHostConn(agentHost(arg.host)))).sm
+      const res = await downloadExport(
+        sm,
+        arg.id,
+        { includeHistory: arg.includeHistory, sourceLabel: hostLabelOf(arg.host ?? null), app: arg.app ?? null },
+        pick.filePath
+      )
+      return { path: pick.filePath, size: res.size, skipped: res.skipped }
+    }
+  )
+
+  // Import: pick an archive file on this machine.
+  ipcMain.handle('agents:importPick', async () => {
+    const win = getWindow()
+    const opts = {
+      title: 'Import agent',
+      buttonLabel: 'Import',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Agent Studio agent', extensions: ['agent-studio-agent'] }]
+    }
+    const pick = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (pick.canceled || !pick.filePaths.length) return null
+    const id = randomUUID()
+    sources.set(id, { file: pick.filePaths[0], temp: false, staged: new Map() })
+    return { sourceId: id, fileName: path.basename(pick.filePaths[0]) }
+  })
+
+  // Copy: export the agent from its host into a temp file here.
+  ipcMain.handle('agents:copySource', async (_e, arg: { host?: string | null; id: string; app?: Record<string, unknown> | null }) => {
+    const id = randomUUID()
+    const file = path.join(app.getPath('temp'), `agent-studio-copy-${id}.agent-studio-agent`)
+    const sm = (await connectHost(ensureHostConn(agentHost(arg.host)))).sm
+    await downloadExport(sm, arg.id, { includeHistory: true, sourceLabel: hostLabelOf(arg.host ?? null), app: arg.app ?? null }, file)
+    sources.set(id, { file, temp: true, staged: new Map() })
+    return { sourceId: id }
+  })
+
+  // Stage a source on a target host and preview the import there.
+  ipcMain.handle('agents:stageImport', async (_e, arg: { sourceId: string; host?: string | null }): Promise<AgentImportStage & { token: string }> => {
+    const src = sourceOf(arg.sourceId)
+    const key = agentHost(arg.host)
+    const sm = (await connectHost(ensureHostConn(key))).sm
+    const old = src.staged.get(key)
+    if (old) {
+      src.staged.delete(key)
+      void sm.closeTransfer(old).catch(() => {})
+    }
+    const token = await uploadArchive(sm, src.file)
+    src.staged.set(key, token)
+    const [preview, agents] = await Promise.all([sm.inspectImport(token), sm.listAgents()]).catch((err) => {
+      src.staged.delete(key)
+      void sm.closeTransfer(token).catch(() => {})
+      throw err
+    })
+    return { ...preview, token, takenNames: agents.map((a) => a.name) }
+  })
+
+  ipcMain.handle('agents:importCommit', async (_e, arg: { sourceId: string; host?: string | null; options: AgentImportOptions }) => {
+    const src = sourceOf(arg.sourceId)
+    const key = agentHost(arg.host)
+    const token = src.staged.get(key)
+    if (!token) throw new Error('This import is not ready on that host. Pick the host again.')
+    const sm = (await connectHost(ensureHostConn(key))).sm
+    const agent = await sm.importAgent(token, arg.options)
+    return { ...agent, host: arg.host ?? null }
+  })
+
+  // Close a source: drop its staged copies on every host, delete a temp file.
+  ipcMain.handle('agents:discardSource', async (_e, sourceId: string) => {
+    const src = sources.get(sourceId)
+    if (!src) return
+    sources.delete(sourceId)
+    for (const [key, token] of src.staged) {
+      const e = hosts.get(key)?.engine
+      if (e) void e.sm.closeTransfer(token).catch(() => {})
+    }
+    if (src.temp) await fsp.rm(src.file, { force: true })
+  })
+
   // A folder on this machine, for an agent's allowed folders.
   ipcMain.handle('agents:pickFolder', async () => {
     const win = getWindow()
@@ -637,6 +814,8 @@ export function registerAcpIpc(getWindow: () => BrowserWindow | null): AcpHub {
     // Cleanup for app shutdown: stop reconnecting and drop all forwarders.
     dispose: () => {
       disposed = true
+      for (const s of sources.values()) if (s.temp) void fsp.rm(s.file, { force: true }).catch(() => {})
+      sources.clear()
       for (const hc of hosts.values()) {
         hc.sessionsSub?.dispose()
         hc.studioSub?.dispose()

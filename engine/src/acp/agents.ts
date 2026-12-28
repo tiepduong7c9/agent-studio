@@ -69,7 +69,8 @@ export interface AgentSettings {
   accountId?: string | null;
 }
 
-interface AgentFile {
+/** agent.json. */
+export interface AgentFile {
   id: string;
   name: string;
   role: string;
@@ -78,6 +79,14 @@ interface AgentFile {
   allowedFolders?: string[];
   allowGh?: boolean;
   accountId?: string | null;
+  /** Set on an agent imported from an archive (agent-transfer.ts). */
+  importedFrom?: { host: string; id: string; exportedAt: string; importedAt: string };
+}
+
+/** A new agent id: a slug of the name and a random suffix. */
+export function newAgentId(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'agent';
+  return `${slug}-${nanoid(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
 }
 
 /** The host user's gh token, passed to agents allowed to use gh as GH_TOKEN
@@ -194,11 +203,10 @@ export class AgentStore {
   create(opts: CreateAgentOptions): AgentInfo {
     const name = opts.name.trim();
     if (!name) throw new Error('An agent needs a name.');
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'agent';
-    const id = `${slug}-${nanoid(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+    const id = newAgentId(name);
     const home = this.homeOf(id);
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
-    const allowedFolders = this._checkFolders(opts.allowedFolders ?? []);
+    const allowedFolders = this.checkFolders(opts.allowedFolders ?? []);
     const file: AgentFile = { id, name, role: (opts.role || '').trim(), createdAt: new Date().toISOString(), frontSid: null, allowedFolders, allowGh: !!opts.allowGh, accountId: opts.accountId ?? null };
     fs.writeFileSync(path.join(home, 'agent.json'), JSON.stringify(file, null, 2) + '\n');
     fs.writeFileSync(path.join(home, 'MEMORY.md'), `# ${name}'s memory\n`);
@@ -259,14 +267,15 @@ export class AgentStore {
   updateSettings(id: string, settings: AgentSettings): AgentInfo {
     if (!this.get(id)) throw new Error(`Unknown agent ${id}`);
     const patch: Partial<AgentFile> = {};
-    if (settings.allowedFolders) patch.allowedFolders = this._checkFolders(settings.allowedFolders);
+    if (settings.allowedFolders) patch.allowedFolders = this.checkFolders(settings.allowedFolders);
     if (settings.allowGh !== undefined) patch.allowGh = !!settings.allowGh;
     if (settings.accountId !== undefined) patch.accountId = settings.accountId || null;
     this._patchFile(id, patch);
     return this.get(id)!;
   }
 
-  private _checkFolders(folders: string[]): string[] {
+  /** Normalized, de-duplicated folders; throws for one that is missing or too broad. */
+  checkFolders(folders: string[]): string[] {
     const out: string[] = [];
     for (const f of folders) {
       if (typeof f !== 'string' || !f.trim()) continue;

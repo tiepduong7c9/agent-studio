@@ -8,6 +8,7 @@ import type { Event } from '../net.js';
 import type { SessionManager } from '../acp/session-manager.js';
 import type { AgentInfo, AgentSettings, AgentTask, CreateAgentOptions } from '../acp/agents.js';
 import type { ClaudeAccount } from '../acp/accounts.js';
+import type { ExportOptions, ExportResult, ImportOptions, ImportPreview } from '../acp/agent-transfer.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, CreateSessionOptions, ProjectConversations, SessionMeta, SkillFiles, SkillRef, StudioRequest, StudioResult } from '../acp/types.js';
 
 export const SESSION_MANAGER_CHANNEL = 'sessionManager';
@@ -51,6 +52,13 @@ export class SessionManagerChannel implements IServerChannel {
       case 'updateAgent': return this.manager.updateAgent(arg.id, arg.settings);
       case 'rotateAgent': return this.manager.rotateAgent(arg as string);
       case 'listAgentTasks': return this.manager.agents.tasks(arg as string);
+      case 'exportAgent': return this.manager.exportAgent(arg.id, arg.options);
+      case 'readTransfer': return this.manager.readTransfer(arg.token, arg.offset, arg.length);
+      case 'closeTransfer': return this.manager.closeTransfer(arg as string);
+      case 'beginImport': return this.manager.beginImport();
+      case 'writeImport': return this.manager.writeImport(arg.token, arg.data);
+      case 'inspectImport': return this.manager.inspectImport(arg as string);
+      case 'importAgent': return this.manager.importAgent(arg.token, arg.options);
       case 'studioRequest': return this.manager.studioRequest(arg.callerSid, arg.tool, arg.args);
       case 'studioClaim': return this.manager.studioClaim(arg as string);
       case 'studioRespond': this.manager.studioRespond(arg.id, arg.result); return;
@@ -119,6 +127,20 @@ export interface ISessionManagerClient {
   /** Restart an agent's front chat now, after a memory flush. False if it is busy or closed. */
   rotateAgent(id: string): Promise<boolean>;
   listAgentTasks(id: string): Promise<AgentTask[]>;
+  /** Writes an agent's archive on this host (refused while it is busy); read
+   *  it with readTransfer, then closeTransfer. */
+  exportAgent(id: string, options?: ExportOptions): Promise<ExportResult>;
+  /** Up to `length` bytes (max 4 MB) of a transfer from `offset`, base64; '' at the end. */
+  readTransfer(token: string, offset: number, length: number): Promise<string>;
+  closeTransfer(token: string): Promise<boolean>;
+  /** Starts receiving an archive; then writeImport chunks, inspectImport, importAgent, closeTransfer. */
+  beginImport(): Promise<string>;
+  /** Appends a base64 chunk; returns the size so far. */
+  writeImport(token: string, data: string): Promise<number>;
+  /** Checks the received archive and previews the import on this host. */
+  inspectImport(token: string): Promise<ImportPreview>;
+  /** Imports it as a new agent (never overwrites); no front chat yet. */
+  importAgent(token: string, options?: ImportOptions): Promise<AgentInfo>;
   /** Relay an agent-studio MCP tool call to the app (used by studio-mcp.js). */
   studioRequest(callerSid: string, tool: string, args: Record<string, unknown>): Promise<StudioResult>;
   /** Claim a relayed request before acting on it; false = another app has it. */
@@ -165,6 +187,13 @@ export function createSessionManagerClient(channel: IChannel): ISessionManagerCl
     updateAgent: (id, settings) => channel.call('updateAgent', { id, settings }),
     rotateAgent: (id) => channel.call('rotateAgent', id),
     listAgentTasks: (id) => channel.call('listAgentTasks', id),
+    exportAgent: (id, options) => channel.call('exportAgent', { id, options }),
+    readTransfer: (token, offset, length) => channel.call('readTransfer', { token, offset, length }),
+    closeTransfer: (token) => channel.call('closeTransfer', token),
+    beginImport: () => channel.call('beginImport'),
+    writeImport: (token, data) => channel.call('writeImport', { token, data }),
+    inspectImport: (token) => channel.call('inspectImport', token),
+    importAgent: (token, options) => channel.call('importAgent', { token, options }),
     studioRequest: (callerSid, tool, args) => channel.call('studioRequest', { callerSid, tool, args }),
     studioClaim: (id) => channel.call('studioClaim', id),
     studioRespond: (id, result) => channel.call('studioRespond', { id, result }),

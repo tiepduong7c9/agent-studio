@@ -71,6 +71,54 @@ export interface AgentSettings {
   accountId?: string | null
 }
 
+/** manifest.json of an agent archive (engine/src/acp/agent-archive.ts). */
+export interface AgentArchiveManifest {
+  format: 'agent-studio-agent'
+  version: number
+  exportedAt: string
+  engineVersion: string
+  source: { hostname: string; label: string | null; home: string }
+  includesHistory: boolean
+  agent: {
+    id: string
+    name: string
+    role: string
+    createdAt: string
+    allowedFolders: string[]
+    allowGh: boolean
+    accountId: string | null
+    accountName: string | null
+    setupDone: boolean
+  }
+  permissions: { ask: string[]; deny: string[] }
+  /** The app's data: { character?: { name, role, look } }. */
+  app: Record<string, unknown> | null
+}
+
+/** An engine's preview of importing an archive on its host. */
+export interface AgentImportPreview {
+  manifest: AgentArchiveManifest
+  suggestedName: string
+  nameTaken: boolean
+  folders: { path: string; exists: boolean }[]
+  accountMatch: string | null
+  files: number
+  bytes: number
+}
+
+/** What the import / copy dialog works on: an archive staged on a target host. */
+export interface AgentImportStage extends AgentImportPreview {
+  /** The target host's agent names (for the name check). */
+  takenNames: string[]
+}
+
+export interface AgentImportOptions {
+  name?: string
+  accountId?: string | null
+  allowedFolders?: string[]
+  allowGh?: boolean
+}
+
 /** A Claude login on one host an agent can run on (engine/src/acp/accounts.ts). */
 export interface ClaudeAccount {
   id: string
@@ -327,6 +375,17 @@ export interface ISessionManagerClient {
   accountLoginCommand(id: string): Promise<string>
   /** Updates an agent's settings; returns its live idle sessions to restart. */
   updateAgent(id: string, settings: AgentSettings): Promise<{ agent: AgentInfo; restart: string[] }>
+  /** Moving agents between hosts (engine/src/acp/agent-transfer.ts); older engines reject these. */
+  exportAgent(
+    id: string,
+    options?: { includeHistory?: boolean; sourceLabel?: string | null; app?: Record<string, unknown> | null }
+  ): Promise<{ token: string; size: number; fileName: string; manifest: AgentArchiveManifest; skipped: string[] }>
+  readTransfer(token: string, offset: number, length: number): Promise<string>
+  closeTransfer(token: string): Promise<boolean>
+  beginImport(): Promise<string>
+  writeImport(token: string, data: string): Promise<number>
+  inspectImport(token: string): Promise<AgentImportPreview>
+  importAgent(token: string, options?: AgentImportOptions): Promise<AgentInfo>
   /** Claim a relayed agent-studio MCP call before acting; false = another app has it. */
   studioClaim(id: string): Promise<boolean>
   studioRespond(id: string, result: StudioResult): Promise<void>
