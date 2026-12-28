@@ -766,7 +766,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D13 on 2026-12-28)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D14 on 2026-12-28)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -783,6 +783,7 @@ free and is the fallback if russh misbehaves with a host.
 | D11 | ACCT-003 (sign-in) runs `claude auth login` in an embedded terminal; the terminal is Phase 4. For P2-M5: (a) a minimal PTY pane now (`portable-pty`, MIT, planned for Phase 4 anyway; output as plain text + the code field), or (b) open the login in the system terminal app (Terminal.app / `x-terminal-emulator`) with the code pasted there? | **(a)**: keeps the code field and the flow inside the app; the PTY crate is needed in Phase 4 regardless. | **Decided (2026-12-28): (a)** — a minimal terminal pane on `portable-pty` (approved) is built in P2-M5, not before. |
 | D12 | P2-M1's avatar animation costs ~8 % of a core while something runs, also with the window in the background. | Pause it while the window is not focused (or hidden / occluded where the OS says so). | **Decided (2026-12-28): pause in the background**, built in P2-M2 with CPU measured before / after (`app-rs/docs/p2-m2-acceptance.md`). |
 | D13 | P2-M1 differences: (1) the roster header keeps Phase 1's "+ New" and omits "Open the board" (ROSTER-002) until the board exists; (2) the avatar's "alert" wiggle is a sideways shake (GPUI can't rotate images). | Accept both. | **Decided (2026-12-28): both accepted** — "+ New" stays and "Open the board" comes with P2-M4; the shake is the intended look. |
+| D14 | P2-M2 differences (`app-rs/docs/p2-m2-acceptance.md` "Differences"): (1) the gear sits in the title bar (menu opens below it) until the activity bar; (2) the gear menu shows later-milestone items disabled, plus the Rust-only "Re-import from Agent Studio (Electron)"; (3) About shows "0.1.0 (Rust app)"; (4) the import merges, so a character deleted in Electron after an import stays in the Rust app. | Accept all four. | **Decided (2026-12-28): all four accepted** — the gear moves to the activity bar in P2-M4. The Electron export commit (9ac1c9c) goes into a separate Electron PR later, together with the agent export/import PR. |
 
 ---
 
