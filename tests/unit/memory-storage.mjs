@@ -13,3 +13,6 @@ if (!globalThis.localStorage) {
     get length() { return m.size; },
   };
 }
+// zustand's persist reads `window.localStorage`; without a `window` it turns
+// persistence off (no `store.persist`, no migrate). Only that one property.
+if (!globalThis.window) globalThis.window = { localStorage: globalThis.localStorage };

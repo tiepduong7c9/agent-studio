@@ -32,6 +32,9 @@ import * as pickers from './pickers.mjs';
 import * as bookmarks from './bookmarks.mjs';
 import * as newSession from './new-session.mjs';
 import * as titleBar from './title-bar.mjs';
+import * as roster from './roster.mjs';
+import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
+import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -250,6 +253,37 @@ export const SUBJECTS = {
     engineStatus: ([pushes]) => pushes.map(titleBar.engineStatus),
     connectionBanner: ([statuses]) => statuses.map(titleBar.connectionBanner),
     reconnectPlan: () => titleBar.reconnectPlan(),
+  },
+  'roster.json': {
+    activeSessions: ([sessions, a, exclude]) => {
+      const r = roster.activeSessions(sessions, a, exclude);
+      return { needs: r.needs.map((s) => s.id), running: r.running.map((s) => s.id), scheduled: r.scheduled.map((s) => s.id) };
+    },
+    statusOf: ([s, done, active]) => roster.statusOf(s, done, active),
+    rosterModel: ([sessions, a, chars, current]) => roster.rosterModel(sessions, a, chars, current),
+    reasonOf: ([s, done]) => roster.reasonOf(s, done),
+    runningBar: ([sessions, a, chars, lastViewed, current, onBoard]) => roster.runningBar(sessions, a, chars, lastViewed, current, onBoard),
+    recentCardsShown: ([cases]) => cases.map(([w, n]) => roster.recentCardsShown(w, n)),
+    rosterToggle: ([sessions, a, current, visible]) => roster.rosterToggle(sessions, a, current, visible),
+    clampRosterWidth: ([cases]) => cases.map(([w, ww]) => roster.clampRosterWidth(w, ww)),
+    characterTitle: ([cs]) => cs.map(roster.characterTitle),
+  },
+  'characters.json': {
+    toAnimal: ([looks]) => looks.map(toAnimal),
+    characterLabel: ([cs]) => cs.map(characterLabel),
+    // The persisted value (zustand persist: { state, version }) is loaded through
+    // the store's own migrate; returns the state it ends up with and what it writes back.
+    migrate: ([persisted]) => {
+      localStorage.setItem('agent-studio.characters', JSON.stringify(persisted));
+      useCharactersStore.persist.rehydrate();
+      const { characters, assignments } = useCharactersStore.getState();
+      return { characters, assignments, stored: JSON.parse(localStorage.getItem('agent-studio.characters')) };
+    },
+    adoptAgentSessions: ([state, sessions]) => {
+      useCharactersStore.setState({ characters: state.characters, assignments: state.assignments });
+      useCharactersStore.getState().adoptAgentSessions(sessions);
+      return useCharactersStore.getState().assignments;
+    },
   },
 };
 

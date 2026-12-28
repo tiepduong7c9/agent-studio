@@ -778,6 +778,85 @@ const newSessionCases = {
   ],
 };
 
+// ── roster, running strip, characters (P2-M1) ────────────────────────────────
+const rChars = {
+  characters: [
+    { id: 'c-mia', name: 'Mia', role: 'Release', look: 'fox', agent: { id: 'mia', host: null } },
+    { id: 'c-bo', name: 'Bo Builder', role: '', look: 'bear', agent: { id: 'bo', host: null } },
+    { id: 'c-cy', name: 'Cy', role: 'Docs', look: 'otter', agent: { id: 'cy', host: 'me@vm1' } },
+    { id: 'c-dot', name: 'Dot', role: '', look: 'duck' },
+    { id: 'c-unused', name: '', role: '', look: 'cow' },
+  ],
+  assignments: { 'mia-front': 'c-mia', 'mia-t1': 'c-mia', 'mia-t2': 'c-mia', 'mia-t3': 'c-mia', 'bo-front': 'c-bo', 'bo-t1': 'c-bo', dotted: 'c-dot' },
+};
+const loopSoon = { loop: { at: NOW + 5 * MIN, reason: 'watch CI' }, crons: [] };
+const rSessions = [
+  meta('mia-front', { name: 'Mia', agentId: 'mia', claudeStatus: 'waiting', createdAt: t(30), lastAttachedAt: t(1) }),
+  meta('mia-t1', { name: 'Mia · Fix the build #42', agentId: 'mia', agentTask: 'k1', claudeStatus: 'waiting', createdAt: t(3) }),
+  meta('mia-t2', { name: 'Mia - Release notes', agentId: 'mia', agentTask: 'k2', claudeStatus: 'idle', createdAt: t(4) }),
+  meta('mia-t3', { name: 'Mia: tidy', agentId: 'mia', agentTask: 'k3', status: 'exited', createdAt: t(5) }),
+  meta('bo-front', { name: 'Bo Builder', agentId: 'bo', claudeStatus: 'working', createdAt: t(20), lastAttachedAt: t(2) }),
+  meta('bo-t1', { name: 'Bo Builder · Port the roster', agentId: 'bo', agentTask: 'k4', claudeStatus: 'working', createdAt: t(1.5) }),
+  meta('dotted', { name: 'Sửa lỗi đăng nhập', claudeStatus: 'idle', createdAt: t(8), host: 'me@vm1', cwd: '/home/me/app/' }),
+  meta('plain-x', { name: 'exited one', status: 'exited', createdAt: t(6) }),
+  meta('sched', { name: 'nightly', claudeStatus: 'idle', schedule: loopSoon, createdAt: t(7) }),
+  meta('snz', { name: 'snoozed prompt', claudeStatus: 'waiting', createdAt: t(9) }),
+  meta('done-plain', { name: 'finished while away', claudeStatus: 'idle', createdAt: t(10) }),
+  ...Array.from({ length: 13 }, (_, i) =>
+    meta(`old${i}`, { name: `old session ${i}`, claudeStatus: 'idle', status: i % 4 === 0 ? 'suspended' : 'running', createdAt: t(11 + i * 5) })),
+];
+const rAttention = { done: { 'mia-t2': NOW - HOUR, 'done-plain': NOW - 2 * HOUR }, seenExited: {}, snoozed: { snz: true } };
+const rosterCases = {
+  description: 'The roster (SessionRoster.tsx: useActiveSessions, statusOf, rows, sections), the running strip (RunningBar.tsx: reasonOf, cards, lanes; RunningBar.css: Recent cards by width), the roster toggle (TitleBar.tsx ActiveBarToggle), clampRosterWidth (App.tsx) and characterTitle (CharacterAvatar.tsx). Inline logic transcribed in tests/unit/roster.mjs; the modules it calls are the real ones. chars = { characters, assignments } as the characters store holds them. Cases with `now` pin the clock.',
+  cases: [
+    ['activeSessions', 'lanes in list order; snoozed skipped; task waiting counts, task done does not', [rSessions, rAttention, null]],
+    ['activeSessions', 'the excluded (on-screen) session left out', [rSessions, rAttention, 'mia-front']],
+    ['statusOf', 'waiting', [meta('a', { claudeStatus: 'waiting' }), false, true]],
+    ['statusOf', 'exited', [meta('a', { status: 'exited' }), false, true]],
+    ['statusOf', 'done', [meta('a', { claudeStatus: 'idle' }), true, true]],
+    ['statusOf', 'scheduled', [meta('a', { claudeStatus: 'idle', schedule: loopSoon }), false, true], NOW],
+    ['statusOf', 'scheduled but working → running', [meta('a', { claudeStatus: 'working', schedule: loopSoon }), false, true], NOW],
+    ['statusOf', 'running', [meta('a', { claudeStatus: 'working' }), false, true]],
+    ['statusOf', 'inactive done → quiet marker', [meta('a'), true, false]],
+    ['statusOf', 'inactive idle', [meta('a', { lastAttachedAt: iso(NOW - 5 * MIN) }), false, false], NOW],
+    ['statusOf', 'inactive suspended', [meta('a', { status: 'suspended', createdAt: iso(NOW - 2 * HOUR) }), false, false], NOW],
+    ['statusOf', 'inactive, unparseable time', [meta('a', { createdAt: 'nope' }), false, false], NOW],
+    ['rosterModel', 'every section', [rSessions, rAttention, rChars, 'mia-front'], NOW],
+    ['rosterModel', 'nothing active → empty note; agent rows for agents without a front chat', [[meta('p', { createdAt: t(1) })], { done: {}, seenExited: {}, snoozed: {} }, rChars, null], NOW],
+    ['rosterModel', 'no characters', [rSessions.slice(6, 12), rAttention, { characters: [], assignments: {} }, 'sched'], NOW],
+    ['reasonOf', 'waiting', [meta('a', { claudeStatus: 'waiting' }), true]],
+    ['reasonOf', 'exited', [meta('a', { status: 'exited' }), false]],
+    ['reasonOf', 'done', [meta('a'), true]],
+    ['reasonOf', 'other', [meta('a'), false]],
+    ['runningBar', 'needs, running and recent; tasks left out of needs', [rSessions, rAttention, rChars, { old3: NOW - 30 * MIN, 'bo-front': NOW - MIN, dotted: NOW - 3 * MIN }, 'mia-front', false], NOW],
+    ['runningBar', 'only recent → quiet tone; never-viewed fill by activity', [rSessions.slice(10), A0, rChars, { old5: NOW - 10_000 }, 'old0', false], NOW],
+    ['runningBar', 'on the board: needs only, no recent', [rSessions, rAttention, rChars, { old3: NOW }, null, true], NOW],
+    ['runningBar', 'on the board with nothing needing you → hidden', [rSessions.slice(4, 6), A0, rChars, {}, null, true], NOW],
+    ['runningBar', 'nothing at all → hidden', [[], A0, rChars, {}, null, false], NOW],
+    ['recentCardsShown', 'width thresholds 432 / 306 / 180, capped by count', [[[500, 3], [432, 3], [431, 3], [306, 3], [305, 3], [180, 3], [179, 3], [500, 1], [0, 0]]]],
+    ['rosterToggle', 'visible: no badge', [rSessions, rAttention, 'mia-front', true]],
+    ['rosterToggle', 'hidden: badge counts the others', [rSessions, rAttention, 'mia-front', false]],
+    ['rosterToggle', 'hidden: one needs you', [[meta('a', { claudeStatus: 'waiting' }), meta('b')], A0, 'b', false]],
+    ['rosterToggle', 'hidden: none', [[meta('a')], A0, null, false]],
+    ['clampRosterWidth', 'min 160, max a third of the window', [[[220, 1200], [100, 1200], [500, 1200], [500, 300], [233.6, 1200]]]],
+    ['characterTitle', 'generic, named + role, unnamed', [[{ id: 'generic', name: '', role: '', look: 'owl' }, { id: 'c1', name: 'Mia', role: ' Release ', look: 'fox' }, { id: 'c2', name: ' ', role: '', look: 'cow' }]]],
+  ],
+};
+const charactersCases = {
+  description: 'Characters (src/renderer/src/characters-store.ts, characters/animals.ts): toAnimal maps any stored look to one of the 54 animals (an animal id as is; a 3D look {body, head} and anything else by FNV-1a over UTF-16 code units of "body|head" / JSON.stringify(look)); characterLabel; the persisted store { state: { characters, assignments }, version } migrated to version 3 by the store itself (accent dropped, looks mapped); adoptAgentSessions gives an agent session without a character its agent\'s character (matched by agent id and host).',
+  cases: [
+    ['toAnimal', 'animals, 3D looks, other values', [['owl', 'polar-bear', { body: 'character-a', head: 'head-b' }, { body: 'x', head: 'y' }, { body: 1, head: null }, 'unicorn', 'tiếng ⌘', 42, null, { look: 'odd' }, ['fox']]]],
+    ['characterLabel', 'named, generic, unnamed', [[{ id: 'c', name: ' Mia ', role: '' }, { id: 'generic', name: '', role: '' }, { id: 'c2', name: '', role: '' }]]],
+    ['migrate', 'v1: 3D looks and accent colours', [{ state: { characters: [{ id: 'c1', name: 'Mia', role: 'Release', look: { body: 'character-a', head: 'head-b' }, accent: '#f00', agent: { id: 'mia', host: null } }, { id: 'c2', name: 'Bo', role: '', look: 'fox' }], assignments: { s1: 'c1' } }, version: 1 }]],
+    ['migrate', 'v2: accent dropped, animal kept', [{ state: { characters: [{ id: 'c1', name: 'Mia', role: '', look: 'panda', accent: 'blue' }], assignments: {} }, version: 2 }]],
+    ['migrate', 'v3 as is', [{ state: { characters: [{ id: 'c1', name: 'Mia', role: '', look: 'panda' }], assignments: { s: 'c1' } }, version: 3 }]],
+    ['adoptAgentSessions', 'by agent id and host; assigned sessions untouched; no character → none', [
+      { characters: [{ id: 'c-mia', name: 'Mia', role: '', look: 'fox', agent: { id: 'mia', host: null } }, { id: 'c-mia-vm', name: 'Mia', role: '', look: 'fox', agent: { id: 'mia', host: 'me@vm1' } }], assignments: { s0: 'c-other' } },
+      [{ id: 's0', agentId: 'mia' }, { id: 's1', agentId: 'mia' }, { id: 's2', agentId: 'mia', host: 'me@vm1' }, { id: 's3', agentId: 'ghost' }, { id: 's4' }],
+    ]],
+  ],
+};
+
 const titleBarCases = {
   description: 'Title-bar session pill status (WIN-005; TitleBar.tsx sessionStatus, inline) with laneOf (needs-you.ts) for its dot, and the connection banner (CHAT-005; acp-ipc.ts backoff, App.tsx onEngineStatus, AcpThread.tsx banner). Transcribed in tests/unit/title-bar.mjs. Cases with `now` pin the clock.',
   cases: [
@@ -810,6 +889,8 @@ export const INPUTS = {
   'bookmarks.json': bookmarkCases,
   'new-session.json': newSessionCases,
   'title-bar.json': titleBarCases,
+  'roster.json': rosterCases,
+  'characters.json': charactersCases,
   'tool-cards.json': toolCardCases,
   'composer.json': composerCases,
   'needs-you.json': needsYou,
