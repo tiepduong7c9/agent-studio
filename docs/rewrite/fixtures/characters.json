@@ -316,6 +316,228 @@
         "s1": "c-mia",
         "s2": "c-mia-vm"
       }
+    },
+    {
+      "fn": "storeOps",
+      "name": "CHAR-004: new, edit, duplicate (\"Mia 2\"), delete reverts its sessions",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c-bo",
+              "name": "Bo",
+              "role": "",
+              "look": "bear"
+            }
+          ],
+          "assignments": {
+            "s9": "c-bo"
+          }
+        },
+        [
+          [
+            "add"
+          ],
+          [
+            "update",
+            "new-1",
+            {
+              "name": "Mia",
+              "role": "Release",
+              "look": "panda"
+            }
+          ],
+          [
+            "assign",
+            "s1",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s2",
+            "new-1"
+          ],
+          [
+            "duplicate",
+            "new-1"
+          ],
+          [
+            "remove",
+            "new-1"
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c-bo",
+            "name": "Bo",
+            "role": "",
+            "look": "bear"
+          },
+          {
+            "id": "new-2",
+            "name": "Mia 2",
+            "role": "Release",
+            "look": "panda"
+          }
+        ],
+        "assignments": {
+          "s9": "c-bo"
+        }
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "CHAR-003: New character… (random face, assigned), then Generic",
+      "args": [
+        {
+          "characters": [],
+          "assignments": {}
+        },
+        [
+          [
+            "add"
+          ],
+          [
+            "assign",
+            "s1",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s2",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s1",
+            null
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "new-1",
+            "name": "",
+            "role": "",
+            "look": "<random>"
+          }
+        ],
+        "assignments": {
+          "s2": "new-1"
+        }
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "duplicate a nameless character → nameless copy",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c1",
+              "name": "",
+              "role": "x",
+              "look": "cow"
+            }
+          ],
+          "assignments": {}
+        },
+        [
+          [
+            "duplicate",
+            "c1"
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c1",
+            "name": "",
+            "role": "x",
+            "look": "cow"
+          },
+          {
+            "id": "new-1",
+            "name": "",
+            "role": "x",
+            "look": "cow"
+          }
+        ],
+        "assignments": {}
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "AGENT-001 creates a character linked to the agent; AGENT-005 removes it (by agent id and host)",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c-vm",
+              "name": "Mia",
+              "role": "",
+              "look": "fox",
+              "agent": {
+                "id": "mia-1",
+                "host": "me@vm1"
+              }
+            }
+          ],
+          "assignments": {
+            "s0": "c-vm"
+          }
+        },
+        [
+          [
+            "add",
+            {
+              "name": "Mia",
+              "role": "Release",
+              "look": "panda",
+              "agent": {
+                "id": "mia-1",
+                "host": null
+              }
+            }
+          ],
+          [
+            "assign",
+            "front",
+            "new-1"
+          ],
+          [
+            "assign",
+            "task",
+            "new-1"
+          ],
+          [
+            "removeAgent",
+            "mia-1",
+            null
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c-vm",
+            "name": "Mia",
+            "role": "",
+            "look": "fox",
+            "agent": {
+              "id": "mia-1",
+              "host": "me@vm1"
+            }
+          }
+        ],
+        "assignments": {
+          "s0": "c-vm"
+        }
+      }
     }
   ]
 }

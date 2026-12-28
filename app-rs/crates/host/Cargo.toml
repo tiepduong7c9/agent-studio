@@ -1,8 +1,16 @@
 [package]
 name = "host"
-description = "Agent Studio side effects behind traits, no GPUI: media reads through a provider (local now, SSH in Phase 3), https fetch."
+description = "Agent Studio side effects behind traits, no GPUI: media reads through a provider (local now, SSH in Phase 3), https fetch, reading the Electron app's data."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# The Electron data import decodes and merges through studio_core's pure logic.
+studio_core = { path = "../core", default-features = false }
+# MIT. Reads Chromium's localStorage LevelDB (a temp copy) when the Electron app
+# hasn't written electron-export.json (PLAN D10). Pure Rust (snap, crc32c).
+rusty-leveldb = "4.0"
+
+[dev-dependencies]
+serde_json.workspace = true

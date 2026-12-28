@@ -206,9 +206,72 @@ fn characters_fixture() {
             store.adopt_agent_sessions(list.iter().map(|(i, a, h)| (i.as_str(), a.as_deref(), h.as_deref())));
             json!(store.assignments)
         }
+        // P2-M2 (CHAR-003/004, AGENT-001/005): the store's actions; new ids are
+        // "new-N" and an add without a look gets a random one ("<random>").
+        "storeOps" => {
+            let mut store = chars(&a[0]);
+            let mut random = std::collections::HashSet::new();
+            let mut fresh = 0;
+            for op in a[1].as_array().unwrap() {
+                let op = op.as_array().unwrap();
+                let s = |i: usize| op.get(i).and_then(Value::as_str);
+                match s(0).unwrap() {
+                    "add" => {
+                        fresh += 1;
+                        let id = format!("new-{fresh}");
+                        let init = op.get(1).cloned().unwrap_or(json!({}));
+                        let look = init["look"].as_str().map(str::to_string).unwrap_or_else(|| {
+                            random.insert(id.clone());
+                            studio_core::characters::random_look(fresh * 7919).to_string()
+                        });
+                        let mut c: Character = de(
+                            &json!({ "id": id, "name": init["name"].as_str().unwrap_or(""), "role": init["role"].as_str().unwrap_or(""), "look": look }),
+                        );
+                        if !init["agent"].is_null() {
+                            c.agent = Some(de(&init["agent"]));
+                        }
+                        store.add_character(c);
+                    }
+                    "update" => {
+                        let p = &op[2];
+                        store.update_character(s(1).unwrap(), p["name"].as_str(), p["role"].as_str(), p["look"].as_str());
+                        if p["look"].is_string() {
+                            random.remove(s(1).unwrap());
+                        }
+                    }
+                    "remove" => store.remove_character(s(1).unwrap()),
+                    "assign" => store.assign(s(1).unwrap(), s(2)),
+                    "duplicate" => {
+                        fresh += 1;
+                        let id = format!("new-{fresh}");
+                        if random.contains(s(1).unwrap()) {
+                            random.insert(id.clone());
+                        }
+                        store.duplicate(s(1).unwrap(), id);
+                    }
+                    "removeAgent" => {
+                        store.remove_agent(s(1).unwrap(), s(2));
+                    }
+                    other => panic!("op {other}"),
+                }
+            }
+            let characters: Vec<Value> = store
+                .characters
+                .iter()
+                .map(|c| {
+                    let mut v = json!(c);
+                    if random.contains(&c.id) {
+                        assert_ne!(c.look, "owl");
+                        v["look"] = json!("<random>");
+                    }
+                    v
+                })
+                .collect();
+            json!({ "characters": characters, "assignments": store.assignments })
+        }
         other => panic!("unknown fn {other}"),
     });
-    assert_eq!(n, 6);
+    assert_eq!(n, 10);
 }
 
 #[test]

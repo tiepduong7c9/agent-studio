@@ -2,11 +2,13 @@
 //! Everything here is covered by `cargo test` (unit tests + the shared JSON
 //! fixtures in docs/rewrite/fixtures).
 
+pub mod agents;
 pub mod attention;
 pub mod bookmarks;
 pub mod cards;
 pub mod characters;
 pub mod composer;
+pub mod electron_data;
 pub mod engine_guard;
 pub mod file_refs;
 pub mod fuzzy;

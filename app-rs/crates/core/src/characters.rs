@@ -287,6 +287,64 @@ impl CharacterStore {
         n != self.assignments.len()
     }
 
+    /// `addCharacter`: appends `c` (the caller gives it a fresh id, see
+    /// [`new_character_id`], and a look, see [`random_look`]); returns its id.
+    pub fn add_character(&mut self, c: Character) -> String {
+        let id = c.id.clone();
+        self.characters.push(c);
+        id
+    }
+
+    /// `updateCharacter` with the fields the dialogs edit (None = unchanged).
+    pub fn update_character(&mut self, id: &str, name: Option<&str>, role: Option<&str>, look: Option<&str>) -> bool {
+        let Some(c) = self.characters.iter_mut().find(|c| c.id == id) else { return false };
+        if let Some(n) = name {
+            c.name = n.to_string();
+        }
+        if let Some(r) = role {
+            c.role = r.to_string();
+        }
+        if let Some(l) = look {
+            c.look = l.to_string();
+        }
+        true
+    }
+
+    /// `removeCharacter`: drops it and unassigns it everywhere (those sessions
+    /// show the generic character again).
+    pub fn remove_character(&mut self, id: &str) {
+        self.characters.retain(|c| c.id != id);
+        self.assignments.retain(|_, cid| cid != id);
+    }
+
+    /// CharactersDialog "Duplicate": everything but the id, named
+    /// "<name> 2" (or nameless). Returns the copy's id.
+    pub fn duplicate(&mut self, id: &str, new_id: String) -> Option<String> {
+        let src = self.get(id)?.clone();
+        let name = if src.name.is_empty() { String::new() } else { format!("{} 2", src.name) };
+        Some(self.add_character(Character { id: new_id, name, ..src }))
+    }
+
+    /// DeleteAgentDialog `forget()`: every character that is the agent's face
+    /// (by agent id and host) leaves the team. Returns how many went.
+    pub fn remove_agent(&mut self, agent_id: &str, host: Option<&str>) -> usize {
+        let ids: Vec<String> = self
+            .characters
+            .iter()
+            .filter(|c| c.agent.as_ref().is_some_and(|a| a.id == agent_id && a.host.as_deref() == host))
+            .map(|c| c.id.clone())
+            .collect();
+        for id in &ids {
+            self.remove_character(id);
+        }
+        ids.len()
+    }
+
+    /// Sessions assigned to `id` (the Characters dialog's count badge).
+    pub fn assigned_count(&self, id: &str) -> usize {
+        self.assignments.values().filter(|c| *c == id).count()
+    }
+
     /// `adoptAgentSessions`: an agent's session without a character (its task
     /// sessions, or a front chat it started itself) gets the agent's character,
     /// matched by agent id and host. `(sid, agentId, host)`. True when changed.
@@ -309,6 +367,31 @@ impl CharacterStore {
         }
         changed
     }
+}
+
+/// `randomLook`: an animal other than the generic owl, from a random number.
+pub fn random_look(r: u64) -> &'static str {
+    let choices: Vec<&'static str> = ANIMALS.iter().copied().filter(|a| *a != GENERIC_LOOK).collect();
+    choices[(r % choices.len() as u64) as usize]
+}
+
+/// A fresh character id in the TS shape (`char-<ms base 36>-<5 base-36 chars>`).
+pub fn new_character_id(now_ms: u64, r: u64) -> String {
+    fn b36(mut n: u64) -> String {
+        const D: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+        let mut s = Vec::new();
+        loop {
+            s.push(D[(n % 36) as usize]);
+            n /= 36;
+            if n == 0 {
+                break;
+            }
+        }
+        s.reverse();
+        String::from_utf8(s).unwrap_or_default()
+    }
+    let tail = b36(r % 60_466_176); // 36^5
+    format!("char-{}-{:0>5}", b36(now_ms), tail)
 }
 
 /// An agent as the roster needs it (from `listAgents`).
@@ -465,6 +548,14 @@ mod tests {
         assert!(got.iter().all(|c| c.look != GENERIC_LOOK && is_animal(&c.look)));
         // Stable: the same agent gets the same face every run.
         assert_eq!(interim_agent_characters(&store, &agents), got);
+    }
+
+    #[test]
+    fn random_looks_never_the_owl_and_ids_are_ts_shaped() {
+        assert!((0..500u64).all(|r| random_look(r.wrapping_mul(2_654_435_761)) != GENERIC_LOOK));
+        assert_eq!((0..53u64).map(random_look).collect::<std::collections::HashSet<_>>().len(), 53);
+        let id = new_character_id(1_766_880_000_000, 7);
+        assert!(id.starts_with("char-") && id.ends_with("-00007"), "{id}");
     }
 
     #[test]

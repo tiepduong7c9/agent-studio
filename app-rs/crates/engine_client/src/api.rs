@@ -61,41 +61,23 @@ impl Usage {
     }
 }
 
-/// `AgentInfo` (ENGINE-PROTOCOL §5), the fields the app uses so far.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentInfo {
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    /// One line given at creation ('' when none).
-    #[serde(default)]
-    pub role: String,
-    #[serde(default)]
-    pub home: String,
-    #[serde(default)]
-    pub created_at: String,
-    /// Its front chat, when one exists.
-    #[serde(default)]
-    pub front_sid: Option<String>,
-    #[serde(default)]
-    pub setup_done: bool,
-    #[serde(default)]
-    pub allowed_folders: Vec<String>,
-    #[serde(default)]
-    pub allow_gh: bool,
-    #[serde(default)]
-    pub account_id: Option<String>,
-    /// Unfinished tasks (older engines omit it).
-    #[serde(default)]
-    pub open_tasks: Option<u32>,
-}
+/// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
+pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
 
 /// `createAgent`'s reply.
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreatedAgent {
     pub agent: AgentInfo,
     pub session: SessionMeta,
+}
+
+/// `updateAgent`'s reply: the agent as saved and its live idle sessions,
+/// which the client restarts so they pick the settings up.
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdatedAgent {
+    pub agent: AgentInfo,
+    #[serde(default)]
+    pub restart: Vec<String>,
 }
 
 /// How a `snapshot` call spent its time (load timing).
@@ -234,6 +216,49 @@ impl Client {
     /// and its front chat, which starts the setup interview.
     pub fn create_agent(&self, name: &str, role: &str) -> Result<CreatedAgent, EngineError> {
         decode(self.call(SM, "createAgent", Some(json!({ "name": name, "role": role })))?)
+    }
+
+    /// AGENT-001 with its settings (AGENT-002/003, ACCT-001). An empty role
+    /// is left out. Errors: `An agent needs a name.`, folder errors as `update_agent`.
+    pub fn create_agent_with(&self, name: &str, role: &str, settings: &AgentEdit) -> Result<CreatedAgent, EngineError> {
+        let mut arg = json!({
+            "name": name,
+            "allowedFolders": settings.folders,
+            "allowGh": settings.allow_gh,
+            "accountId": settings.account_id,
+        });
+        if !role.is_empty() {
+            arg["role"] = json!(role);
+        }
+        decode(self.call(SM, "createAgent", Some(arg))?)
+    }
+
+    /// AGENT-004: save an agent's settings. The caller restarts the returned
+    /// sessions. Errors: `<dir> is not a folder on this host.`, `<dir> is too
+    /// broad: pick a project folder.`, `That Claude account no longer exists.`,
+    /// `Unknown agent <id>`.
+    pub fn update_agent(&self, id: &str, settings: &AgentEdit) -> Result<UpdatedAgent, EngineError> {
+        let arg = json!({
+            "id": id,
+            "settings": { "allowedFolders": settings.folders, "allowGh": settings.allow_gh, "accountId": settings.account_id },
+        });
+        decode(self.call(SM, "updateAgent", Some(arg))?)
+    }
+
+    /// AGENT-005: stops its sessions and moves its home to `agents/.trash`;
+    /// false for an unknown id.
+    pub fn delete_agent(&self, id: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "deleteAgent", Some(json!(id)))?.as_bool().unwrap_or(false))
+    }
+
+    /// ACCT-001: the Claude accounts on this host (older engines: an error → treat as none).
+    pub fn list_accounts(&self) -> Result<Vec<ClaudeAccount>, EngineError> {
+        decode(self.call(SM, "listAccounts", None)?)
+    }
+
+    /// ACCT-002 (P2-M5's dialog; the contract test uses it now).
+    pub fn create_account(&self, name: &str) -> Result<ClaudeAccount, EngineError> {
+        decode(self.call(SM, "createAccount", Some(json!(name)))?)
     }
 
     /// MODEL-001 (fire-and-forget; `acp_mode` follows).

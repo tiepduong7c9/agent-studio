@@ -35,6 +35,8 @@ import * as titleBar from './title-bar.mjs';
 import * as roster from './roster.mjs';
 import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
 import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
+import * as agents from './agents.mjs';
+import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -284,6 +286,66 @@ export const SUBJECTS = {
       useCharactersStore.getState().adoptAgentSessions(sessions);
       return useCharactersStore.getState().assignments;
     },
+    // The store's actions applied in order (CHAR-003/004, AGENT-001/005). New
+    // ids come out as "new-1", "new-2"… and a random look as "<random>" (never
+    // the owl: checked here), so the result is deterministic. Ops: ["add", init],
+    // ["update", id, patch], ["remove", id], ["assign", sid, id|null],
+    // ["duplicate", id] (CharactersDialog: everything but the id, name "<name> 2"
+    // or ""), ["removeAgent", agentId, host] (DeleteAgentDialog forget()).
+    storeOps: ([state, ops]) => {
+      useCharactersStore.setState({ characters: state.characters, assignments: state.assignments });
+      const ids = new Map();
+      const random = new Set(); // ids whose look was picked at random (an add without a look)
+      const st = () => useCharactersStore.getState();
+      // Ops refer to new characters by their normalized id ("new-1").
+      const real = (id) => [...ids].find(([, n]) => n === id)?.[0] ?? id;
+      for (const [op, a, b] of ops) {
+        if (op === 'add') {
+          const id = st().addCharacter(a ?? {});
+          ids.set(id, `new-${ids.size + 1}`);
+          if (!a?.look) random.add(id);
+        } else if (op === 'update') {
+          st().updateCharacter(real(a), b);
+          if (b.look) random.delete(real(a));
+        } else if (op === 'remove') st().removeCharacter(real(a));
+        else if (op === 'assign') st().assign(a, b && real(b));
+        else if (op === 'duplicate') {
+          const { id: _id, ...fields } = st().characters.find((c) => c.id === real(a));
+          const id = st().addCharacter({ ...fields, name: fields.name ? `${fields.name} 2` : '' });
+          ids.set(id, `new-${ids.size + 1}`);
+          if (random.has(real(a))) random.add(id);
+        } else if (op === 'removeAgent') {
+          for (const c of st().characters) if (c.agent?.id === a && (c.agent.host ?? null) === b) st().removeCharacter(c.id);
+        }
+      }
+      if (st().characters.some((c) => random.has(c.id) && c.look === 'owl')) throw new Error('a random look picked the owl');
+      const norm = (id) => ids.get(id) ?? id;
+      return {
+        characters: st().characters.map((c) => ({ ...c, id: norm(c.id), look: random.has(c.id) ? '<random>' : c.look })),
+        assignments: Object.fromEntries(Object.entries(st().assignments).map(([k, v]) => [k, norm(v)])),
+      };
+    },
+  },
+  'agents.json': {
+    addFolder: ([folders, typed]) => agents.addFolder(folders, typed),
+    settingsChanged: ([agent, edit]) => agents.settingsChanged(agent, edit),
+    settingsTexts: ([agent, host, changed]) => agents.settingsTexts(agent, host, changed),
+    trashOf: ([homes]) => homes.map(agents.trashOf),
+    deleteTexts: ([agent, host, missing]) => agents.deleteTexts(agent, host, missing),
+    ipcError: ([msgs]) => msgs.map(agents.ipcError),
+    newAgent: ([form]) => agents.newAgent(form),
+    accountPicker: ([accounts, value, host]) => agents.accountPicker(accounts, value, host),
+    charactersDialog: ([chars, selectedId]) => agents.charactersDialog(chars, selectedId),
+    characterMenu: ([characters, current]) => agents.characterMenu(characters, current),
+    sessionMenu: ([s, st]) => agents.sessionMenu(s, st),
+    gearMenu: () => agents.gearMenu(),
+    about: ([version]) => agents.about(version),
+  },
+  // electron-export.ts: the snapshot from a localStorage map (missing keys →
+  // null) and what decides a rewrite.
+  'electron-export.json': {
+    buildElectronExport: ([storage, appVersion, now]) => buildElectronExport((k) => (k in storage ? storage[k] : null), appVersion, now),
+    exportKey: ([storage]) => exportKey(buildElectronExport((k) => (k in storage ? storage[k] : null), '', 0)),
   },
 };
 

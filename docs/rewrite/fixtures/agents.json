@@ -1,0 +1,1351 @@
+{
+  "description": "Agent dialogs, account picker, characters dialog and menus — inline TSX logic transcribed in tests/unit/agents.mjs (AgentSettingsDialog.tsx, NewAgentDialog.tsx, AccountPicker.tsx, CharactersDialog.tsx, session-actions.tsx, ActivityBar.tsx, Dialogs.tsx); hostLabel and characterLabel are the real ones. host null = this computer. sessionMenu returns every Electron item; the Rust app checks the ones its milestone has.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "addFolder",
+      "name": "trim and trailing slashes",
+      "args": [
+        [
+          "/a"
+        ],
+        "  /home/me/project/// "
+      ],
+      "expected": [
+        "/a",
+        "/home/me/project"
+      ]
+    },
+    {
+      "fn": "addFolder",
+      "name": "duplicate ignored",
+      "args": [
+        [
+          "/home/me/project"
+        ],
+        "/home/me/project/"
+      ],
+      "expected": [
+        "/home/me/project"
+      ]
+    },
+    {
+      "fn": "addFolder",
+      "name": "empty and \"/\" ignored",
+      "args": [
+        [
+          "/a"
+        ],
+        " / "
+      ],
+      "expected": [
+        "/a"
+      ]
+    },
+    {
+      "fn": "addFolder",
+      "name": "non-ASCII path",
+      "args": [
+        [],
+        "/Users/me/Dự án ⌘/"
+      ],
+      "expected": [
+        "/Users/me/Dự án ⌘"
+      ]
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "unchanged",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        {
+          "folders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "a folder added",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        {
+          "folders": [
+            "/Users/me/proj",
+            "/tmp/x"
+          ],
+          "allowGh": false,
+          "accountId": null
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "folder order matters",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/a",
+            "/b"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        {
+          "folders": [
+            "/b",
+            "/a"
+          ],
+          "allowGh": false,
+          "accountId": null
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "gh ticked",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        {
+          "folders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": true,
+          "accountId": null
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "account picked",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        {
+          "folders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": "work-1a2b"
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "older engine: fields missing",
+      "args": [
+        {
+          "id": "a",
+          "name": "A",
+          "home": "/h"
+        },
+        {
+          "folders": [],
+          "allowGh": false,
+          "accountId": null
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "settingsChanged",
+      "name": "no agent",
+      "args": [
+        null,
+        {
+          "folders": [],
+          "allowGh": false,
+          "accountId": null
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "settingsTexts",
+      "name": "local, unchanged",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        null,
+        false
+      ],
+      "expected": {
+        "title": "Mia: settings",
+        "detail": "Lives on local · home /Users/me/.agent-studio/agents/mia-x1",
+        "error": null,
+        "restartNote": null,
+        "permissionsNote": "Its sessions run in auto mode. Permission rules come from /Users/me/.agent-studio/agents/mia-x1/.claude/settings.json (and settings.local.json), and its instructions from CLAUDE.md there. Edit them by hand; the agent can't change its settings files. They apply to its chat and tasks from their next session start."
+      }
+    },
+    {
+      "fn": "settingsTexts",
+      "name": "remote, changed",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        "me@agent-vm1",
+        true
+      ],
+      "expected": {
+        "title": "Mia: settings",
+        "detail": "Lives on agent-vm1 · home /Users/me/.agent-studio/agents/mia-x1",
+        "error": null,
+        "restartNote": "Saving restarts its idle sessions so they pick this up (their conversations reload).",
+        "permissionsNote": "Its sessions run in auto mode. Permission rules come from /Users/me/.agent-studio/agents/mia-x1/.claude/settings.json (and settings.local.json), and its instructions from CLAUDE.md there. Edit them by hand; the agent can't change its settings files. They apply to its chat and tasks from their next session start."
+      }
+    },
+    {
+      "fn": "settingsTexts",
+      "name": "not found",
+      "args": [
+        null,
+        "me@agent-vm1",
+        false
+      ],
+      "expected": {
+        "title": "Agent settings",
+        "detail": null,
+        "error": "This agent was not found. Is its host connected?",
+        "restartNote": null,
+        "permissionsNote": null
+      }
+    },
+    {
+      "fn": "trashOf",
+      "name": "homes",
+      "args": [
+        [
+          "/Users/me/.agent-studio/agents/mia-x1",
+          "/home/me/.agent-studio/agents/bo-2/",
+          "C:\\Users\\me\\.agent-studio\\agents\\x"
+        ]
+      ],
+      "expected": [
+        "/Users/me/.agent-studio/agents/.trash",
+        "/home/me/.agent-studio/agents/.trash",
+        "C:\\Users\\me\\.agent-studio\\agents/.trash"
+      ]
+    },
+    {
+      "fn": "deleteTexts",
+      "name": "local with 2 open tasks",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 2
+        },
+        null,
+        false
+      ],
+      "expected": {
+        "title": "Delete agent “Mia”?",
+        "lines": [
+          "Its sessions are stopped, including 2 open tasks.",
+          "Its home (ROLE.md, MEMORY.md, state, cloned repos and task worktrees) is moved to /Users/me/.agent-studio/agents/.trash, not erased.",
+          "Branches are kept, including any already pushed to remotes."
+        ],
+        "missing": null,
+        "confirm": "Delete agent"
+      }
+    },
+    {
+      "fn": "deleteTexts",
+      "name": "remote with 1 open task",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null,
+          "openTasks": 1
+        },
+        "me@agent-vm1",
+        false
+      ],
+      "expected": {
+        "title": "Delete agent “Mia”?",
+        "lines": [
+          "Its sessions are stopped, including 1 open task.",
+          "Its home (ROLE.md, MEMORY.md, state, cloned repos and task worktrees) is moved to /Users/me/.agent-studio/agents/.trash on agent-vm1, not erased.",
+          "Branches are kept, including any already pushed to remotes."
+        ],
+        "missing": null,
+        "confirm": "Delete agent"
+      }
+    },
+    {
+      "fn": "deleteTexts",
+      "name": "no open tasks (older engine)",
+      "args": [
+        {
+          "id": "mia-x1",
+          "name": "Mia",
+          "role": "Release",
+          "home": "/Users/me/.agent-studio/agents/mia-x1",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "frontSid": "s1",
+          "setupDone": true,
+          "allowedFolders": [
+            "/Users/me/proj"
+          ],
+          "allowGh": false,
+          "accountId": null
+        },
+        null,
+        false
+      ],
+      "expected": {
+        "title": "Delete agent “Mia”?",
+        "lines": [
+          "Its sessions are stopped.",
+          "Its home (ROLE.md, MEMORY.md, state, cloned repos and task worktrees) is moved to /Users/me/.agent-studio/agents/.trash, not erased.",
+          "Branches are kept, including any already pushed to remotes."
+        ],
+        "missing": null,
+        "confirm": "Delete agent"
+      }
+    },
+    {
+      "fn": "deleteTexts",
+      "name": "gone from its host",
+      "args": [
+        null,
+        "me@agent-vm1",
+        true
+      ],
+      "expected": {
+        "title": "Delete agent?",
+        "lines": [],
+        "missing": "It no longer exists on agent-vm1. Remove it from the Team list?",
+        "confirm": "Remove from team"
+      }
+    },
+    {
+      "fn": "deleteTexts",
+      "name": "gone (local)",
+      "args": [
+        null,
+        null,
+        true
+      ],
+      "expected": {
+        "title": "Delete agent?",
+        "lines": [],
+        "missing": "It no longer exists on local. Remove it from the Team list?",
+        "confirm": "Remove from team"
+      }
+    },
+    {
+      "fn": "ipcError",
+      "name": "wrapped and plain",
+      "args": [
+        [
+          "Error invoking remote method 'agents:update': Error: /tmp is too broad: pick a project folder.",
+          "Error invoking remote method 'agents:create': An agent needs a name.",
+          "Unknown agent x"
+        ]
+      ],
+      "expected": [
+        "/tmp is too broad: pick a project folder.",
+        "An agent needs a name.",
+        "Unknown agent x"
+      ]
+    },
+    {
+      "fn": "newAgent",
+      "name": "empty name",
+      "args": [
+        {
+          "name": "  ",
+          "role": "",
+          "host": "",
+          "folders": [],
+          "allowGh": false,
+          "accountId": null,
+          "look": "fox",
+          "busy": false
+        }
+      ],
+      "expected": {
+        "canCreate": false,
+        "button": "Create and set up",
+        "request": {
+          "host": null,
+          "name": "",
+          "allowedFolders": [],
+          "allowGh": false,
+          "accountId": null
+        },
+        "character": {
+          "name": "",
+          "role": "",
+          "look": "fox"
+        }
+      }
+    },
+    {
+      "fn": "newAgent",
+      "name": "local, role trimmed",
+      "args": [
+        {
+          "name": " Ticket Assistant ",
+          "role": " works tickets ",
+          "host": "",
+          "folders": [
+            "/p"
+          ],
+          "allowGh": true,
+          "accountId": "work-1",
+          "look": "fox",
+          "busy": false
+        }
+      ],
+      "expected": {
+        "canCreate": true,
+        "button": "Create and set up",
+        "request": {
+          "host": null,
+          "name": "Ticket Assistant",
+          "role": "works tickets",
+          "allowedFolders": [
+            "/p"
+          ],
+          "allowGh": true,
+          "accountId": "work-1"
+        },
+        "character": {
+          "name": "Ticket Assistant",
+          "role": "works tickets",
+          "look": "fox"
+        }
+      }
+    },
+    {
+      "fn": "newAgent",
+      "name": "remote, creating",
+      "args": [
+        {
+          "name": "Mia",
+          "role": "",
+          "host": "me@vm1",
+          "folders": [],
+          "allowGh": false,
+          "accountId": null,
+          "look": "panda",
+          "busy": true
+        }
+      ],
+      "expected": {
+        "canCreate": false,
+        "button": "Creating…",
+        "request": {
+          "host": "me@vm1",
+          "name": "Mia",
+          "allowedFolders": [],
+          "allowGh": false,
+          "accountId": null
+        },
+        "character": {
+          "name": "Mia",
+          "role": "",
+          "look": "panda"
+        }
+      }
+    },
+    {
+      "fn": "accountPicker",
+      "name": "no accounts",
+      "args": [
+        [],
+        null,
+        null
+      ],
+      "expected": {
+        "options": [
+          {
+            "value": "",
+            "label": "Your own Claude login"
+          },
+          {
+            "value": "__add",
+            "label": "Add account…"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "accountPicker",
+      "name": "signed in / not / no email; one selected",
+      "args": [
+        [
+          {
+            "id": "w",
+            "name": "Work",
+            "configDir": "/c/w",
+            "createdAt": "",
+            "loggedIn": true,
+            "email": "me@work.example"
+          },
+          {
+            "id": "p",
+            "name": "Personal",
+            "configDir": "/c/p",
+            "createdAt": "",
+            "loggedIn": false
+          },
+          {
+            "id": "n",
+            "name": "NoMail",
+            "configDir": "/c/n",
+            "createdAt": "",
+            "loggedIn": true,
+            "email": null
+          }
+        ],
+        "p",
+        null
+      ],
+      "expected": {
+        "options": [
+          {
+            "value": "",
+            "label": "Your own Claude login"
+          },
+          {
+            "value": "w",
+            "label": "Work — me@work.example"
+          },
+          {
+            "value": "p",
+            "label": "Personal — not signed in"
+          },
+          {
+            "value": "n",
+            "label": "NoMail"
+          },
+          {
+            "value": "__add",
+            "label": "Add account…"
+          }
+        ],
+        "status": {
+          "text": "Not signed in: the agent can't work until it is.",
+          "warn": true,
+          "button": "Sign in"
+        }
+      }
+    },
+    {
+      "fn": "accountPicker",
+      "name": "signed in without email",
+      "args": [
+        [
+          {
+            "id": "n",
+            "name": "NoMail",
+            "configDir": "/c/n",
+            "createdAt": "",
+            "loggedIn": true
+          }
+        ],
+        "n",
+        "me@vm1"
+      ],
+      "expected": {
+        "options": [
+          {
+            "value": "",
+            "label": "Your own Claude login on me@vm1"
+          },
+          {
+            "value": "n",
+            "label": "NoMail"
+          },
+          {
+            "value": "__add",
+            "label": "Add account…"
+          }
+        ],
+        "status": {
+          "text": "Signed in.",
+          "warn": false,
+          "button": "Sign in again"
+        }
+      }
+    },
+    {
+      "fn": "accountPicker",
+      "name": "saved account missing",
+      "args": [
+        [
+          {
+            "id": "w",
+            "name": "Work",
+            "configDir": "/c/w",
+            "createdAt": "",
+            "loggedIn": true,
+            "email": "a@b"
+          }
+        ],
+        "gone-1",
+        null
+      ],
+      "expected": {
+        "options": [
+          {
+            "value": "",
+            "label": "Your own Claude login"
+          },
+          {
+            "value": "w",
+            "label": "Work — a@b"
+          },
+          {
+            "value": "gone-1",
+            "label": "(missing account)"
+          },
+          {
+            "value": "__add",
+            "label": "Add account…"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "accountPicker",
+      "name": "saved account missing, empty list (older engine)",
+      "args": [
+        [],
+        "gone-1",
+        "me@vm1"
+      ],
+      "expected": {
+        "options": [
+          {
+            "value": "",
+            "label": "Your own Claude login on me@vm1"
+          },
+          {
+            "value": "__add",
+            "label": "Add account…"
+          }
+        ],
+        "status": null
+      }
+    },
+    {
+      "fn": "charactersDialog",
+      "name": "generic selected",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c1",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox"
+            },
+            {
+              "id": "c2",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "a": "c1",
+            "b": "c1"
+          }
+        },
+        "generic"
+      ],
+      "expected": {
+        "rows": [
+          {
+            "id": "generic",
+            "label": "Generic",
+            "sub": "Unassigned sessions",
+            "count": 0
+          },
+          {
+            "id": "c1",
+            "label": "Mia",
+            "sub": "Release",
+            "count": 2
+          },
+          {
+            "id": "c2",
+            "label": "Unnamed",
+            "sub": "—",
+            "count": 0
+          }
+        ],
+        "selected": "generic",
+        "assigned": null,
+        "duplicateName": ""
+      }
+    },
+    {
+      "fn": "charactersDialog",
+      "name": "Mia: 2 sessions",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c1",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox"
+            }
+          ],
+          "assignments": {
+            "a": "c1",
+            "b": "c1"
+          }
+        },
+        "c1"
+      ],
+      "expected": {
+        "rows": [
+          {
+            "id": "generic",
+            "label": "Generic",
+            "sub": "Unassigned sessions",
+            "count": 0
+          },
+          {
+            "id": "c1",
+            "label": "Mia",
+            "sub": "Release",
+            "count": 2
+          }
+        ],
+        "selected": "c1",
+        "assigned": "Assigned to 2 sessions.",
+        "duplicateName": "Mia 2"
+      }
+    },
+    {
+      "fn": "charactersDialog",
+      "name": "one session",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c1",
+              "name": "Mia",
+              "role": "",
+              "look": "fox"
+            }
+          ],
+          "assignments": {
+            "a": "c1"
+          }
+        },
+        "c1"
+      ],
+      "expected": {
+        "rows": [
+          {
+            "id": "generic",
+            "label": "Generic",
+            "sub": "Unassigned sessions",
+            "count": 0
+          },
+          {
+            "id": "c1",
+            "label": "Mia",
+            "sub": "—",
+            "count": 1
+          }
+        ],
+        "selected": "c1",
+        "assigned": "Assigned to 1 session.",
+        "duplicateName": "Mia 2"
+      }
+    },
+    {
+      "fn": "charactersDialog",
+      "name": "not assigned, nameless",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c2",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {}
+        },
+        "c2"
+      ],
+      "expected": {
+        "rows": [
+          {
+            "id": "generic",
+            "label": "Generic",
+            "sub": "Unassigned sessions",
+            "count": 0
+          },
+          {
+            "id": "c2",
+            "label": "Unnamed",
+            "sub": "—",
+            "count": 0
+          }
+        ],
+        "selected": "c2",
+        "assigned": "Not assigned yet — assign it from a session’s right-click menu (Character).",
+        "duplicateName": ""
+      }
+    },
+    {
+      "fn": "charactersDialog",
+      "name": "unknown id → generic",
+      "args": [
+        {
+          "characters": [],
+          "assignments": {}
+        },
+        "nope"
+      ],
+      "expected": {
+        "rows": [
+          {
+            "id": "generic",
+            "label": "Generic",
+            "sub": "Unassigned sessions",
+            "count": 0
+          }
+        ],
+        "selected": "generic",
+        "assigned": null,
+        "duplicateName": ""
+      }
+    },
+    {
+      "fn": "characterMenu",
+      "name": "characters, current checked",
+      "args": [
+        [
+          {
+            "id": "c1",
+            "name": "Mia",
+            "role": " Release ",
+            "look": "fox"
+          },
+          {
+            "id": "c2",
+            "name": "",
+            "role": "",
+            "look": "cow"
+          }
+        ],
+        "c1"
+      ],
+      "expected": [
+        {
+          "label": "Mia · Release",
+          "checked": true
+        },
+        {
+          "label": "Unnamed",
+          "checked": false
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Generic",
+          "checked": false
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "New character…"
+        },
+        {
+          "label": "Manage characters…"
+        }
+      ]
+    },
+    {
+      "fn": "characterMenu",
+      "name": "no characters → Generic checked",
+      "args": [
+        [],
+        null
+      ],
+      "expected": [
+        {
+          "label": "Generic",
+          "checked": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "New character…"
+        },
+        {
+          "label": "Manage characters…"
+        }
+      ]
+    },
+    {
+      "fn": "sessionMenu",
+      "name": "plain local session",
+      "args": [
+        {
+          "id": "s",
+          "name": "x",
+          "cwd": "/p"
+        },
+        {}
+      ],
+      "expected": [
+        {
+          "label": "Pin"
+        },
+        {
+          "label": "Mark as unread"
+        },
+        {
+          "label": "Tag",
+          "submenu": true
+        },
+        {
+          "label": "Character",
+          "submenu": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Rename"
+        },
+        {
+          "label": "Regenerate title",
+          "enabled": true
+        },
+        {
+          "label": "Restart session",
+          "enabled": true
+        },
+        {
+          "label": "Make Controller Session",
+          "enabled": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete Session"
+        }
+      ]
+    },
+    {
+      "fn": "sessionMenu",
+      "name": "agent front chat, pinned, unread, busy",
+      "args": [
+        {
+          "id": "s",
+          "name": "Mia",
+          "cwd": "/h",
+          "agentId": "mia"
+        },
+        {
+          "pinned": true,
+          "unread": true,
+          "busy": true
+        }
+      ],
+      "expected": [
+        {
+          "label": "Unpin"
+        },
+        {
+          "label": "Mark as read"
+        },
+        {
+          "label": "Tag",
+          "submenu": true
+        },
+        {
+          "label": "Character",
+          "submenu": true
+        },
+        {
+          "label": "Agent settings…"
+        },
+        {
+          "label": "Delete agent…"
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Rename"
+        },
+        {
+          "label": "Regenerate title",
+          "enabled": false
+        },
+        {
+          "label": "Restart session",
+          "enabled": false
+        },
+        {
+          "label": "Make Controller Session",
+          "enabled": false
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete Session"
+        }
+      ]
+    },
+    {
+      "fn": "sessionMenu",
+      "name": "agent task",
+      "args": [
+        {
+          "id": "s",
+          "name": "Mia · Fix",
+          "cwd": "/h",
+          "agentId": "mia",
+          "agentTask": "t1"
+        },
+        {}
+      ],
+      "expected": [
+        {
+          "label": "Pin"
+        },
+        {
+          "label": "Mark as unread"
+        },
+        {
+          "label": "Tag",
+          "submenu": true
+        },
+        {
+          "label": "Character",
+          "submenu": true
+        },
+        {
+          "label": "Agent settings…"
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Rename"
+        },
+        {
+          "label": "Regenerate title",
+          "enabled": true
+        },
+        {
+          "label": "Restart session",
+          "enabled": true
+        },
+        {
+          "label": "Make Controller Session",
+          "enabled": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete Session"
+        }
+      ]
+    },
+    {
+      "fn": "sessionMenu",
+      "name": "remote controller-less",
+      "args": [
+        {
+          "id": "s",
+          "name": "x",
+          "cwd": "/p",
+          "host": "me@vm1"
+        },
+        {}
+      ],
+      "expected": [
+        {
+          "label": "Pin"
+        },
+        {
+          "label": "Mark as unread"
+        },
+        {
+          "label": "Tag",
+          "submenu": true
+        },
+        {
+          "label": "Character",
+          "submenu": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Rename"
+        },
+        {
+          "label": "Regenerate title",
+          "enabled": true
+        },
+        {
+          "label": "Restart session",
+          "enabled": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete Session"
+        }
+      ]
+    },
+    {
+      "fn": "sessionMenu",
+      "name": "local controller",
+      "args": [
+        {
+          "id": "s",
+          "name": "x",
+          "cwd": "/p",
+          "controller": true
+        },
+        {}
+      ],
+      "expected": [
+        {
+          "label": "Pin"
+        },
+        {
+          "label": "Mark as unread"
+        },
+        {
+          "label": "Tag",
+          "submenu": true
+        },
+        {
+          "label": "Character",
+          "submenu": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Rename"
+        },
+        {
+          "label": "Regenerate title",
+          "enabled": true
+        },
+        {
+          "label": "Restart session",
+          "enabled": true
+        },
+        {
+          "label": "Remove Controller Role",
+          "enabled": true
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete Session"
+        }
+      ]
+    },
+    {
+      "fn": "gearMenu",
+      "name": "items",
+      "args": [],
+      "expected": [
+        {
+          "label": "New Agent…"
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Skills"
+        },
+        {
+          "label": "Tags"
+        },
+        {
+          "label": "Characters"
+        },
+        {
+          "label": "Ticket Patterns"
+        },
+        {
+          "label": "Remote Hosts"
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "About"
+        }
+      ]
+    },
+    {
+      "fn": "about",
+      "name": "with a version",
+      "args": [
+        "0.6.6"
+      ],
+      "expected": {
+        "title": "Agent Studio",
+        "version": "Version 0.6.6",
+        "detail": "Desktop workspace for Claude Code agents.",
+        "credits": "Animal faces: ‘Charming kawaii animal face graphic’ by Vecteezy — https://www.vecteezy.com/ (asset 87102205), Free License, attribution required."
+      }
+    },
+    {
+      "fn": "about",
+      "name": "unknown version",
+      "args": [
+        null
+      ],
+      "expected": {
+        "title": "Agent Studio",
+        "version": "Version —",
+        "detail": "Desktop workspace for Claude Code agents.",
+        "credits": "Animal faces: ‘Charming kawaii animal face graphic’ by Vecteezy — https://www.vecteezy.com/ (asset 87102205), Free License, attribution required."
+      }
+    }
+  ]
+}
