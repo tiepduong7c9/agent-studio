@@ -247,7 +247,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     if let Some(a) = acct.clone() {
         let d3 = d.clone();
-        p.ws_do(cx, move |_, _, cx| d3.update(cx, |d, cx| d.choose_account(&a.id, cx)));
+        p.ws_do(cx, move |_, w, cx| d3.update(cx, |d, cx| d.choose_account(&a.id, w, cx)));
     }
     p.expect(cx, "ACCT-001 a not-signed-in account: the warning and Sign in", |_, cx| {
         d.read(cx)

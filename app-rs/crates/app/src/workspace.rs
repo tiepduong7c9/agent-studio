@@ -66,6 +66,8 @@ pub enum Msg {
     AgentOpened(String, Option<String>),
     /// P2-M2: look at the Electron app's data again now (the demo seed wrote it).
     ElectronCheck,
+    /// P2-M5: a `getUsage` answer for a usageKey (ACCT-004…007).
+    Usage(String, Result<Box<engine_client::api::UsageDetail>, String>),
 }
 
 pub struct Workspace {
@@ -118,6 +120,8 @@ pub struct Workspace {
     _studio_sub: Subscription,
     #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub(crate) relay_log: crate::tasks::RelayLog,
+    /// P2-M5: subscription usage per login, its warnings and the popover.
+    pub(crate) usage: crate::usage::UsageCtl,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -337,6 +341,7 @@ impl Workspace {
             import,
             _studio_sub: studio_sub,
             relay_log,
+            usage: Default::default(),
         };
         ws.start_import_poll(cx);
         ws
@@ -855,6 +860,7 @@ impl Workspace {
                 }
                 self.roster_on_sessions(cx);
                 self.push_task_sessions(cx);
+                self.usage_sync_targets(cx);
                 if self.select_first && self.selected.is_none() {
                     let newest = self.sessions.iter().max_by(|a, b| {
                         let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
@@ -943,6 +949,7 @@ impl Workspace {
             Msg::Agents(list) => self.roster_set_agents(list),
             Msg::AgentOpened(sid, character) => self.agent_opened(sid, character, window, cx),
             Msg::ElectronCheck => self.electron_check(false, cx),
+            Msg::Usage(key, r) => self.usage_result(key, r, cx),
             // The demo's default session, unless one was asked for by name.
             Msg::Select(sid) if !self.named => self.select(sid, window, cx),
             Msg::Select(_) => {}
@@ -988,6 +995,7 @@ impl Workspace {
         self.push_bookmarks(cx);
         self.push_task_sessions(cx);
         self.roster_on_view(old.as_deref(), cx);
+        self.usage_on_select(cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
         if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {
@@ -1648,6 +1656,12 @@ pub fn seed_resume_demo(c: &Client, cwd: &Path, rounds: usize) -> anyhow::Result
 }
 
 impl Workspace {
+    /// The sandbox's environment (`--sandbox`: the sign-in terminal runs the
+    /// fake `claude` with the sandbox's HOME); None = this process's.
+    pub(crate) fn sandbox_env(&self) -> Option<std::collections::BTreeMap<String, String>> {
+        self._sandbox.as_ref().map(|s| s.env.clone())
+    }
+
     pub(crate) fn composer_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected.is_some() {
             self.composer.update(cx, |c, cx| c.focus(window, cx));
@@ -1696,6 +1710,8 @@ impl Render for Workspace {
         let banners = self.render_banners(cx);
         let overlay = self.render_overlay();
         let toasts = self.render_toasts(cx);
+        let status_bar = self.render_status_bar(cx);
+        let usage_popover = self.render_usage_popover(cx);
         let modal = self.render_modal(cx);
         let menu = self.render_menu();
 
@@ -1740,6 +1756,8 @@ impl Render for Workspace {
                     .children(sash)
                     .children(roster),
             )
+            .child(status_bar)
+            .children(usage_popover)
             .children(toasts)
             .children(modal)
             .children(menu)

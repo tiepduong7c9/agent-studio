@@ -42,6 +42,8 @@ impl Workspace {
         self.chrome.menu = None;
         let (client, reduced) = (self.client.clone(), self.roster.reduced_motion);
         let d = cx.new(|cx| AgentDialog::new(mode, client, reduced, window, cx));
+        #[cfg(feature = "screenshot")]
+        d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
         let sub = cx.subscribe_in(&d, window, |this, _, ev: &AgentDialogEvent, window, cx| this.on_agent_dialog(ev, window, cx));
         self.chrome.agent_dialog = Some((d, sub));
         cx.notify();
@@ -282,6 +284,7 @@ impl Workspace {
                 self.composer_focus(window, cx);
             }
             AgentDialogEvent::AskDelete { id } => self.ask_delete_agent(id.clone(), window, cx),
+            AgentDialogEvent::SignIn(account) => self.open_login((**account).clone(), window, cx),
             AgentDialogEvent::Close => {
                 self.chrome.agent_dialog = None;
                 self.composer_focus(window, cx);
@@ -308,7 +311,10 @@ impl Workspace {
 
     /// The topmost P2-M2 dialog, for the modal layer.
     pub(crate) fn render_team_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (view, cancel): (AnyElement, fn(&mut Workspace, &mut Context<Workspace>)) = if let Some((d, _)) = &self.chrome.delete_dialog {
+        let (view, cancel): (AnyElement, fn(&mut Workspace, &mut Context<Workspace>)) = if let Some((d, _)) = &self.chrome.login {
+            // ACCT-003: an outside click doesn't close it (Done does).
+            (d.clone().into_any_element(), |_, _| {})
+        } else if let Some((d, _)) = &self.chrome.delete_dialog {
             (d.clone().into_any_element(), |this, cx| {
                 if let Some(d) = this.chrome.delete_dialog.as_ref().map(|(d, _)| d.clone()) {
                     d.update(cx, |d, cx| d.cancel(cx));

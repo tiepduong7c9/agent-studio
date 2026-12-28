@@ -26,10 +26,12 @@ mod probe;
 mod roster;
 mod startup_error;
 mod switcher;
+mod login;
 mod tasks;
 mod team;
 mod thread_view;
 mod titlebar;
+mod usage;
 mod workspace;
 
 use anyhow::Result;
@@ -442,7 +444,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         if matches!(
             std::env::var("AGENT_STUDIO_PROBE").as_deref(),
-            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board")
+            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board" | "accounts")
         ) {
             probe::run(cx);
         }

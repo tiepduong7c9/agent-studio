@@ -70,7 +70,7 @@ pub struct Roster {
     pub recent_shown: usize,
     /// Probe: where each roster element was painted.
     #[cfg(feature = "screenshot")]
-    pub hits: Rc<std::cell::RefCell<HashMap<String, gpui::Bounds<gpui::Pixels>>>>,
+    pub hits: Hits,
 }
 
 impl Roster {
@@ -160,27 +160,45 @@ impl Roster {
     /// Probe: an invisible child that records the parent's painted bounds.
     #[cfg(feature = "screenshot")]
     pub fn hit(&self, key: String) -> Option<AnyElement> {
-        let hits = self.hits.clone();
-        Some(
-            canvas(
-                move |b, _, _| {
-                    hits.borrow_mut().insert(key.clone(), b);
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .into_any_element(),
-        )
+        hit_el(Some(&self.hits), key)
     }
 
     #[cfg(not(feature = "screenshot"))]
     pub fn hit(&self, _key: String) -> Option<AnyElement> {
         None
     }
+}
 
+/// Where probe-clickable elements were painted (the roster's map, shared with
+/// dialogs that open over it).
+pub type Hits = Rc<std::cell::RefCell<HashMap<String, gpui::Bounds<gpui::Pixels>>>>;
+
+/// Probe: an invisible child recording its parent's painted bounds under
+/// `key` (nothing without the `screenshot` feature or a map).
+#[cfg(feature = "screenshot")]
+pub fn hit_el(hits: Option<&Hits>, key: String) -> Option<AnyElement> {
+    let hits = hits?.clone();
+    Some(
+        canvas(
+            move |b, _, _| {
+                hits.borrow_mut().insert(key.clone(), b);
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element(),
+    )
+}
+
+#[cfg(not(feature = "screenshot"))]
+pub fn hit_el(_hits: Option<&Hits>, _key: String) -> Option<AnyElement> {
+    None
+}
+
+impl Roster {
     pub(crate) fn save_store(&self) {
         if let Some(p) = &self.store_path {
             write_atomic(p, &self.store.to_json());

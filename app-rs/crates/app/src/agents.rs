@@ -142,6 +142,8 @@ pub enum AgentDialogEvent {
     Created { agent: Box<AgentInfo>, session: Box<SessionMeta>, name: String, role: String, look: &'static str },
     Saved { restart: Vec<String> },
     AskDelete { id: String },
+    /// ACCT-003: open the sign-in dialog for this account.
+    SignIn(Box<ClaudeAccount>),
     Close,
 }
 
@@ -163,8 +165,13 @@ pub struct AgentDialog {
     pub loading: bool,
     pub busy: bool,
     pub error: Option<String>,
-    /// A note under the account picker (what isn't built yet).
-    pub account_note: Option<String>,
+    /// ACCT-002: the "Add account…" name field is open.
+    pub adding: bool,
+    pub new_account: Entity<TextareaState>,
+    /// An account call's error, under the picker.
+    pub account_error: Option<String>,
+    /// Probe: where its controls were painted (the roster's map).
+    pub hits: Option<crate::roster::Hits>,
     menu: Option<OpenMenu>,
     ticker: Ticker,
     _subs: Vec<Subscription>,
@@ -174,7 +181,12 @@ impl AgentDialog {
     pub fn new(mode: AgentMode, client: Client, reduced: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = input(window, cx, "e.g. Ticket Assistant");
         let role = input(window, cx, "e.g. works through Clachan tickets and opens PRs");
-        let subs = vec![cx.observe(&name, |_, _, cx| cx.notify()), cx.observe(&role, |_, _, cx| cx.notify())];
+        let new_account = input(window, cx, studio_core::accounts::ADD_PLACEHOLDER);
+        let subs = vec![
+            cx.observe(&name, |_, _, cx| cx.notify()),
+            cx.observe(&role, |_, _, cx| cx.notify()),
+            cx.observe(&new_account, |_, _, cx| cx.notify()),
+        ];
         let focus = cx.focus_handle();
         if mode == AgentMode::New {
             name.update(cx, |s, cx| s.focus(window, cx));
@@ -196,7 +208,10 @@ impl AgentDialog {
             agent: None,
             busy: false,
             error: None,
-            account_note: None,
+            adding: false,
+            new_account,
+            account_error: None,
+            hits: None,
             menu: None,
             ticker: Ticker::new(reduced, cx),
             _subs: subs,
@@ -299,16 +314,94 @@ impl AgentDialog {
         cx.notify();
     }
 
-    /// ACCT-001: pick an option of the account select ("" = own login).
-    pub fn choose_account(&mut self, value: &str, cx: &mut Context<Self>) {
+    /// ACCT-001: pick an option of the account select ("" = own login);
+    /// "Add account…" opens the name field (ACCT-002).
+    pub fn choose_account(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
         if value == ADD_ACCOUNT {
-            // ACCT-002 / ACCT-003 come with P2-M5 (the sign-in needs the terminal pane, D11).
-            self.account_note = Some("Adding an account and signing in come with P2-M5 (they need the terminal pane).".into());
+            self.adding = true;
+            self.new_account.update(cx, |s, cx| s.focus(window, cx));
         } else {
             self.account_id = (!value.is_empty()).then(|| value.to_string());
-            self.account_note = None;
         }
         cx.notify();
+    }
+
+    /// ACCT-002: Escape / Cancel closes the name field.
+    pub fn close_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.adding = false;
+        self.new_account.update(cx, |s, cx| s.set_value("", window, cx));
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn add_field_focused(&self, window: &Window, cx: &App) -> bool {
+        self.adding && gpui::Focusable::focus_handle(self.new_account.read(cx), cx).is_focused(window)
+    }
+
+    /// ACCT-002: Enter / "Add and sign in" — create the account on the host,
+    /// reload the list, select it and open its sign-in dialog.
+    pub fn create_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let add = studio_core::accounts::add_account(&self.new_account.read(cx).value());
+        if !add.can_add {
+            return;
+        }
+        self.account_error = None;
+        let c = self.client.clone();
+        let _ = window;
+        cx.spawn(async move |this, cx| {
+            let r = cx
+                .background_executor()
+                .spawn(async move {
+                    let made = c.create_account(&add.name)?;
+                    Ok::<_, engine_client::EngineError>((made, c.list_accounts().unwrap_or_default()))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match r {
+                    Ok((made, list)) => {
+                        this.accounts = list;
+                        this.account_id = Some(made.id.clone());
+                        this.adding = false;
+                        cx.emit(AgentDialogEvent::SignIn(Box::new(made)));
+                    }
+                    Err(e) => this.account_error = Some(studio_core::accounts::account_error(&e.message)),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Probe: the open account menu.
+    #[cfg(feature = "screenshot")]
+    pub fn menu_entity(&self) -> Option<Entity<ui::menu::ContextMenu>> {
+        self.menu.as_ref().map(|m| m.menu.clone())
+    }
+
+    /// Keys back to the dialog (the sign-in dialog above it closed).
+    pub fn focus_dialog(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+    }
+
+    /// After the sign-in dialog's Done: the list again (now with the email).
+    pub fn reload_accounts(&mut self, cx: &mut Context<Self>) {
+        let c = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let list = cx.background_executor().spawn(async move { c.list_accounts().unwrap_or_default() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.accounts = list;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// ACCT-001's "Sign in" / "Sign in again" under a selected account.
+    pub fn sign_in(&mut self, cx: &mut Context<Self>) {
+        let Some(a) = self.account_id.as_ref().and_then(|id| self.accounts.iter().find(|a| &a.id == id)).cloned() else { return };
+        if !self.busy {
+            cx.emit(AgentDialogEvent::SignIn(Box::new(a)));
+        }
     }
 
     pub fn picker(&self) -> AccountPicker {
@@ -319,10 +412,10 @@ impl AgentDialog {
         let p = self.picker();
         let current = self.account_id.clone().unwrap_or_default();
         let items = p.options.iter().map(|o| MenuItem::action(o.value.clone(), o.label.clone()).checked(o.value == current)).collect();
-        self.menu = Some(OpenMenu::new(items, at, "accounts", window, cx, |this: &mut Self, _, ev, _, cx| {
+        self.menu = Some(OpenMenu::new(items, at, "accounts", window, cx, |this: &mut Self, _, ev, window, cx| {
             this.menu = None;
             if let MenuEvent::Chose(v) = ev {
-                this.choose_account(v, cx);
+                this.choose_account(v, window, cx);
             }
             cx.notify();
         }));
@@ -493,6 +586,7 @@ impl AgentDialog {
                 .cursor_pointer()
                 .child(div().flex_1().truncate().child(shown))
                 .child(icon("chevron-down", px(12.), rgb(DIM)))
+                .children(crate::roster::hit_el(self.hits.as_ref(), "account-select".into()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
                     if !this.busy {
                         let p = ev.position();
@@ -500,22 +594,34 @@ impl AgentDialog {
                     }
                 })),
         );
+        if self.adding {
+            let can = studio_core::accounts::add_account(&self.new_account.read(cx).value()).can_add;
+            d = d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().child(field_box(&self.new_account, false)))
+                    .child(primary("account-add", "Add and sign in", can, false).children(crate::roster::hit_el(self.hits.as_ref(), "account-add".into())).on_click(cx.listener(|this, _, window, cx| this.create_account(window, cx))))
+                    .child(button("account-add-cancel", "Cancel", DIM).children(crate::roster::hit_el(self.hits.as_ref(), "account-add-cancel".into())).on_click(cx.listener(|this, _, window, cx| this.close_add(window, cx)))),
+            );
+        }
         if let Some(s) = p.status {
+            let busy = self.busy;
             d = d.child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
                     .child(div().flex_1().text_size(px(11.5)).text_color(rgb(if s.warn { ORANGE } else { DIM })).child(s.text))
-                    // ACCT-003 (the sign-in terminal) is P2-M5.
                     .child(
-                        button("account-sign-in", s.button, FAINT)
-                            .tooltip(|_, cx| cx.new(|_| crate::chrome::Tip("Sign-in comes with P2-M5".into())).into()),
+                        button("account-sign-in", s.button, if busy { FAINT } else { TEXT }).children(crate::roster::hit_el(self.hits.as_ref(), "account-sign-in".into()))
+                            .on_click(cx.listener(|this, _, _, cx| this.sign_in(cx))),
                     ),
             );
         }
-        if let Some(n) = &self.account_note {
-            d = d.child(help(n.clone()));
+        if let Some(e) = &self.account_error {
+            d = d.child(error_line(e));
         }
         d
     }
@@ -529,15 +635,21 @@ impl Render for AgentDialog {
         let changed = self.changed();
         let mut body = modal_shell("agent-dialog", 520.)
             .track_focus(&self.focus)
-            .capture_action(cx.listener(|this, _: &Enter, _, cx| {
+            .capture_action(cx.listener(|this, _: &Enter, window, cx| {
                 cx.stop_propagation();
-                if this.mode == AgentMode::New {
+                if this.add_field_focused(window, cx) {
+                    this.create_account(window, cx);
+                } else if this.mode == AgentMode::New {
                     this.submit(cx);
                 }
             }))
-            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 cx.stop_propagation();
-                this.cancel(cx);
+                if this.add_field_focused(window, cx) {
+                    this.close_add(window, cx);
+                } else {
+                    this.cancel(cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &crate::chrome::DialogCancel, _, cx| this.cancel(cx)));
         if new {

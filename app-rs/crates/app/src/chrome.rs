@@ -125,6 +125,8 @@ pub struct Chrome {
     pub agent_dialog: Option<(Entity<crate::agents::AgentDialog>, Subscription)>,
     pub delete_dialog: Option<(Entity<crate::agents::DeleteAgentDialog>, Subscription)>,
     pub characters: Option<(Entity<crate::agents::CharactersDialog>, Subscription)>,
+    /// P2-M5: the sign-in dialog (ACCT-003), above every other dialog.
+    pub login: Option<(Entity<crate::login::LoginDialog>, Subscription)>,
 }
 
 pub const TOAST_MS: u64 = 12_000;
