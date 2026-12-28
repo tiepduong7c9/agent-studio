@@ -6,9 +6,10 @@
 //! `Delta` is handed to the thread view.
 
 use crate::composer::{Composer, ComposerEvent};
+use crate::load_trace::LoadTrace;
 use crate::thread_view::{FileIndex, ThreadEvent, ThreadView};
 use crate::Startup;
-use engine_client::api::{Conversation, SkillRef};
+use engine_client::api::{Conversation, SkillRef, SnapshotTiming};
 use engine_client::hub::{self, Connector, EngineStatus};
 use engine_client::sandbox::Sandbox;
 use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription};
@@ -20,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 use studio_core::bookmarks::{Bookmark, BookmarkStore};
 use studio_core::new_session::ProjectRef;
 use studio_core::overlay::LoadingOverlay;
@@ -28,8 +30,9 @@ use ui::theme::*;
 
 pub enum Msg {
     Sessions(Vec<SessionMeta>),
-    Event(String, Value),
-    Snapshot(String, Option<Box<Snapshot>>),
+    /// A live session event, and when it reached the socket (load timing).
+    Event(String, Value, Instant),
+    Snapshot(String, Option<Box<Snapshot>>, SnapshotTiming),
     Files(String, FileIndex),
     /// MEDIA-003: an agent session's extra image folders.
     AgentRoots(String, Vec<String>),
@@ -125,6 +128,10 @@ fn watch_client(client: &Client, tx: &UnboundedSender<Msg>, gen: u64) -> Subscri
     sub
 }
 
+/// Most messages handled in one UI update (a replay burst is split into
+/// updates of this many events, each one row rebuild and one frame).
+const MAX_BATCH: usize = 2000;
+
 pub fn now_ms_u64() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -191,7 +198,18 @@ impl Workspace {
 
         cx.spawn_in(window, async move |this, cx| {
             while let Some(msg) = rx.next().await {
-                if this.update_in(cx, |this, window, cx| this.handle(msg, window, cx)).is_err() {
+                // Take whatever else is queued too: a resumed session replays its
+                // whole conversation as thousands of events, and one update per
+                // event (each with its own row rebuild, effect flush and frame)
+                // left the UI seconds behind. Bounded so one update stays short.
+                let mut batch = vec![msg];
+                while batch.len() < MAX_BATCH {
+                    match rx.try_recv() {
+                        Ok(m) => batch.push(m),
+                        Err(_) => break,
+                    }
+                }
+                if this.update_in(cx, |this, window, cx| this.handle_batch(batch, window, cx)).is_err() {
                     break;
                 }
             }
@@ -268,6 +286,22 @@ impl Workspace {
             select_first: s.select_first,
             select_name: std::env::var("AGENT_STUDIO_SESSION").ok(),
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
+        }
+    }
+
+    /// Update the open's load trace, if one is running; redraw the thread when
+    /// that completed the load (its paint pass then logs the result).
+    fn with_trace(&self, cx: &mut Context<Self>, f: impl FnOnce(&mut LoadTrace)) {
+        let trace = self.thread_view.read(cx).trace();
+        let done = {
+            let mut tr = trace.borrow_mut();
+            let Some(t) = tr.as_mut() else { return };
+            let before = t.loaded();
+            f(t);
+            !before && t.loaded()
+        };
+        if done {
+            self.thread_view.update(cx, |_, cx| cx.notify());
         }
     }
 
@@ -390,12 +424,13 @@ impl Workspace {
         let t = self.tx.clone();
         let s2 = sid.clone();
         self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
-            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev));
+            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now()));
         }));
         let (c, t) = (self.client.clone(), self.tx.clone());
         bg_spawn(cx, move || {
-            let m = match c.snapshot(&sid) {
-                Ok(s) => Msg::Snapshot(sid, s.map(Box::new)),
+            let (r, timing) = c.snapshot_timed(&sid);
+            let m = match r {
+                Ok(s) => Msg::Snapshot(sid, s.map(Box::new), timing),
                 Err(e) => Msg::Error(e.message),
             };
             let _ = t.unbounded_send(m);
@@ -630,11 +665,98 @@ impl Workspace {
         }
     }
 
+    /// Messages taken from the channel together: runs of events of one session
+    /// are applied as one batch, the rest one by one, in order.
+    fn handle_batch(&mut self, batch: Vec<Msg>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut run: Option<(String, Vec<(Value, Instant)>)> = None;
+        for msg in batch {
+            match msg {
+                Msg::Event(sid, ev, rx) if run.as_ref().is_none_or(|(s, _)| *s == sid) => {
+                    run.get_or_insert_with(|| (sid, Vec::new())).1.push((ev, rx));
+                }
+                other => {
+                    if let Some((sid, evs)) = run.take() {
+                        self.apply_events(&sid, evs, cx);
+                    }
+                    match other {
+                        Msg::Event(sid, ev, rx) => run = Some((sid, vec![(ev, rx)])),
+                        m => self.handle(m, window, cx),
+                    }
+                }
+            }
+        }
+        if let Some((sid, evs)) = run {
+            self.apply_events(&sid, evs, cx);
+        }
+    }
+
+    /// Live events of `sid` (ignored unless it is open): each goes through the
+    /// thread model, the deltas are composed, and the view rebuilds the changed
+    /// rows once. An `acp_reset` is applied on its own (the `/resume` overlay
+    /// keys on the reset reaching the view).
+    fn apply_events(&mut self, sid: &str, evs: Vec<(Value, Instant)>, cx: &mut Context<Self>) {
+        if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
+            let types: Vec<&str> = evs.iter().map(|(e, _)| e.get("type").and_then(Value::as_str).unwrap_or("?")).collect();
+            eprintln!("[ui] {} event(s) {sid}: {}", types.len(), types.join(" "));
+        }
+        if self.selected.as_deref() != Some(sid) {
+            return;
+        }
+        let t0 = Instant::now();
+        let mut delta: Option<Delta> = None;
+        let mut model = std::time::Duration::ZERO;
+        let mut stamps = Vec::with_capacity(evs.len());
+        let mut replay_end = false;
+        for (ev, rx) in evs {
+            let ty = ev.get("type").and_then(Value::as_str).unwrap_or("").to_string();
+            let thread_event = ty.starts_with("acp_")
+                && !matches!(ty.as_str(), "acp_status" | "acp_mode" | "acp_model" | "acp_effort" | "acp_usage" | "acp_commands");
+            // The engine emits mode/model once the adapter's loadSession resolved,
+            // i.e. after the whole replay; a failed resume ends with an error.
+            replay_end |= matches!(ty.as_str(), "acp_mode" | "acp_model" | "acp_error");
+            stamps.push((rx, thread_event));
+            if ty == "acp_reset" {
+                if let Some(d) = delta.take() {
+                    self.push_delta(d, cx);
+                }
+            }
+            let tm = Instant::now();
+            let d = self.thread.apply_event(ev);
+            model += tm.elapsed();
+            if let Some(d) = d {
+                if ty == "acp_reset" {
+                    self.push_delta(d, cx);
+                } else {
+                    delta = Some(delta.map_or(d.clone(), |acc| acc.then(&d)));
+                }
+            }
+        }
+        match delta {
+            Some(d) => self.push_delta(d, cx),
+            None => {
+                let working = self.thread.claude_status.as_deref() == Some("working");
+                self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
+                self.sync_composer(cx);
+            }
+        }
+        let bytes = self.client.bytes_received();
+        self.with_trace(cx, |t| {
+            for (rx, thread_event) in stamps {
+                t.event(rx, thread_event);
+            }
+            t.model += model;
+            t.handled += t0.elapsed();
+            t.bytes_now = bytes;
+            if replay_end && t.replay && t.snapshot_done {
+                t.replay_done = true;
+            }
+        });
+    }
+
     fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
             match &msg {
-                Msg::Event(s, e) => eprintln!("[ui] event {s}: {}", e["type"]),
-                Msg::Snapshot(s, snap) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
+                Msg::Snapshot(s, snap, _) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Attempt(n) => eprintln!("[ui] reconnect attempt {n}"),
                 Msg::Disconnected(g) => eprintln!("[ui] disconnected (client {g})"),
@@ -679,25 +801,24 @@ impl Workspace {
                     }
                 }
             }
-            Msg::Event(sid, ev) => {
-                if self.selected.as_deref() == Some(sid.as_str()) {
-                    match self.thread.apply_event(ev) {
-                        Some(d) => self.push_delta(d, cx),
-                        None => {
-                            let working = self.thread.claude_status.as_deref() == Some("working");
-                            self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
-                            self.sync_composer(cx);
-                        }
-                    }
-                }
-            }
-            Msg::Snapshot(sid, snap) => {
+            Msg::Event(sid, ev, rx) => self.apply_events(&sid, vec![(ev, rx)], cx),
+            Msg::Snapshot(sid, snap, timing) => {
                 if self.selected.as_deref() == Some(sid.as_str()) {
                     match snap {
                         Some(s) => {
+                            let t0 = Instant::now();
                             let loading = s.loading.unwrap_or(false);
+                            let events = s.events.len();
                             let d = self.thread.apply_snapshot(*s);
+                            let model = t0.elapsed();
                             self.push_delta(d, cx);
+                            let bytes = self.client.bytes_received();
+                            self.with_trace(cx, |t| {
+                                t.snapshot(timing, events, loading);
+                                t.model += model;
+                                t.handled += t0.elapsed();
+                                t.bytes_now = bytes;
+                            });
                             // CHAT-004: a resumed / reconnected conversation is replaying.
                             if loading {
                                 self.show_overlay(cx);
@@ -774,8 +895,10 @@ impl Workspace {
         self.session_sub = None;
         self.thread = SessionThread::new();
         let cwd = self.sessions.iter().find(|m| m.id == sid).map(|m| m.cwd.clone());
+        let bytes = self.client.bytes_received();
         self.thread_view.update(cx, |tv, cx| {
             tv.clear(cx);
+            tv.start_trace(&sid, bytes, cx);
             tv.set_cwd(cwd.clone(), cx);
         });
         self.selected = Some(sid.clone());
@@ -799,7 +922,7 @@ impl Workspace {
             let t = self.tx.clone();
             bg_spawn(cx, move || {
                 let files = walk_files(Path::new(&cwd), 20_000);
-                let _ = t.unbounded_send(Msg::Files(sid, FileIndex { root: cwd, files }));
+                let _ = t.unbounded_send(Msg::Files(sid, FileIndex::new(cwd, files)));
             });
         }
         cx.notify();
@@ -1342,6 +1465,82 @@ fn seed_real_shape(c: &Client, cwd: &Path) {
         }
         let _ = c.prompt_text(&sid, &format!("demo-big {REAL_SHAPE_ROUNDS}"));
     }
+}
+
+/// The resume demo's big session (`AGENT_STUDIO_DEMO=resume`, load probe).
+pub const RESUME_SESSION: &str = "Resumed big thread – tiếng Việt ⌘";
+/// The resume demo's short session.
+pub const SMALL_SESSION: &str = "Short session";
+
+/// `AGENT_STUDIO_DEMO=resume`: the first open of a long session goes through
+/// the engine's resume path, as after a daemon restart or the 2-hour idle
+/// suspension — the snapshot is empty (`loading`) and the adapter replays the
+/// whole conversation as live events.
+pub fn resume_demo() -> bool {
+    std::env::var("AGENT_STUDIO_DEMO").as_deref() == Ok("resume")
+}
+
+/// Rounds of the resume demo's `demo-big` turn (`AGENT_STUDIO_DEMO_ROUNDS`,
+/// default 500: ~5,000 events, ~2,600 rows, ~10 MB with 130 KB outputs).
+pub fn resume_demo_rounds() -> usize {
+    std::env::var("AGENT_STUDIO_DEMO_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(500)
+}
+
+/// Seeds [`RESUME_SESSION`] before the app connects: a few short turns and a
+/// long `demo-big` turn, waited for. The caller then stops the daemon, which
+/// persists the session as suspended.
+pub fn seed_resume_demo(c: &Client, cwd: &Path, rounds: usize) -> anyhow::Result<()> {
+    // A project the replies' paths point into: every other `src/mod_N.rs`
+    // exists (file links), plus ~3,000 other files for the index walk.
+    std::fs::create_dir_all(cwd.join("src"))?;
+    for r in (1..=rounds).step_by(2) {
+        std::fs::write(cwd.join(format!("src/mod_{r}.rs")), format!("pub fn round_{r}() {{}}\n"))?;
+    }
+    for d in 0..30 {
+        let dir = cwd.join(format!("pkg/p{d}/src"));
+        std::fs::create_dir_all(&dir)?;
+        for f in 0..100 {
+            std::fs::write(dir.join(format!("f{f}.ts")), "export {};\n")?;
+        }
+    }
+    std::fs::write(cwd.join("README.md"), "# resume demo\n")?;
+    let cwd = cwd.to_str().unwrap_or("~");
+    // A second, short session to switch to (load probe: re-open from the snapshot).
+    if let Ok(small) = c.create_session(cwd, Some(SMALL_SESSION)) {
+        for _ in 0..100 {
+            if c.snapshot(&small.id).ok().flatten().is_some_and(|s| s.acp_session_id.is_some()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = c.prompt_text(&small.id, "hello – xin chào");
+    }
+    let m = c.create_session(cwd, Some(RESUME_SESSION)).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let snap = |f: &dyn Fn(&Snapshot) -> bool| c.snapshot(&m.id).ok().flatten().is_some_and(|s| f(&s));
+    let wait = |f: &dyn Fn(&Snapshot) -> bool, secs: u64| {
+        let until = Instant::now() + std::time::Duration::from_secs(secs);
+        while Instant::now() < until && !snap(f) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    wait(&|s| s.acp_session_id.is_some(), 10);
+    // A turn is over at its acp_stop (counted from the live events: polling a
+    // 20 MB snapshot would keep the daemon busy).
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let _sub = c.on_session_event(&m.id, move |e| {
+        if e.get("type").and_then(Value::as_str) == Some("acp_stop") {
+            let _ = tx.send(());
+        }
+    });
+    let mut events = 0;
+    for p in ["Fix every module – tiếng Việt, 日本語, ⌘K".to_string(), format!("demo-big {rounds}"), "Thanks – xin cảm ơn".into()]
+    {
+        let _ = c.prompt_text(&m.id, &p);
+        rx.recv_timeout(std::time::Duration::from_secs(900)).map_err(|_| anyhow::anyhow!("resume demo: no end of turn for {p:?}"))?;
+        events += 1;
+    }
+    eprintln!("resume demo: {events} turns done");
+    Ok(())
 }
 
 impl Workspace {

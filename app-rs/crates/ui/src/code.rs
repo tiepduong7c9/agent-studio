@@ -57,6 +57,8 @@ struct Inner {
     /// The latest result per language (resume point for a growing block).
     last: HashMap<String, Rc<Highlight>>,
     computed: usize,
+    /// Time spent highlighting on the UI thread (load timing).
+    busy: std::time::Duration,
     /// Big blocks being highlighted off the UI thread.
     pending: HashMap<u64, Pending>,
     /// Called (on the worker thread) when a pending result is ready.
@@ -106,7 +108,10 @@ impl HighlightCache {
             });
             return None;
         } else {
-            highlight::highlight(lang, text, prev.as_deref()).map(Rc::new)
+            let t = std::time::Instant::now();
+            let h = highlight::highlight(lang, text, prev.as_deref()).map(Rc::new);
+            inner.busy += t.elapsed();
+            h
         };
         inner.computed += 1;
         if let Some(h) = &h {
@@ -125,6 +130,12 @@ impl HighlightCache {
     /// How many highlights were computed (not served from the cache).
     pub fn computed(&self) -> usize {
         self.0.borrow().computed
+    }
+
+    /// (highlights computed, time spent on the UI thread, blocks still on a worker).
+    pub fn stats(&self) -> (usize, std::time::Duration, usize) {
+        let i = self.0.borrow();
+        (i.computed, i.busy, i.pending.len())
     }
 
     /// Highlight big blocks off the UI thread; `waker` runs (on the worker)

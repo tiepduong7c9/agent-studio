@@ -16,6 +16,7 @@ mod bench;
 mod chrome;
 mod composer;
 mod images;
+mod load_trace;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
@@ -62,6 +63,16 @@ fn connect(args: &[String]) -> Result<Startup> {
             drop(other.connect(CTX)?);
         }
         let eng = sb.local_engine(allow_restart);
+        // AGENT_STUDIO_DEMO=resume: a long session that is suspended when the app
+        // opens it (seeded, then the daemon is stopped, which persists it so).
+        if workspace::resume_demo() {
+            let t = Instant::now();
+            let (seed, _) = eng.connect(CTX)?;
+            workspace::seed_resume_demo(&seed, &sb.root.join("proj"), workspace::resume_demo_rounds())?;
+            drop(seed);
+            sb.stop_daemon();
+            eprintln!("resume demo seeded in {:?}", t.elapsed());
+        }
         // On error the sandbox is dropped: its daemons stop and its folder goes.
         let (client, info) = eng.connect(CTX)?;
         eprintln!("sandbox engine {} at {}", info.version, sb.root.display());
@@ -333,7 +344,6 @@ fn main() {
         }
     };
     eprintln!("connected in {:?}", t0.elapsed());
-
     application().with_assets(ui::assets::Assets).with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
         gpui_component::init(cx);
         // Decompress the syntax definitions off the UI thread before the first code block.
@@ -365,7 +375,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress")) {
+        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress" | "load")) {
             probe::run(cx);
         }
     });

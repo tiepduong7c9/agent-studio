@@ -8,10 +8,10 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub mod req {
     pub const PROMISE: i32 = 100;
@@ -53,8 +53,40 @@ impl std::error::Error for EngineError {}
 
 type EventCb = Arc<dyn Fn(Value) + Send + Sync + 'static>;
 
+/// When a response frame arrived and what it cost to take apart (load timing).
+#[derive(Clone, Copy, Debug)]
+pub struct FrameStats {
+    /// The read that brought the frame's first bytes.
+    pub first_byte: Instant,
+    /// The read that completed it.
+    pub complete: Instant,
+    /// Frame body size.
+    pub bytes: usize,
+    /// Wire decode of the body (incl. its JSON text).
+    pub decode: Duration,
+}
+
+/// A call's timing: `sent → first_byte` is the engine's time (plus socket
+/// latency), `first_byte → complete` the transfer.
+#[derive(Clone, Copy, Debug)]
+pub struct CallTiming {
+    pub sent: Instant,
+    pub frame: Option<FrameStats>,
+}
+
+impl CallTiming {
+    pub fn engine(&self) -> Duration {
+        self.frame.map_or(Duration::ZERO, |f| f.first_byte.saturating_duration_since(self.sent))
+    }
+    pub fn transfer(&self) -> Duration {
+        self.frame.map_or(Duration::ZERO, |f| f.complete.saturating_duration_since(f.first_byte))
+    }
+}
+
+type CallReply = (Result<Wire, EngineError>, Option<FrameStats>);
+
 enum Handler {
-    Call(mpsc::Sender<Result<Wire, EngineError>>),
+    Call(mpsc::Sender<CallReply>),
     Event(EventCb),
 }
 
@@ -64,6 +96,8 @@ struct Inner {
     next_id: AtomicI32,
     closed: AtomicBool,
     on_close: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Every byte read from the socket (load timing: what an open received).
+    bytes_rx: AtomicU64,
 }
 
 impl Inner {
@@ -133,12 +167,18 @@ impl Client {
             next_id: AtomicI32::new(0),
             closed: AtomicBool::new(false),
             on_close: Mutex::new(None),
+            bytes_rx: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&inner);
         std::thread::Builder::new().name("engine-reader".into()).spawn(move || {
             read_loop(stream, reader, weak);
         })?;
         Ok(Client { inner })
+    }
+
+    /// Bytes read from the socket so far (all frames, all sessions).
+    pub fn bytes_received(&self) -> u64 {
+        self.inner.bytes_rx.load(Ordering::Relaxed)
     }
 
     pub fn is_closed(&self) -> bool {
@@ -165,23 +205,33 @@ impl Client {
     }
 
     pub fn call_wire_timeout(&self, channel: &str, command: &str, arg: Wire, timeout: Duration) -> Result<Wire, EngineError> {
+        self.call_wire_timed(channel, command, arg, timeout).0
+    }
+
+    /// [`Client::call_wire_timeout`] that also says when the reply arrived (load timing).
+    pub fn call_wire_timed(&self, channel: &str, command: &str, arg: Wire, timeout: Duration) -> (Result<Wire, EngineError>, CallTiming) {
+        let mut timing = CallTiming { sent: Instant::now(), frame: None };
         if self.is_closed() {
-            return Err(EngineError::transport("engine connection closed"));
+            return (Err(EngineError::transport("engine connection closed")), timing);
         }
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel();
         self.inner.handlers.lock().unwrap().insert(id, Handler::Call(tx));
         let header = Wire::Array(vec![Wire::Int(req::PROMISE), Wire::Int(id), Wire::String(channel.into()), Wire::String(command.into())]);
+        timing.sent = Instant::now();
         if let Err(e) = self.inner.send(header, arg) {
             self.inner.handlers.lock().unwrap().remove(&id);
-            return Err(e);
+            return (Err(e), timing);
         }
         match rx.recv_timeout(timeout) {
-            Ok(r) => r,
+            Ok((r, frame)) => {
+                timing.frame = frame;
+                (r, timing)
+            }
             Err(_) => {
                 self.inner.handlers.lock().unwrap().remove(&id);
                 let _ = self.inner.send(Wire::Array(vec![Wire::Int(req::PROMISE_CANCEL), Wire::Int(id)]), Wire::Undefined);
-                Err(EngineError::transport(format!("{channel}.{command} timed out")))
+                (Err(EngineError::transport(format!("{channel}.{command} timed out"))), timing)
             }
         }
     }
@@ -222,11 +272,21 @@ fn header_type(h: &Wire) -> Option<i32> {
 
 fn read_loop(mut stream: UnixStream, mut reader: FrameReader, weak: std::sync::Weak<Inner>) {
     let mut buf = vec![0u8; 256 * 1024];
+    // Load timing: when the frame now completing started to arrive. A frame
+    // starts in the read after the previous one completed (or in this read if
+    // the buffer was empty); reads are 256 KB, so this is per read, not per byte.
+    let mut now = Instant::now();
+    let mut partial_since: Option<Instant> = None;
     // Frames already buffered during the handshake are processed first.
     loop {
+        let mut frame_start = partial_since.unwrap_or(now);
         while let Some(body) = reader.next_frame() {
             let Some(inner) = weak.upgrade() else { return };
-            let Ok((header, data)) = decode_message(&body) else { continue };
+            let t = Instant::now();
+            let decoded = decode_message(&body);
+            let stats = FrameStats { first_byte: frame_start, complete: now, bytes: body.len(), decode: t.elapsed() };
+            frame_start = now;
+            let Ok((header, data)) = decoded else { continue };
             let Wire::Array(h) = &header else { continue };
             let kind = h.first().and_then(|w| w.as_i64()).unwrap_or(-1) as i32;
             let id = h.get(1).and_then(|w| w.as_i64()).unwrap_or(-1) as i32;
@@ -248,7 +308,7 @@ fn read_loop(mut stream: UnixStream, mut reader: FrameReader, weak: std::sync::W
                             };
                             Err(EngineError { kind, message, name, data: v })
                         };
-                        let _ = tx.send(r);
+                        let _ = tx.send((r, Some(stats)));
                     }
                 }
                 res::EVENT_FIRE => {
@@ -264,9 +324,18 @@ fn read_loop(mut stream: UnixStream, mut reader: FrameReader, weak: std::sync::W
                 _ => {}
             }
         }
+        // A partial frame left over started in the read that completed the last
+        // frame (or earlier, if none completed).
+        partial_since = (reader.buffered() > 0).then_some(frame_start);
         match stream.read(&mut buf) {
             Ok(0) | Err(_) => break,
-            Ok(n) => reader.push(&buf[..n]),
+            Ok(n) => {
+                now = Instant::now();
+                if let Some(inner) = weak.upgrade() {
+                    inner.bytes_rx.fetch_add(n as u64, Ordering::Relaxed);
+                }
+                reader.push(&buf[..n]);
+            }
         }
     }
     if let Some(inner) = weak.upgrade() {
@@ -274,7 +343,7 @@ fn read_loop(mut stream: UnixStream, mut reader: FrameReader, weak: std::sync::W
         let pending: Vec<Handler> = inner.handlers.lock().unwrap().drain().map(|(_, h)| h).collect();
         for h in pending {
             if let Handler::Call(tx) = h {
-                let _ = tx.send(Err(EngineError::transport("engine connection closed")));
+                let _ = tx.send((Err(EngineError::transport("engine connection closed")), None));
             }
         }
         if let Some(f) = inner.on_close.lock().unwrap().take() {

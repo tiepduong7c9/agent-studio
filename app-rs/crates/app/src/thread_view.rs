@@ -13,6 +13,7 @@ mod cards;
 mod media;
 
 use crate::images::{ImageLoaded, ImageRef, ImageStore};
+use crate::load_trace::{LoadSummary, LoadTrace};
 use gpui::{
     anchored, canvas, deferred, div, list, point, prelude::*, pulsating_between, px, relative, rgb, Animation, AnimationExt, AnyElement,
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, FollowMode, KeyBinding, ListAlignment, ListState, MouseButton,
@@ -27,7 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use studio_core::cards::{plan_text, working_row, CardSection, ToolCard, WorkingRow};
-use studio_core::file_refs::{FileMatch, FileMatcher};
+use studio_core::file_refs::{base_index, BaseIndex, FileMatch, FileMatcher};
 use studio_core::markdown::{self, Block, Fragment, Link};
 use studio_core::media::ImageSrcOptions;
 use studio_core::safe;
@@ -108,6 +109,18 @@ struct Row {
 pub struct FileIndex {
     pub root: String,
     pub files: HashSet<String>,
+    /// Basename lookup, built once (on the worker that walks the project):
+    /// a matcher is made for every thread update.
+    pub by_base: BaseIndex,
+    /// Unindexed file-shaped paths already checked on disk (CHAT-012).
+    pub on_disk: RefCell<HashMap<String, bool>>,
+}
+
+impl FileIndex {
+    pub fn new(root: String, files: HashSet<String>) -> Self {
+        let by_base = base_index(&files);
+        FileIndex { root, files, by_base, on_disk: RefCell::default() }
+    }
 }
 
 pub struct ThreadView {
@@ -142,12 +155,37 @@ pub struct ThreadView {
     link_menu: Option<ui::menu::OpenMenu>,
     _subs: Vec<Subscription>,
     debug: bool,
+    /// The running session open's timing (logged by the paint pass once settled).
+    trace: Rc<RefCell<Option<LoadTrace>>>,
+    last_load: Rc<RefCell<Option<LoadSummary>>>,
 }
 
 /// Resolves file paths against the index; unindexed file-shaped paths are
 /// checked on disk (CHAT-012; local sessions only until Phase 3).
+/// Each path is checked on disk once per index (an open): a long thread names
+/// the same files over and over, and every check is a `stat` on the UI thread.
 fn matcher_for<'a>(index: &'a FileIndex, cwd: Option<&'a str>) -> FileMatcher<'a> {
-    FileMatcher::new(&index.files, &index.root, cwd).with_exists(|abs| std::path::Path::new(abs).is_file())
+    FileMatcher::with_base_index(&index.files, &index.by_base, &index.root, cwd).with_exists(|abs| {
+        if let Some(&hit) = index.on_disk.borrow().get(abs) {
+            return hit;
+        }
+        let hit = std::path::Path::new(abs).is_file();
+        index.on_disk.borrow_mut().insert(abs.to_string(), hit);
+        hit
+    })
+}
+
+/// Adds the time until dropped to the load trace's `files` (linking file paths).
+struct FilesTimer(Instant, Rc<RefCell<Option<LoadTrace>>>);
+
+impl Drop for FilesTimer {
+    fn drop(&mut self) {
+        match self.1.borrow_mut().as_mut() {
+            Some(t) => t.files += self.0.elapsed(),
+            // The index came after the load finished: its own line.
+            None => eprintln!("[load] file links (index after the load) {}", crate::load_trace::fmt_dur(self.0.elapsed())),
+        }
+    }
 }
 
 fn plain(t: &str) -> Fragment<'_> {
@@ -217,6 +255,66 @@ impl ThreadView {
             list_width: 0.,
             marks: bookmarks::BookmarkUi::default(),
             link_menu: None,
+            trace: Rc::default(),
+            last_load: Rc::default(),
+        }
+    }
+
+    /// Start timing a session open (replaces an unfinished one).
+    pub fn start_trace(&mut self, sid: &str, bytes_received: u64, cx: &mut Context<Self>) {
+        let (n, busy, _) = self.highlights.stats();
+        let images = self.images.read(cx).stats.started;
+        *self.trace.borrow_mut() = Some(LoadTrace::new(sid, bytes_received, (n, busy), images));
+    }
+
+    pub fn trace(&self) -> Rc<RefCell<Option<LoadTrace>>> {
+        self.trace.clone()
+    }
+
+    /// Paint pass: note the first frame with rows; once the open is loaded and
+    /// nothing visible is pending (code blocks highlighting on a worker, images
+    /// loading), log the trace and end it.
+    fn trace_paint(
+        trace: &Rc<RefCell<Option<LoadTrace>>>,
+        done: &Rc<RefCell<Option<LoadSummary>>>,
+        highlights: &HighlightCache,
+        images: &Entity<ImageStore>,
+        cx: &App,
+    ) {
+        let mut tr = trace.borrow_mut();
+        let Some(t) = tr.as_mut() else { return };
+        t.painted();
+        if !t.loaded() {
+            return;
+        }
+        let (n, busy, pending) = highlights.stats();
+        let s = &images.read(cx).stats;
+        if pending > 0 || s.started > s.decoded + s.failed {
+            return;
+        }
+        let lines = t.lines((n, busy), s.started);
+        for line in &lines {
+            eprintln!("{line}");
+        }
+        *done.borrow_mut() = Some(t.summary(lines));
+        *tr = None;
+    }
+
+    /// The last finished open, taken (load probe).
+    #[cfg(feature = "screenshot")]
+    pub fn take_last_load(&mut self) -> Option<LoadSummary> {
+        self.last_load.borrow_mut().take()
+    }
+
+    /// Probe: select the whole thread (as Cmd/Ctrl+A in the thread).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_select_all(&mut self, cx: &mut Context<Self>) {
+        let last = (0..self.rows.len()).rev().find_map(|r| {
+            let f = self.fragments(r);
+            f.last().map(|l| SelPos::new(r, f.len() - 1, l.text.len()))
+        });
+        if let Some(end) = last {
+            self.set_selection(Some(Selection { anchor: SelPos::default(), head: end }), cx);
         }
     }
 
@@ -271,7 +369,16 @@ impl ThreadView {
     }
 
     fn update_live(&mut self) {
-        let live = working_row(self.rows.iter().map(|r| (kind_of(&r.item), r.item.id())), self.working);
+        // working_row only looks at the last thought and the last item (and at
+        // nothing when idle): pass just those instead of walking every row on
+        // each update — a replay of thousands of rows made that quadratic.
+        let tail: Vec<&Row> = if self.working {
+            let last_thought = self.rows.iter().rev().find(|r| matches!(r.item, ThreadItem::Thought { .. }));
+            last_thought.into_iter().chain(self.rows.last()).collect()
+        } else {
+            Vec::new()
+        };
+        let live = working_row(tail.into_iter().map(|r| (kind_of(&r.item), r.item.id())), self.working);
         if live != self.live {
             // The live thought's label and the old one's change.
             let ids = [self.live.live_thought.clone(), live.live_thought.clone()];
@@ -380,6 +487,8 @@ impl ThreadView {
 
     /// Install the project file index and link file paths in all rows.
     pub fn set_files(&mut self, index: FileIndex, cx: &mut Context<Self>) {
+        let t0 = Instant::now();
+        let _timed = FilesTimer(t0, self.trace.clone());
         let index = Rc::new(index);
         self.files = Some(index.clone());
         let matcher = matcher_for(&index, self.cwd.as_deref());
@@ -432,11 +541,14 @@ impl ThreadView {
         let (root, extra) = self.media_opts();
         let opts = ImageSrcOptions { root: root.as_deref(), cwd: root.as_deref(), extra_roots: &extra };
         let mut reparsed = 0;
+        let (mut md_time, mut card_time) = (Duration::ZERO, Duration::ZERO);
         let new_rows: Vec<Row> = items[d.inserted_range()]
             .iter()
             .enumerate()
             .map(|(k, item)| {
                 let mut card = None;
+                let tk = Instant::now();
+                let is_card = matches!(item, ThreadItem::Tool { .. });
                 let blocks = match item {
                     ThreadItem::Assistant { id, text } => {
                         let prev = old.get(k).filter(|r| r.item.id() == id).and_then(|r| r.blocks.clone());
@@ -491,6 +603,11 @@ impl ThreadView {
                     }
                     _ => None,
                 };
+                if is_card {
+                    card_time += tk.elapsed();
+                } else if blocks.is_some() {
+                    md_time += tk.elapsed();
+                }
                 // Same sources → same refs (a streaming reply keeps its images' keys).
                 let images = media::row_images(item, blocks.as_deref().map(Vec::as_slice), &opts);
                 Row { item: item.clone(), blocks, card, images }
@@ -498,6 +615,7 @@ impl ThreadView {
             .collect();
         drop(matcher);
         let start = d.removed.start;
+        drop(old);
         self.rows.splice(start..start, new_rows);
         self.list.splice(d.removed.clone(), d.inserted);
         // Keep the selection on the same rows.
@@ -518,6 +636,12 @@ impl ThreadView {
             self.rows.iter().any(|r| matches!(&r.item, ThreadItem::Elicitation { request_id, resolved: None, .. } if request_id == rid))
         });
         self.update_live();
+        if let Some(t) = self.trace.borrow_mut().as_mut() {
+            t.markdown += md_time;
+            t.cards += card_time;
+            t.rows_total += t0.elapsed();
+            t.rows = self.rows.len();
+        }
         if self.debug {
             eprintln!(
                 "[thread] delta {:?} +{} → {} rows ({} markdown re-parsed) in {:?}",
@@ -942,6 +1066,12 @@ impl Render for ThreadView {
         )
         .absolute()
         .size_full();
+        // Load timing: painted after the list, so it sees the rows' frame.
+        let trace_layer = {
+            let (trace, done) = (self.trace.clone(), self.last_load.clone());
+            let (highlights, images) = (self.highlights.clone(), self.images.clone());
+            canvas(|_, _, _| {}, move |_, (), _window, cx| Self::trace_paint(&trace, &done, &highlights, &images, cx)).absolute().size_0()
+        };
 
         div()
             .id("chat-thread")
@@ -958,6 +1088,7 @@ impl Render for ThreadView {
             .cursor_text()
             .child(mouse_layer)
             .child(list(self.list.clone(), cx.processor(|this, ix: usize, window, cx| this.render_row(ix, window, cx))).flex_1())
+            .child(trace_layer)
             // CHAT-014: not while the live thought already says "Thinking…".
             .when(self.live.show_working, |d| {
                 d.child(

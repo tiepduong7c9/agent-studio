@@ -4,6 +4,7 @@
 //! sandbox engine. Prints one PASS/FAIL line per check and quits; exit code 1
 //! when anything failed.
 
+mod load;
 mod m5;
 mod stress;
 
@@ -133,6 +134,8 @@ pub fn run(cx: &mut App) {
             media_steps(&mut p, cx).await;
         } else if which == "stress" {
             stress::steps(&mut p, cx).await;
+        } else if which == "load" {
+            load::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {

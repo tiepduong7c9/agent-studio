@@ -135,19 +135,38 @@ pub struct FileMatcher<'a> {
     files: &'a HashSet<String>,
     root: String,
     cwd: Option<String>,
-    by_base: HashMap<String, Option<String>>,
+    by_base: std::borrow::Cow<'a, BaseIndex>,
     exists: Option<ExistsFn<'a>>,
     probe: Option<ProbeFn<'a>>,
 }
 
+/// Basename → the one indexed file with it (None: ambiguous).
+pub type BaseIndex = HashMap<String, Option<String>>;
+
+/// The basename lookup of a file index. O(files): build it once per index
+/// and reuse it with [`FileMatcher::with_base_index`] (a matcher is made for
+/// every thread update).
+pub fn base_index(files: &HashSet<String>) -> BaseIndex {
+    let mut by_base = BaseIndex::new();
+    // Insertion order doesn't matter: an ambiguous basename maps to None.
+    for rel in files {
+        let base = rel.rsplit('/').next().unwrap_or(rel).to_string();
+        by_base.entry(base).and_modify(|v| *v = None).or_insert_with(|| Some(rel.clone()));
+    }
+    by_base
+}
+
 impl<'a> FileMatcher<'a> {
     pub fn new(files: &'a HashSet<String>, root: &str, cwd: Option<&str>) -> Self {
-        let mut by_base: HashMap<String, Option<String>> = HashMap::new();
-        // Insertion order doesn't matter: an ambiguous basename maps to None.
-        for rel in files {
-            let base = rel.rsplit('/').next().unwrap_or(rel).to_string();
-            by_base.entry(base).and_modify(|v| *v = None).or_insert_with(|| Some(rel.clone()));
-        }
+        Self::make(files, std::borrow::Cow::Owned(base_index(files)), root, cwd)
+    }
+
+    /// Like [`FileMatcher::new`] with a prebuilt [`base_index`] of `files`.
+    pub fn with_base_index(files: &'a HashSet<String>, by_base: &'a BaseIndex, root: &str, cwd: Option<&str>) -> Self {
+        Self::make(files, std::borrow::Cow::Borrowed(by_base), root, cwd)
+    }
+
+    fn make(files: &'a HashSet<String>, by_base: std::borrow::Cow<'a, BaseIndex>, root: &str, cwd: Option<&str>) -> Self {
         FileMatcher {
             files,
             root: root.trim_end_matches('/').to_string(),
@@ -241,6 +260,18 @@ pub fn resolve_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prebuilt_base_index_resolves_the_same() {
+        let files: HashSet<String> = ["src/a.rs", "src/b.rs", "lib/b.rs", "README.md"].iter().map(|s| s.to_string()).collect();
+        let by_base = base_index(&files);
+        let fresh = FileMatcher::new(&files, "/p", Some("/p/src"));
+        let shared = FileMatcher::with_base_index(&files, &by_base, "/p", Some("/p/src"));
+        for t in ["a.rs", "b.rs", "README.md", "src/a.rs:3", "/p/lib/b.rs", "nope.rs", "../README.md"] {
+            assert_eq!(fresh.resolve(t), shared.resolve(t), "{t}");
+        }
+        assert_eq!(by_base.get("b.rs"), Some(&None), "ambiguous basename");
+    }
 
     #[test]
     fn line_refs() {

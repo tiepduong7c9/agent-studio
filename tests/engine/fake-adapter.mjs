@@ -24,6 +24,11 @@
 //   "demo-big N"  → N real-shape rounds (thought, long read/command outputs, a
 //                   diff, an image every 10th round, markdown with non-ASCII)
 //   "demo-live N" → the same, 25 ms between updates, cancellable (stress probe)
+//                   Every 25th round also has a ~130 KB command output. Both
+//                   record their updates next to the transcript
+//                   (<sessionId>.updates) so loadSession replays the whole
+//                   turn when the session is resumed, as the real adapter
+//                   replays a long conversation (app-rs load timing).
 //   anything else → replies "Echo: <text>" in two chunks
 // Every turn ends with SDK state notifications (running → idle) the way the
 // real adapter forwards them (`_claude/sdkMessage`), so status is authoritative.
@@ -85,7 +90,8 @@ const output = Writable.toWeb(process.stdout);
 let conn;
 
 const sdkState = (state) => conn.extNotification('_claude/sdkMessage', { message: { type: 'system', subtype: 'session_state_changed', state } });
-const update = (sessionId, u) => conn.sessionUpdate({ sessionId, update: u });
+const sendUpdate = (sessionId, u) => conn.sessionUpdate({ sessionId, update: u });
+const update = sendUpdate;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The "demo-tools" turn: one of each card the thread draws.
@@ -138,6 +144,17 @@ const NON_ASCII = [
 const cut = (s, a, b) => Array.from(s).slice(a, b).join('');
 async function demoBig(sessionId, n, delay = 0, isCancelled = () => false) {
   const pause = () => (delay ? sleep(delay) : Promise.resolve());
+  // Recorded for loadSession's replay (one JSON update per line).
+  const s = sessions.get(sessionId);
+  const replayFile = s && transcript(s, sessionId).replace(/\.jsonl$/, '.updates');
+  let recorded = 0;
+  const update = (sid, u) => {
+    if (replayFile) {
+      fs.appendFileSync(replayFile, JSON.stringify(u) + '\n');
+      recorded++;
+    }
+    return sendUpdate(sid, u);
+  };
   const text = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
   let last = '';
   for (let r = 1; r <= n && !isCancelled(); r++) {
@@ -148,7 +165,9 @@ async function demoBig(sessionId, n, delay = 0, isCancelled = () => false) {
     await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-read-${r}`, title: `Read /tmp/demo/src/mod_${r}.rs`, kind: 'read', status: 'pending' });
     await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-read-${r}`, status: 'completed', content: text('```rust\nfn round_' + r + '() {\n' + lines.join('\n') + '\n}\n```') });
     await pause();
-    const out = Array.from({ length: 400 }, (_, i) => `test m${r}::case_${i} ... ${i % 97 === 5 ? 'FAILED — ' + na : 'ok'}`).join('\n');
+    // Every 25th round a very long output (~130 KB), like a full build log.
+    const outLines = r % 25 === 0 ? 3000 : 400;
+    const out = Array.from({ length: outLines }, (_, i) => `test m${r}::case_${i} ... ${i % 97 === 5 ? 'FAILED — ' + na : 'ok'}`).join('\n');
     await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-run-${r}`, title: `cargo test -p mod_${r} -- --nocapture`, kind: 'execute', status: 'pending' });
     await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-run-${r}`, status: r % 7 === 3 ? 'failed' : 'completed', content: text(out) });
     await pause();
@@ -192,7 +211,7 @@ async function demoBig(sessionId, n, delay = 0, isCancelled = () => false) {
     await update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: cut(last, mid) } });
     await pause();
   }
-  return last;
+  return { last, recorded };
 }
 
 // A gradient PNG with a few bands (no image library: zlib + a CRC table).
@@ -304,11 +323,18 @@ const agent = {
     }
     sessions.set(params.sessionId, s);
     // Replay the conversation as session/update notifications, like the real adapter.
+    // A demo-big turn's assistant line stands for all of its recorded updates.
+    const replayFile = file.replace(/\.jsonl$/, '.updates');
+    const recorded = fs.existsSync(replayFile) ? fs.readFileSync(replayFile, 'utf8').split('\n').filter((l) => l.trim()) : [];
     for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       const o = JSON.parse(line);
       if (o.type === 'user') await update(params.sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: o.message.content[0].text } });
-      if (o.type === 'assistant') await update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: o.message.content[0].text } });
+      if (o.type === 'assistant' && o.demoBig) {
+        for (const u of recorded.splice(0, o.demoBig)) await update(params.sessionId, JSON.parse(u));
+      } else if (o.type === 'assistant') {
+        await update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: o.message.content[0].text } });
+      }
     }
     return { modes: { ...MODES, currentModeId: s.mode }, configOptions: configOptions(s) };
   },
@@ -376,9 +402,10 @@ const agent = {
       const [kind, count] = text.slice('demo-'.length).split(' ');
       let cancelled = false;
       s.pendingCancel = () => { cancelled = true; };
-      const last = await demoBig(sessionId, Number(count), kind === 'live' ? 25 : 0, () => cancelled);
+      const { last, recorded } = await demoBig(sessionId, Number(count), kind === 'live' ? 25 : 0, () => cancelled);
       s.pendingCancel = null;
-      record(s, sessionId, { type: 'assistant', message: { role: 'assistant', model: s.model, content: [{ type: 'text', text: last }] } });
+      // demoBig: how many recorded updates loadSession replays in place of this line.
+      record(s, sessionId, { type: 'assistant', demoBig: recorded, message: { role: 'assistant', model: s.model, content: [{ type: 'text', text: last }] } });
       if (cancelled) stopReason = 'cancelled';
       reply = null;
     } else if (text === 'demo-plan') {

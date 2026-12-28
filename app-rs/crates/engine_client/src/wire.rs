@@ -203,6 +203,11 @@ impl FrameReader {
         self.buf.extend_from_slice(bytes);
     }
 
+    /// Bytes held that don't make a complete frame yet (after `next_frame` returned None).
+    pub fn buffered(&self) -> usize {
+        self.buf.len()
+    }
+
     /// Next complete frame body of type Regular (others are skipped).
     pub fn next_frame(&mut self) -> Option<Vec<u8>> {
         loop {

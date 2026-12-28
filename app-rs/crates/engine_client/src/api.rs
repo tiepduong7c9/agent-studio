@@ -74,6 +74,24 @@ pub struct AgentInfo {
     pub allowed_folders: Vec<String>,
 }
 
+/// How a `snapshot` call spent its time (load timing).
+#[derive(Clone, Copy, Debug)]
+pub struct SnapshotTiming {
+    pub call: crate::client::CallTiming,
+    /// Wire value → JSON → `Snapshot`.
+    pub convert: std::time::Duration,
+}
+
+impl SnapshotTiming {
+    /// Wire decode on the reader thread + conversion here.
+    pub fn decode(&self) -> std::time::Duration {
+        self.call.frame.map_or(std::time::Duration::ZERO, |f| f.decode) + self.convert
+    }
+    pub fn bytes(&self) -> usize {
+        self.call.frame.map_or(0, |f| f.bytes)
+    }
+}
+
 fn decode<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, EngineError> {
     serde_json::from_value(v).map_err(|e| EngineError { kind: 0, message: format!("bad engine reply: {e}"), name: None, data: Value::Null })
 }
@@ -102,11 +120,17 @@ impl Client {
 
     /// None for an unknown sid. Resumes a suspended session.
     pub fn snapshot(&self, sid: &str) -> Result<Option<Snapshot>, EngineError> {
-        let v = self.call(SM, "snapshot", Some(json!(sid)))?;
-        if v.is_null() {
-            return Ok(None);
-        }
-        decode(v).map(Some)
+        self.snapshot_timed(sid).0
+    }
+
+    /// [`Client::snapshot`] with its timing: engine / transfer / wire decode
+    /// from the client, plus the JSON → `Snapshot` conversion here.
+    pub fn snapshot_timed(&self, sid: &str) -> (Result<Option<Snapshot>, EngineError>, SnapshotTiming) {
+        let arg = crate::wire::Wire::from_json(&json!(sid));
+        let (r, call) = self.call_wire_timed(SM, "snapshot", arg, crate::client::DEFAULT_CALL_TIMEOUT);
+        let t = std::time::Instant::now();
+        let r = r.map(crate::wire::Wire::into_json).and_then(|v| if v.is_null() { Ok(None) } else { decode(v).map(Some) });
+        (r, SnapshotTiming { call, convert: t.elapsed() })
     }
 
     pub fn prompt(&self, sid: &str, blocks: Value) -> Result<(), EngineError> {
