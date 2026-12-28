@@ -47,16 +47,19 @@ impl P {
         self.ws.read(cx).chrome.switcher.as_ref().map(|(s, _)| s.read(cx).model(cx).results.into_iter().map(|r| r.id).collect())
     }
 
-    /// Scroll the board's local column until `key` is in the window, then click it.
+    /// Scroll the board's local column until `key` is in view, then click it.
     async fn click_board(&mut self, cx: &mut AsyncApp, key: &str, right: bool) -> bool {
         let vp = cx.update(|cx| self.w.update(cx, |_, window, _| window.viewport_size()).ok());
         for _ in 0..30 {
             let Some(b) = self.hit_rect(cx, key) else { return false };
             let Some(vp) = vp else { break };
-            if b.bottom() < vp.height - px(8.) {
+            // Visible = above the column footer ("+ New session on …", ~44 px) and
+            // the status bar (22 px), which cover the bottom of the card list.
+            if b.bottom() < vp.height - px(44. + crate::usage::STATUS_H) {
                 break;
             }
-            self.wheel(cx, point(b.left() + px(20.), vp.height - px(60.)), -150.).await;
+            // Over the card list (mid-window), not the column footer above the status bar.
+            self.wheel(cx, point(b.left() + px(20.), vp.height / 2.), -150.).await;
             self.wait(cx, 60).await;
         }
         self.click_hit(cx, key, right).await
@@ -73,8 +76,35 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.ws.read(cx).sessions.iter().filter(|m| m.name.starts_with(VIET)).count() >= 4
     })
     .await;
-    // The real-shape sessions finished while nobody watched: say they were
-    // looked at, so most cards are idle (BOARD-004's collapse).
+    // Wait until every real-shape turn has finished (each lands in "done"):
+    // one finishing after the clear below would become a new needs-you card,
+    // grow the column past the window and move the cards under later clicks
+    // (the cause of the earlier "Later click missed" flake).
+    for _ in 0..600 {
+        let finished = cx.update(|cx| {
+            let ws = p.ws.read(cx);
+            let seed: Vec<&engine_client::SessionMeta> = ws
+                .sessions
+                .iter()
+                .filter(|m| m.name == crate::workspace::REAL_SHAPE_SESSION || crate::workspace::is_real_shape_name(&m.name))
+                .collect();
+            seed.len() > crate::workspace::REAL_SHAPE_COUNT && seed.iter().all(|m| ws.roster.attention.done.contains_key(&m.id))
+        });
+        if finished {
+            break;
+        }
+        p.wait(cx, 100).await;
+    }
+    p.until(cx, "the real-shape seed's turns have all finished", |p, cx| {
+        let ws = p.ws.read(cx);
+        ws.sessions
+            .iter()
+            .filter(|m| m.name == crate::workspace::REAL_SHAPE_SESSION || crate::workspace::is_real_shape_name(&m.name))
+            .all(|m| ws.roster.attention.done.contains_key(&m.id))
+    })
+    .await;
+    // They finished while nobody watched: say they were looked at, so most
+    // cards are idle (BOARD-004's collapse).
     p.ws_do(cx, |ws, _, cx| {
         ws.roster_on_focus(true, cx);
         ws.roster.attention.done.clear();
@@ -268,18 +298,13 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         return;
     }
     let (later, review) = (asking[0].clone(), asking[1].clone());
-    // Cards move while sessions finish turns; click again if a move made the
-    // click land between buttons.
-    let mut clicked = false;
-    for _ in 0..3 {
-        clicked = p.click_board(cx, &format!("later-{later}"), false).await;
-        p.wait(cx, 200).await;
-        let l = later.clone();
-        if cx.update(|cx| p.ws.read(cx).roster.attention.snoozed.contains_key(&l)) {
-            break;
-        }
-        eprintln!("[probe] INFO Later click missed, again");
-    }
+    // The board was just reopened: wait for a frame that drew the card's
+    // buttons (asking for their place before that found nothing — the old
+    // flake). Then one real click: the seed's turns have all finished
+    // (above), so cards no longer move under the pointer.
+    let lk = format!("later-{later}");
+    p.until(cx, "the waiting card's Later button is drawn", move |p, cx| p.ws.read(cx).roster.hits.borrow().contains_key(&lk)).await;
+    let clicked = p.click_board(cx, &format!("later-{later}"), false).await;
     let l2 = later.clone();
     p.until(cx, "BOARD-007 'Later' snoozes it: off Needs me and the needs-you count", move |p, cx| {
         let ws = p.ws.read(cx);

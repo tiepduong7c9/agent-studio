@@ -1539,18 +1539,29 @@ pub fn real_shape_demo() -> bool {
 /// Seeded after the small demo (which stays selected): many sessions with
 /// long non-ASCII names, and one big thread from the fake adapter's
 /// "demo-big" turn — long tool outputs, diffs, images, code and tables.
+/// The real-shape seed's small sessions: `"<name> #<i>"` for i in 0..REAL_SHAPE_COUNT.
+const REAL_SHAPE_NAMES: [&str; 6] = [
+    "Sửa lỗi đăng nhập",
+    "Refactor parser – CRLF ⌘",
+    "日本語のセッション",
+    "Release notes ✅ 🚀",
+    "A very long session name that keeps going well past the width of the sessions list",
+    "café / naïve / Zürich",
+];
+pub const REAL_SHAPE_COUNT: usize = 24;
+
+/// One of the real-shape seed's small sessions (probes wait for their turns).
+#[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
+pub fn is_real_shape_name(name: &str) -> bool {
+    name.rsplit_once(" #")
+        .is_some_and(|(base, n)| REAL_SHAPE_NAMES.contains(&base) && n.parse::<usize>().is_ok_and(|n| n < REAL_SHAPE_COUNT))
+}
+
 fn seed_real_shape(c: &Client, cwd: &Path) {
     let cwd = cwd.to_str().unwrap_or("~");
-    const NAMES: [&str; 6] = [
-        "Sửa lỗi đăng nhập",
-        "Refactor parser – CRLF ⌘",
-        "日本語のセッション",
-        "Release notes ✅ 🚀",
-        "A very long session name that keeps going well past the width of the sessions list",
-        "café / naïve / Zürich",
-    ];
+    const NAMES: [&str; 6] = REAL_SHAPE_NAMES;
     let mut ids = Vec::new();
-    for i in 0..24 {
+    for i in 0..REAL_SHAPE_COUNT {
         if let Ok(m) = c.create_session(cwd, Some(&format!("{} #{i}", NAMES[i % NAMES.len()]))) {
             ids.push(m.id);
         }
