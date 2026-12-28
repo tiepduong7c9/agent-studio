@@ -51,10 +51,16 @@ function reasonOf(t) {
 /** The login problem of the last turn: walk back from the end to the last user
  *  prompt; an error or a reply that `loginProblem` recognises. `items` are
  *  `{ kind: 'user' | 'assistant' | 'error' | 'other', text }`. */
+export const TURN_LOOKBACK = 64;
+export const REPLY_MAX = 400;
 export function turnLoginProblem(items) {
-  for (let i = items.length - 1; i >= 0; i--) {
+  // Bounded, as it runs on every thread change: the last 64 items, and only
+  // short replies (the CLI's login texts are one line; a long answer that
+  // happens to mention /login is not one).
+  for (let i = items.length - 1; i >= Math.max(0, items.length - TURN_LOOKBACK); i--) {
     const it = items[i];
     if (it.kind === 'user') return null;
+    if (it.kind === 'assistant' && [...it.text].length > REPLY_MAX) continue;
     if (it.kind === 'error' || it.kind === 'assistant') {
       const r = loginProblem(it.text);
       if (r) return r;

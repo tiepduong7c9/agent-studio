@@ -63,6 +63,17 @@ impl Workspace {
     /// The open session's thread changed: card on / off.
     pub(crate) fn signed_out_check(&mut self, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
+        // Only a finished turn is judged (a replay or a running turn would walk the
+        // thread on every delta): a running turn means a new prompt — no card.
+        if self.thread.loading || !self.thread.has_snapshot {
+            return;
+        }
+        if self.thread.claude_status.as_deref() == Some("working") {
+            if self.signed_out.remove(&sid).is_some() {
+                cx.notify();
+            }
+            return;
+        }
         let items = self.thread.thread_items();
         let problem = turn_login_problem(items.iter().map(turn_item));
         match (problem, self.signed_out.contains_key(&sid)) {

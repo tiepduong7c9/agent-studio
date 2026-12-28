@@ -1,5 +1,5 @@
 {
-  "description": "Sign-in without a visible terminal and expired logins (PLAN D19; reference rules in tests/unit/sign-in.mjs — Electron has none). loginProblem(text): the short reason when an error or reply says the login is gone (the ACP adapter's 'Authentication required[: …]' (-32000), the CLI's 'run /login' texts minus usage-limit banners, HTTP 401 / authentication_error, 'OAuth token has expired', 'Invalid API key'), else null. turnLoginProblem(items): the same for the last turn, items {kind: user|assistant|error|other, text} walked back to the last user prompt. signInView(state): {phase: starting|waiting|codeSent|signedIn|failed, line, url, canOpen} from the hidden terminal's text and links, started, exited ('running' = not exited, null = exited without a code, else the code), sent, error. signedOutCard(account|null, reason, signedIn). ownLoginCommand(binary): this machine's own login (accountLoginCommand without CLAUDE_CONFIG_DIR).",
+  "description": "Sign-in without a visible terminal and expired logins (PLAN D19; reference rules in tests/unit/sign-in.mjs — Electron has none). loginProblem(text): the short reason when an error or reply says the login is gone (the ACP adapter's 'Authentication required[: …]' (-32000), the CLI's 'run /login' texts minus usage-limit banners, HTTP 401 / authentication_error, 'OAuth token has expired', 'Invalid API key'), else null. turnLoginProblem(items): the same for the last turn, items {kind: user|assistant|error|other, text} walked back to the last user prompt — at most the last 64 items, replies over 400 characters skipped. signInView(state): {phase: starting|waiting|codeSent|signedIn|failed, line, url, canOpen} from the hidden terminal's text and links, started, exited ('running' = not exited, null = exited without a code, else the code), sent, error. signedOutCard(account|null, reason, signedIn). ownLoginCommand(binary): this machine's own login (accountLoginCommand without CLAUDE_CONFIG_DIR).",
   "generatedBy": "tests/unit/gen-fixtures.mjs",
   "cases": [
     {
@@ -193,6 +193,561 @@
         []
       ],
       "expected": null
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "a long reply that mentions /login is not checked",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "text": "how do I sign in?"
+          },
+          {
+            "kind": "assistant",
+            "text": "Not logged in · Please run /login. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. Then follow the steps — bước tiếp theo. "
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "looks back 64 items at most",
+      "args": [
+        [
+          {
+            "kind": "error",
+            "text": "Authentication required"
+          },
+          {
+            "kind": "other",
+            "text": "tool 0"
+          },
+          {
+            "kind": "other",
+            "text": "tool 1"
+          },
+          {
+            "kind": "other",
+            "text": "tool 2"
+          },
+          {
+            "kind": "other",
+            "text": "tool 3"
+          },
+          {
+            "kind": "other",
+            "text": "tool 4"
+          },
+          {
+            "kind": "other",
+            "text": "tool 5"
+          },
+          {
+            "kind": "other",
+            "text": "tool 6"
+          },
+          {
+            "kind": "other",
+            "text": "tool 7"
+          },
+          {
+            "kind": "other",
+            "text": "tool 8"
+          },
+          {
+            "kind": "other",
+            "text": "tool 9"
+          },
+          {
+            "kind": "other",
+            "text": "tool 10"
+          },
+          {
+            "kind": "other",
+            "text": "tool 11"
+          },
+          {
+            "kind": "other",
+            "text": "tool 12"
+          },
+          {
+            "kind": "other",
+            "text": "tool 13"
+          },
+          {
+            "kind": "other",
+            "text": "tool 14"
+          },
+          {
+            "kind": "other",
+            "text": "tool 15"
+          },
+          {
+            "kind": "other",
+            "text": "tool 16"
+          },
+          {
+            "kind": "other",
+            "text": "tool 17"
+          },
+          {
+            "kind": "other",
+            "text": "tool 18"
+          },
+          {
+            "kind": "other",
+            "text": "tool 19"
+          },
+          {
+            "kind": "other",
+            "text": "tool 20"
+          },
+          {
+            "kind": "other",
+            "text": "tool 21"
+          },
+          {
+            "kind": "other",
+            "text": "tool 22"
+          },
+          {
+            "kind": "other",
+            "text": "tool 23"
+          },
+          {
+            "kind": "other",
+            "text": "tool 24"
+          },
+          {
+            "kind": "other",
+            "text": "tool 25"
+          },
+          {
+            "kind": "other",
+            "text": "tool 26"
+          },
+          {
+            "kind": "other",
+            "text": "tool 27"
+          },
+          {
+            "kind": "other",
+            "text": "tool 28"
+          },
+          {
+            "kind": "other",
+            "text": "tool 29"
+          },
+          {
+            "kind": "other",
+            "text": "tool 30"
+          },
+          {
+            "kind": "other",
+            "text": "tool 31"
+          },
+          {
+            "kind": "other",
+            "text": "tool 32"
+          },
+          {
+            "kind": "other",
+            "text": "tool 33"
+          },
+          {
+            "kind": "other",
+            "text": "tool 34"
+          },
+          {
+            "kind": "other",
+            "text": "tool 35"
+          },
+          {
+            "kind": "other",
+            "text": "tool 36"
+          },
+          {
+            "kind": "other",
+            "text": "tool 37"
+          },
+          {
+            "kind": "other",
+            "text": "tool 38"
+          },
+          {
+            "kind": "other",
+            "text": "tool 39"
+          },
+          {
+            "kind": "other",
+            "text": "tool 40"
+          },
+          {
+            "kind": "other",
+            "text": "tool 41"
+          },
+          {
+            "kind": "other",
+            "text": "tool 42"
+          },
+          {
+            "kind": "other",
+            "text": "tool 43"
+          },
+          {
+            "kind": "other",
+            "text": "tool 44"
+          },
+          {
+            "kind": "other",
+            "text": "tool 45"
+          },
+          {
+            "kind": "other",
+            "text": "tool 46"
+          },
+          {
+            "kind": "other",
+            "text": "tool 47"
+          },
+          {
+            "kind": "other",
+            "text": "tool 48"
+          },
+          {
+            "kind": "other",
+            "text": "tool 49"
+          },
+          {
+            "kind": "other",
+            "text": "tool 50"
+          },
+          {
+            "kind": "other",
+            "text": "tool 51"
+          },
+          {
+            "kind": "other",
+            "text": "tool 52"
+          },
+          {
+            "kind": "other",
+            "text": "tool 53"
+          },
+          {
+            "kind": "other",
+            "text": "tool 54"
+          },
+          {
+            "kind": "other",
+            "text": "tool 55"
+          },
+          {
+            "kind": "other",
+            "text": "tool 56"
+          },
+          {
+            "kind": "other",
+            "text": "tool 57"
+          },
+          {
+            "kind": "other",
+            "text": "tool 58"
+          },
+          {
+            "kind": "other",
+            "text": "tool 59"
+          },
+          {
+            "kind": "other",
+            "text": "tool 60"
+          },
+          {
+            "kind": "other",
+            "text": "tool 61"
+          },
+          {
+            "kind": "other",
+            "text": "tool 62"
+          },
+          {
+            "kind": "other",
+            "text": "tool 63"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "turnLoginProblem",
+      "name": "the error within the last 64 items",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "text": "hi"
+          },
+          {
+            "kind": "error",
+            "text": "Authentication required"
+          },
+          {
+            "kind": "other",
+            "text": "tool 0"
+          },
+          {
+            "kind": "other",
+            "text": "tool 1"
+          },
+          {
+            "kind": "other",
+            "text": "tool 2"
+          },
+          {
+            "kind": "other",
+            "text": "tool 3"
+          },
+          {
+            "kind": "other",
+            "text": "tool 4"
+          },
+          {
+            "kind": "other",
+            "text": "tool 5"
+          },
+          {
+            "kind": "other",
+            "text": "tool 6"
+          },
+          {
+            "kind": "other",
+            "text": "tool 7"
+          },
+          {
+            "kind": "other",
+            "text": "tool 8"
+          },
+          {
+            "kind": "other",
+            "text": "tool 9"
+          },
+          {
+            "kind": "other",
+            "text": "tool 10"
+          },
+          {
+            "kind": "other",
+            "text": "tool 11"
+          },
+          {
+            "kind": "other",
+            "text": "tool 12"
+          },
+          {
+            "kind": "other",
+            "text": "tool 13"
+          },
+          {
+            "kind": "other",
+            "text": "tool 14"
+          },
+          {
+            "kind": "other",
+            "text": "tool 15"
+          },
+          {
+            "kind": "other",
+            "text": "tool 16"
+          },
+          {
+            "kind": "other",
+            "text": "tool 17"
+          },
+          {
+            "kind": "other",
+            "text": "tool 18"
+          },
+          {
+            "kind": "other",
+            "text": "tool 19"
+          },
+          {
+            "kind": "other",
+            "text": "tool 20"
+          },
+          {
+            "kind": "other",
+            "text": "tool 21"
+          },
+          {
+            "kind": "other",
+            "text": "tool 22"
+          },
+          {
+            "kind": "other",
+            "text": "tool 23"
+          },
+          {
+            "kind": "other",
+            "text": "tool 24"
+          },
+          {
+            "kind": "other",
+            "text": "tool 25"
+          },
+          {
+            "kind": "other",
+            "text": "tool 26"
+          },
+          {
+            "kind": "other",
+            "text": "tool 27"
+          },
+          {
+            "kind": "other",
+            "text": "tool 28"
+          },
+          {
+            "kind": "other",
+            "text": "tool 29"
+          },
+          {
+            "kind": "other",
+            "text": "tool 30"
+          },
+          {
+            "kind": "other",
+            "text": "tool 31"
+          },
+          {
+            "kind": "other",
+            "text": "tool 32"
+          },
+          {
+            "kind": "other",
+            "text": "tool 33"
+          },
+          {
+            "kind": "other",
+            "text": "tool 34"
+          },
+          {
+            "kind": "other",
+            "text": "tool 35"
+          },
+          {
+            "kind": "other",
+            "text": "tool 36"
+          },
+          {
+            "kind": "other",
+            "text": "tool 37"
+          },
+          {
+            "kind": "other",
+            "text": "tool 38"
+          },
+          {
+            "kind": "other",
+            "text": "tool 39"
+          },
+          {
+            "kind": "other",
+            "text": "tool 40"
+          },
+          {
+            "kind": "other",
+            "text": "tool 41"
+          },
+          {
+            "kind": "other",
+            "text": "tool 42"
+          },
+          {
+            "kind": "other",
+            "text": "tool 43"
+          },
+          {
+            "kind": "other",
+            "text": "tool 44"
+          },
+          {
+            "kind": "other",
+            "text": "tool 45"
+          },
+          {
+            "kind": "other",
+            "text": "tool 46"
+          },
+          {
+            "kind": "other",
+            "text": "tool 47"
+          },
+          {
+            "kind": "other",
+            "text": "tool 48"
+          },
+          {
+            "kind": "other",
+            "text": "tool 49"
+          },
+          {
+            "kind": "other",
+            "text": "tool 50"
+          },
+          {
+            "kind": "other",
+            "text": "tool 51"
+          },
+          {
+            "kind": "other",
+            "text": "tool 52"
+          },
+          {
+            "kind": "other",
+            "text": "tool 53"
+          },
+          {
+            "kind": "other",
+            "text": "tool 54"
+          },
+          {
+            "kind": "other",
+            "text": "tool 55"
+          },
+          {
+            "kind": "other",
+            "text": "tool 56"
+          },
+          {
+            "kind": "other",
+            "text": "tool 57"
+          },
+          {
+            "kind": "other",
+            "text": "tool 58"
+          },
+          {
+            "kind": "other",
+            "text": "tool 59"
+          },
+          {
+            "kind": "other",
+            "text": "tool 60"
+          },
+          {
+            "kind": "other",
+            "text": "tool 61"
+          },
+          {
+            "kind": "other",
+            "text": "tool 62"
+          }
+        ]
+      ],
+      "expected": "Authentication required"
     },
     {
       "fn": "signInView",

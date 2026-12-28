@@ -859,6 +859,8 @@ impl Workspace {
                 let working = self.thread.claude_status.as_deref() == Some("working");
                 self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
                 self.sync_composer(cx);
+                // D19: the status change that ends a failed turn (no new items).
+                self.signed_out_check(cx);
             }
         }
         let bytes = self.client.bytes_received();

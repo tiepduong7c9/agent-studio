@@ -165,11 +165,17 @@ pub enum TurnItem<'a> {
     Other,
 }
 
+/// Items `turn_login_problem` looks back at most (it runs on every thread change).
+pub const TURN_LOOKBACK: usize = 64;
+/// Longer replies are not the CLI's one-line login texts.
+pub const REPLY_MAX: usize = 400;
+
 /// `turnLoginProblem`: the login problem of the last turn.
 pub fn turn_login_problem<'a>(items: impl DoubleEndedIterator<Item = TurnItem<'a>>) -> Option<String> {
-    for it in items.rev() {
+    for it in items.rev().take(TURN_LOOKBACK) {
         match it {
             TurnItem::User => return None,
+            TurnItem::Assistant(t) if t.len() > REPLY_MAX && t.chars().count() > REPLY_MAX => {}
             TurnItem::Assistant(t) | TurnItem::Error(t) => {
                 if let Some(r) = login_problem(t) {
                     return Some(r);

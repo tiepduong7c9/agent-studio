@@ -230,5 +230,5 @@ fn sign_in_fixture() {
         "ownLoginCommand" => json!(signin::own_login_command(a[0].as_str().unwrap())),
         _ => panic!("sign-in.json: no fn {f}"),
     });
-    assert_eq!(n, 34);
+    assert_eq!(n, 37);
 }

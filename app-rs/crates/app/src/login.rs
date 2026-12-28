@@ -50,6 +50,7 @@ impl LoginTarget {
         }
     }
 
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub fn account_id(&self) -> Option<&str> {
         match self {
             LoginTarget::Account(a) => Some(&a.id),
@@ -314,6 +315,7 @@ impl LoginDialog {
     }
 
     /// The hidden terminal's text ("Details", probe).
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub fn terminal_text(&self) -> String {
         self.screen.lock().map(|s| s.text()).unwrap_or_default()
     }

@@ -1,6 +1,6 @@
 # P2-M6 — ACCEPTANCE.md results (notifications, dock badge, theme, pruning)
 
-Checked on 2026-12-28, macOS arm64, `--sandbox --demo` (fake Claude adapter,
+Checked on 2026-12-28 (follow-up 2026-12-29), macOS arm64, `--sandbox --demo` (fake Claude adapter,
 throwaway daemon, the real-shape seed). Plan: [PLAN.md §3,
 P2-M6](../../docs/rewrite/PLAN.md). **No engine change, no new crate.**
 
@@ -154,6 +154,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | THEME-002 Theme persistence and startup | ✅ | `studio.colorTheme.json` (Electron's `studio.colorTheme` value), default Light Modern, unknown ids fall back to the first theme, applied before the first frame (no light flash in dark). The Electron import fills it while the Rust app has none (Differences 2). Probe + fixture. |
 | THEME-003 VS Code colour resolution | ◐ | Every registered colour resolved exactly as Electron (fixture, 286 colours × 2). The app's views use a palette of ~30 of them (the colours Electron's CSS uses most); native scrollbars follow gpui-component's mode. (The git decoration colours are still resolved — they are in the registry Electron resolves — but nothing uses them: Source Control is dropped, D18.) |
 | PREF-004 Safe pruning | ◐ | One gate (`may_prune`, the Electron rule: the engine reported, saved hosts resolved, every remembered host connected — plus the local connection up) now guards every store: pins / pin metadata / unread / last viewed / tags (view prefs), drafts (pruned unguarded before), bookmarks, character assignments, attention. No SSH hosts until Phase 3 (pins on remote hosts are kept, D16 (4)); tags / captures stores with P2-M7. Probe + fixture. |
+| *(ACCT-003, P2-M5)* | ✅ | Since D19 without a visible terminal: Open sign-in page, code field, status line, Details (see the follow-up). Also opened from an expired login's card, for an account or this machine's own login. Accounts probe. |
 | *(NAV-017, P2-M3)* | ✅ | Its notification-click route now works. (The HTML-preview link: Phase 4/5.) |
 
 ## Differences from Electron (need a yes/no)
@@ -209,10 +210,142 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
    `AGENT_STUDIO_NOTIFY_SELFTEST=1` and look at the `[WARN]`/`[INFO]` lines,
    and System Settings → Notifications → Agent Studio GPUI.
 
+## Follow-up (2026-12-29, same branch)
+
+### Scope cuts (PLAN D18)
+
+Dropped from the rewrite (user rarely uses them), marked "DROPPED (not
+ported)" in FEATURES.md / ACCEPTANCE.md and in PLAN's phase map: the terminal
+TERM-001…TERM-008, the status bar's Graph / Terminal buttons STATUS-003, Source
+Control and the Git Graph GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007,
+GIT-011, GIT-012, TOOL-005. Phase 4 shrinks from 7–8 to 5–6 weeks; PLAN §4.3's
+terminal plan, the alacritty_terminal option and the Git Graph / Source Control
+tree rows of §4.8 are gone; ACCEPTANCE THEME-003 no longer compares Source
+Control's git colours. `tests/unit/docs.test.mjs` knows the 23 dropped IDs.
+The only PTY left is the sign-in dialog's hidden one.
+
+### Sign-in without a terminal (PLAN D19)
+
+**The dialog.** `claude auth login` still runs in a shell in a hidden PTY
+(the engine's `accountLoginCommand`; for this machine's own login the same
+command without `CLAUDE_CONFIG_DIR`, from the engine's bundled Claude binary
+or `claude` on PATH — no engine change). What it prints is read through the
+screen model, never shown or logged: an **"Open sign-in page"** button for the
+link it printed (in the sandbox the URL is only recorded — no browser opens),
+the code field with **Send code** (the CLI reads the code with echo off; the
+no-'#' warning stays), one **status line** — "Starting Claude's sign-in…",
+"Open the sign-in page, sign in, then paste the code it shows here.", "Code
+sent — waiting for Claude to confirm…", "Signed in as <email>.", "Sign-in
+failed: <the CLI's line>", "The sign-in stopped (exit code N). Start again." —
+**Start again / Done**, and the raw output under a collapsed **"Details"**.
+
+![The sign-in dialog: Open sign-in page, the code field, the status line](p2-m6-sign-in-waiting.png)
+
+![A wrong code: "Sign-in failed: OAuth error: Invalid code"](p2-m6-sign-in-failed.png)
+
+![Details opened: the raw output](p2-m6-sign-in-details.png)
+
+**Expired logins — where they come from today.** Electron has no handling:
+the failure is just an error line in its chat. The installed ACP adapter
+(`@agentclientprotocol/claude-agent-acp` 0.106) turns every login failure —
+the CLI's synthetic "Not logged in · Please run /login", "Login expired · Run
+/login to sign in again, …", a 401 on its credential re-check, a startup
+refusal — into JSON-RPC error −32000 **"Authentication required[: <CLI
+text>]"**; the engine's acp-session emits it as an `acp_error` event (or
+"Failed to start Claude (ACP): Authentication required…" when the session
+can't start). Older adapters let the CLI text through as the reply; raw API
+failures read "API Error: 401 … authentication_error" / "OAuth token has
+expired". The usage call (`getUsage`) only reports a missing token, not an
+expired one, so it is not used as a signal.
+
+**In the Rust app.** `studio_core::signin` recognises all of these in the
+open session's last turn (an error or a reply after the last prompt; usage-limit
+banners that also mention /login are not login problems) — fixture
+`sign-in.json`, 37 cases from `tests/unit/sign-in.mjs` (the reference, since
+Electron has no such rules). The chat then shows **"<account> is signed out —
+Sign in"** with the short reason ("Login expired", "Not logged in",
+"Authentication required", …); with the window in the background it also
+posts "Signed out of Claude — sign in to continue." and keeps the needs-you
+mark. **Sign in** opens the dialog for the session's account (or this
+machine's own login). After "Signed in", Done turns the card into "<account>
+is signed in again" with **Retry** (sends the last prompt again — text only;
+attachments of that prompt are not resent) and **Restart session**. A new
+prompt in that chat removes the card. The adapter recreates its query after a
+re-login by itself, so Retry is normally enough.
+
+![The signed-out card in an agent's chat](p2-m6-signed-out-card.png)
+
+![After signing in: Retry / Restart session](p2-m6-signed-in-again.png)
+
+**Probe.** The accounts probe (76 checks) drives the GUI dialog with real
+clicks (Open sign-in page, Send code, Details, Start again, Done) against the
+sandbox's fake `claude auth login`, then the expired-login flow: the fake
+adapter fails every prompt of a config folder that has a `.fake-expired`
+marker exactly like the real adapter (`RequestError.authRequired` with the
+CLI's "Login expired · Run /login …" text; also the prompt `expired-login`),
+and the fake login removes the marker when it succeeds. Checked: the engine's
+error text, the card with the account's name, the notification (recorded) and
+needs-you mark in the background, Sign in → the dialog for that account →
+signed in → Retry / Restart session → Retry gets a real reply and the card
+goes.
+
+**Test by hand.**
+1. Sign in to an account from New agent / Agent settings → Sign in: no
+   terminal; click "Open sign-in page", sign in in the browser, paste the code,
+   Send code → "Signed in as <email>." → Done.
+2. A wrong code: "Sign-in failed: …"; "Details" shows what Claude printed;
+   Start again.
+3. Expired login (safe way): in a throwaway account, sign out of it from a
+   terminal (`CLAUDE_CONFIG_DIR=<its folder> claude auth logout`), then send a
+   prompt in an agent session on that account → the card "<account> is signed
+   out — Sign in"; Sign in → the dialog → Done → Retry → the prompt runs.
+4. The same with the app in the background: a notification "Signed out of
+   Claude — sign in to continue."
+
+### The stress probe's flakes — both causes found
+
+1. **"live turn over" (an app bug, fixed).** The probe switches A → B → A …
+   twelve times while the 11 MB real-shape session streams. Snapshots and
+   live events were matched to the open session by session id only, so a
+   slow snapshot of an *earlier* attach of the same session (or events queued
+   from its dropped subscription) could land after the newer attach's data
+   and re-seat the thread with an older "working" status; the turn's final
+   "idle" had already passed, so the chat showed "working" forever while the
+   session list (and the roster) said idle — the failed run's log shows the
+   list's "Done" after the reopen and the thread still working. Fix: every
+   attach has a generation; snapshots and events of an older attach are
+   dropped (`workspace.rs`, `attach_gen`). A user could hit this by switching
+   quickly between big sessions.
+2. **"drag past the edge selects (0 chars)" (a probe bug, fixed).** The drag
+   started at a fixed point near the top of the thread, but what sits there
+   depends on how far the live stream had scrolled; tool-card headers and
+   images deliberately start no selection (`clickable()` / the image's
+   `stop_propagation`), so now and then the press landed on one. A first fix
+   (press on the topmost painted text) still failed 3 of 6 runs; a probe
+   readout of the selection showed why: that text sometimes started right at
+   the thread's top edge, and a press 6 px below the edge never reached the
+   thread at all (no selection, no drag). Which element takes those first
+   pixels was not pinned down. The probe now presses on painted text well
+   inside the thread (`ThreadView::probe_text_point`: 24 px below the top, away
+   from the bottom); a failure prints the press point and the selection state.
+
+**Runs after both fixes:** stress 19/19 in 9 of 9 runs (6 + 3 in the final
+batch). The fix of (1) is in the app, so it is in the .app too.
+
+**A cost caught on the way.** The signed-out check first ran on every thread
+change; during a resumed session's replay (which clears `loading` with its
+`acp_reset`) it walked back through long replies on each delta, and the load
+probe's replay UI time rose from 39–42 ms to 53 ms (measured against a build of
+the previous commit, alternating runs). The rule is now bounded — the last 64
+items, replies up to 400 characters (the CLI's login texts are one line), in
+the JS reference and the fixture too — and the check only judges finished
+turns: 42 vs 43 ms.
+
+
 ## Numbers
 
 | | |
 |---|---|
-| release binary | 36.21 MB (P2-M5: 36.01 MB; +0.20 MB — the theme port, the embedded registry + themes JSON (54 KB), notifications, badge) · `Agent Studio GPUI.app` 36 MB at `app-rs/target/macos/Agent Studio GPUI.app` |
-| probes | **theme 40** (3/3 runs), composer 47, cards 32, media 15, m5 55, roster 43, agents 68, tasks 28, board 75, accounts 57, load 23 (release, two runs: replay app 41 / 41 ms of 250, settled 117 / 118 ms after the last byte of 300, UI behind ≤ 20 ms of 250) — all pass. stress 19: passed 9 of 11 runs; the two failures were different timing checks ("live turn over" once, "drag past the edge selects" once), not reproduced in 3 alternating runs against the P2-M5 build (base 3/3, this branch 3/3) nor after palette reads were made lock-free (2/2). No cause found in P2-M6 code; to watch. |
-| tests | `cargo test --workspace` (195), clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 788 + engine 59), `tsc -p tsconfig.web.json`, `electron-vite build` — all pass. Linux: not compiled here; the new code's only platform split is `host::badge` (a no-op off macOS), notifications go through gpui's cross-platform API. |
+| release binary | 36.29 MB (P2-M5: 36.01 MB; +0.28 MB in P2-M6 — the theme port, the embedded registry + themes JSON (54 KB), notifications, badge, the GUI sign-in and signed-out card) · `Agent Studio GPUI.app` 36 MB at `app-rs/target/macos/Agent Studio GPUI.app` |
+| probes | theme 40, **accounts 76** (57 → 76: the GUI sign-in and the expired-login flow), composer 47, cards 32, media 15, m5 55, roster 43, agents 68, tasks 28, board 75, stress 19 (9/9 runs since the fixes), load 23 (release: replay app 43 / 43 ms of 250, settled ≤ 125 ms of 300, UI behind ≤ 24 ms of 250) — all pass. |
+| tests | `cargo test --workspace` (196), clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 823 + engine 59), `tsc -p tsconfig.web.json`, `electron-vite build` — all pass. Fixtures: `theme.json` 33, `notifications.json` 19, `sign-in.json` 37. Linux: not compiled here; the new code's only platform split is `host::badge` (a no-op off macOS), notifications go through gpui's cross-platform API. |
