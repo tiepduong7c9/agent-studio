@@ -84,13 +84,13 @@ pub enum UsageState {
     Unfetched,
     /// The first fetch is in flight (`null`).
     Loading,
-    Loaded(UsageDetail),
+    Loaded(Box<UsageDetail>),
 }
 
 impl UsageState {
     pub fn detail(&self) -> Option<&UsageDetail> {
         match self {
-            UsageState::Loaded(d) => Some(d),
+            UsageState::Loaded(d) => Some(&**d),
             _ => None,
         }
     }
@@ -286,14 +286,19 @@ pub fn usage_popover(state: &UsageState, now_ms: f64) -> UsagePopover {
     let email = detail.and_then(|d| d.account.as_ref()).and_then(|a| a.email.clone()).filter(|e| !e.is_empty());
     let rows = usage
         .map(|u| {
-            [("Session (5h)", &u.five_hour), ("Weekly (7d)", &u.seven_day), ("Weekly Opus", &u.seven_day_opus), ("Weekly Sonnet", &u.seven_day_sonnet)]
-                .into_iter()
-                .filter_map(|(label, w)| {
-                    let w = w.as_ref()?;
-                    let pct = js_round(w.utilization).clamp(0., 100.);
-                    Some(UsageRow { label, pct: pct as i64, level: level(pct), resets: fmt_resets(w.resets_at.as_deref(), now_ms) })
-                })
-                .collect()
+            [
+                ("Session (5h)", &u.five_hour),
+                ("Weekly (7d)", &u.seven_day),
+                ("Weekly Opus", &u.seven_day_opus),
+                ("Weekly Sonnet", &u.seven_day_sonnet),
+            ]
+            .into_iter()
+            .filter_map(|(label, w)| {
+                let w = w.as_ref()?;
+                let pct = js_round(w.utilization).clamp(0., 100.);
+                Some(UsageRow { label, pct: pct as i64, level: level(pct), resets: fmt_resets(w.resets_at.as_deref(), now_ms) })
+            })
+            .collect()
         })
         .unwrap_or_default();
     let extra = usage
@@ -351,7 +356,10 @@ impl UsageWarnings {
 
 /// ACCT-006 (`usageTargets`): the local login, each remote host's own login,
 /// then every (host, account) a session runs on — once each, in that order.
-pub fn poll_targets<'a>(remote_hosts: &[String], sessions: impl IntoIterator<Item = (Option<&'a str>, Option<&'a str>)>) -> Vec<UsageTarget> {
+pub fn poll_targets<'a>(
+    remote_hosts: &[String],
+    sessions: impl IntoIterator<Item = (Option<&'a str>, Option<&'a str>)>,
+) -> Vec<UsageTarget> {
     let mut out: Vec<UsageTarget> = Vec::new();
     let mut add = |host: Option<&str>, account: Option<&str>| {
         let t = UsageTarget { host: host.map(str::to_string), account_id: account.map(str::to_string) };

@@ -30,7 +30,7 @@ fn state(v: &Value) -> UsageState {
     match v {
         Value::String(s) if s == "unfetched" => UsageState::Unfetched,
         Value::Null => UsageState::Loading,
-        d => UsageState::Loaded(de(d)),
+        d => UsageState::Loaded(Box::new(de(d))),
     }
 }
 

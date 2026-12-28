@@ -139,9 +139,19 @@ pub enum AgentMode {
 }
 
 pub enum AgentDialogEvent {
-    Created { agent: Box<AgentInfo>, session: Box<SessionMeta>, name: String, role: String, look: &'static str },
-    Saved { restart: Vec<String> },
-    AskDelete { id: String },
+    Created {
+        agent: Box<AgentInfo>,
+        session: Box<SessionMeta>,
+        name: String,
+        role: String,
+        look: &'static str,
+    },
+    Saved {
+        restart: Vec<String>,
+    },
+    AskDelete {
+        id: String,
+    },
     /// ACCT-003: open the sign-in dialog for this account.
     SignIn(Box<ClaudeAccount>),
     Close,
@@ -602,8 +612,16 @@ impl AgentDialog {
                     .items_center()
                     .gap_2()
                     .child(div().flex_1().child(field_box(&self.new_account, false)))
-                    .child(primary("account-add", "Add and sign in", can, false).children(crate::roster::hit_el(self.hits.as_ref(), "account-add".into())).on_click(cx.listener(|this, _, window, cx| this.create_account(window, cx))))
-                    .child(button("account-add-cancel", "Cancel", DIM).children(crate::roster::hit_el(self.hits.as_ref(), "account-add-cancel".into())).on_click(cx.listener(|this, _, window, cx| this.close_add(window, cx)))),
+                    .child(
+                        primary("account-add", "Add and sign in", can, false)
+                            .children(crate::roster::hit_el(self.hits.as_ref(), "account-add".into()))
+                            .on_click(cx.listener(|this, _, window, cx| this.create_account(window, cx))),
+                    )
+                    .child(
+                        button("account-add-cancel", "Cancel", DIM)
+                            .children(crate::roster::hit_el(self.hits.as_ref(), "account-add-cancel".into()))
+                            .on_click(cx.listener(|this, _, window, cx| this.close_add(window, cx))),
+                    ),
             );
         }
         if let Some(s) = p.status {
@@ -615,7 +633,8 @@ impl AgentDialog {
                     .gap_2()
                     .child(div().flex_1().text_size(px(11.5)).text_color(rgb(if s.warn { ORANGE } else { DIM })).child(s.text))
                     .child(
-                        button("account-sign-in", s.button, if busy { FAINT } else { TEXT }).children(crate::roster::hit_el(self.hits.as_ref(), "account-sign-in".into()))
+                        button("account-sign-in", s.button, if busy { FAINT } else { TEXT })
+                            .children(crate::roster::hit_el(self.hits.as_ref(), "account-sign-in".into()))
                             .on_click(cx.listener(|this, _, _, cx| this.sign_in(cx))),
                     ),
             );

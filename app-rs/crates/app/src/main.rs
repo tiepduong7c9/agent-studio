@@ -20,13 +20,13 @@ mod composer;
 mod images;
 mod import;
 mod load_trace;
+mod login;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod roster;
 mod startup_error;
 mod switcher;
-mod login;
 mod tasks;
 mod team;
 mod thread_view;

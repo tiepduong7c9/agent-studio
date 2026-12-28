@@ -29,14 +29,7 @@ fn login_terminal(sb: &Sandbox, cwd: &str, command: &str) -> Term {
     let screen = Arc::new(Mutex::new(Screen::new(80, 16)));
     let exit = Arc::new(Mutex::new(None));
     let (s, e) = (screen.clone(), exit.clone());
-    let spec = PtySpec {
-        program: shell_of(Some(&sb.env)),
-        args: vec![],
-        cwd: cwd.into(),
-        env: Some(sb.env.clone()),
-        cols: 80,
-        rows: 16,
-    };
+    let spec = PtySpec { program: shell_of(Some(&sb.env)), args: vec![], cwd: cwd.into(), env: Some(sb.env.clone()), cols: 80, rows: 16 };
     assert_eq!(spec.program, "/bin/sh", "the sandbox's shell");
     let pty = Pty::spawn(&spec, move |b| s.lock().unwrap().feed(&b), move |code| *e.lock().unwrap() = Some(code)).expect("pty");
     // As Electron's LoginDialog: the command typed into the shell, then Enter.

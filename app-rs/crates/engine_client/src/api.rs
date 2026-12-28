@@ -61,10 +61,10 @@ impl Usage {
     }
 }
 
-/// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
-pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
 /// `AcpUsageDetail` (`getUsage`) lives in `studio_core::accounts`.
 pub use studio_core::accounts::UsageDetail;
+/// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
+pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
 
 /// `createAgent`'s reply.
 #[derive(Clone, Debug, Deserialize)]
@@ -277,7 +277,12 @@ impl Client {
     /// `claude auth status` and an https request on the host).
     pub fn get_usage(&self, account_id: Option<&str>) -> Result<UsageDetail, EngineError> {
         let arg = account_id.map(|a| json!(a));
-        let v = self.call_wire_timeout(SM, "getUsage", arg.as_ref().map(crate::wire::Wire::from_json).unwrap_or(crate::wire::Wire::Undefined), std::time::Duration::from_secs(45))?;
+        let v = self.call_wire_timeout(
+            SM,
+            "getUsage",
+            arg.as_ref().map(crate::wire::Wire::from_json).unwrap_or(crate::wire::Wire::Undefined),
+            std::time::Duration::from_secs(45),
+        )?;
         decode(v.into_json())
     }
 

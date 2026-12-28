@@ -125,7 +125,7 @@ impl Workspace {
     /// A `getUsage` answer: store it, then the threshold toasts.
     pub(crate) fn usage_result(&mut self, key: String, r: Result<Box<UsageDetail>, String>, cx: &mut Context<Self>) {
         match r {
-            Ok(d) => self.usage.set(&key, UsageState::Loaded(*d)),
+            Ok(d) => self.usage.set(&key, UsageState::Loaded(d)),
             // Leave the previous value in place on a transient failure.
             Err(e) => {
                 if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
@@ -215,13 +215,7 @@ impl Workspace {
                 move |_, cx| cx.new(|_| crate::chrome::Tip(tip.clone().into())).into()
             })
             .on_click(cx.listener(|this, _, _, cx| this.toggle_usage_popover(cx)))
-            .child(
-                canvas(move |bd, _, _| bounds.set(Some(bd)), |_, _, _, _| {})
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full(),
-            )
+            .child(canvas(move |bd, _, _| bounds.set(Some(bd)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .children(self.roster.hit("usage-button".into()));
         if let Some(e) = &b.email {
             item = item.child(e.clone()).child(div().text_color(rgb(FAINT)).child("·"));
@@ -311,14 +305,13 @@ impl Workspace {
                     .flex_col()
                     .gap(px(3.))
                     .child(div().flex().justify_between().text_color(rgb(TEXT)).child(r.label).child(format!("{}%", r.pct)))
-                    .child(
-                        div()
-                            .h(px(5.))
-                            .w_full()
-                            .rounded(px(3.))
-                            .bg(rgb(SURFACE))
-                            .child(div().h_full().w(gpui::relative(r.pct as f32 / 100.)).rounded(px(3.)).bg(rgb(if r.level.is_empty() { ACCENT } else { c }))),
-                    )
+                    .child(div().h(px(5.)).w_full().rounded(px(3.)).bg(rgb(SURFACE)).child(
+                        div().h_full().w(gpui::relative(r.pct as f32 / 100.)).rounded(px(3.)).bg(rgb(if r.level.is_empty() {
+                            ACCENT
+                        } else {
+                            c
+                        })),
+                    ))
                     .child(div().text_size(px(11.)).text_color(rgb(FAINT)).child(r.resets.clone())),
             );
         }

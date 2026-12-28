@@ -6,13 +6,14 @@
 //! against the sandbox's FAKE `claude auth login` (wrong code, whole code,
 //! keys into the terminal, Start again, Done), the picker after sign-in, the
 //! new agent's session switching the usage item to its account, polling and a
-//! failed fetch keeping the last value.
+//! failed fetch keeping the last value. AGENT_STUDIO_PROBE_SHOTS=<dir> saves
+//! screenshots (docs/p2-m5-*.png).
 
 use super::P;
 use crate::agents::AgentMode;
 use crate::login::LoginDialog;
 use gpui::{point, px, App, AsyncApp, Entity};
-use studio_core::accounts::{UsageAccount, UsageData, UsageDetail, UsageState, UsageWindow, CODE_HINT, CODE_SENT};
+use studio_core::accounts::{UsageAccount, UsageData, UsageDetail, UsageWindow, CODE_HINT, CODE_SENT};
 use studio_core::agents::ADD_ACCOUNT;
 
 const FAKE_EMAIL: &str = "nguyễn.thảo.sandbox@ví-dụ.example";
@@ -44,7 +45,11 @@ fn iso(secs: i64) -> String {
 fn detail(email: &str, five: f64, seven: f64) -> UsageDetail {
     UsageDetail {
         account: Some(UsageAccount { email: Some(email.into()), subscription_type: Some("max".into()), ..Default::default() }),
-        usage: Some(UsageData { five_hour: win(five, 2 * 3_600_000 + 60_000), seven_day: win(seven, 3 * 86_400_000 + 60_000), ..Default::default() }),
+        usage: Some(UsageData {
+            five_hour: win(five, 2 * 3_600_000 + 60_000),
+            seven_day: win(seven, 3 * 86_400_000 + 60_000),
+            ..Default::default()
+        }),
     }
 }
 
@@ -90,7 +95,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
 
     // ── STATUS-004 / ACCT-006 against the sandbox engine ────────────────────
     p.until_long(cx, "ACCT-006 the local login was fetched at start (sandbox: no credentials → nulls)", |p, cx| {
-        matches!(p.ws.read(cx).usage.get(""), UsageState::Loaded(UsageDetail { account: None, usage: None }))
+        p.ws.read(cx).usage.get("").detail().is_some_and(|d| d.account.is_none() && d.usage.is_none())
     })
     .await;
     p.expect(cx, "STATUS-004 no data: 'Usage —', no plan label", |p, cx| {
@@ -111,7 +116,9 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let b = p.button_now(cx);
         b.email.as_deref() == Some("averylongna…@example.com") && b.summary.as_deref() == Some("5h 12% · 7d 31%") && b.dot == Some("")
     });
-    p.expect(cx, "STATUS-004 tooltip has the whole email", |p, cx| p.button_now(cx).tooltip == "Subscription usage — averylongname@example.com");
+    p.expect(cx, "STATUS-004 tooltip has the whole email", |p, cx| {
+        p.button_now(cx).tooltip == "Subscription usage — averylongname@example.com"
+    });
 
     // ── STATUS-005 popover ──────────────────────────────────────────────────
     let before = cx.update(|cx| p.ws.read(cx).usage.fetches);
@@ -136,6 +143,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         v.email.as_deref() == Some("averylongname@example.com")
             && rows == vec![("Session (5h)".into(), 12, "Resets in 2h".into()), ("Weekly (7d)".into(), 31, "Resets in 3d".into())]
     });
+    p.shot(cx, "p2-m5-popover.png").await;
     // Outside click closes.
     let thread_spot = cx.update(|cx| p.w.update(cx, |_, w, _| w.viewport_size()).ok()).map(|vp| point(px(400.), vp.height / 2.));
     if let Some(at) = thread_spot {
@@ -154,13 +162,20 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.inject(cx, "", detail("me@example.com", 55., 10.));
     p.expect(cx, "ACCT-007 50 %: a warning toast 'Claude usage has reached 55% of the 5-hour limit.'", |p, cx| {
         let ws = p.ws.read(cx);
-        ws.chrome.toasts.iter().any(|t| t.text == "Claude usage has reached 55% of the 5-hour limit." && t.kind == crate::chrome::ToastKind::Warn)
+        ws.chrome
+            .toasts
+            .iter()
+            .any(|t| t.text == "Claude usage has reached 55% of the 5-hour limit." && t.kind == crate::chrome::ToastKind::Warn)
     });
     p.inject(cx, "", detail("me@example.com", 60., 10.));
     p.expect(cx, "ACCT-007 no repeat inside the band", |p, cx| p.toast_texts(cx).len() == 1);
     p.inject(cx, "", detail("me@example.com", 80., 10.));
     p.expect(cx, "ACCT-007 75 %: a danger toast", |p, cx| {
-        p.ws.read(cx).chrome.toasts.iter().any(|t| t.text == "Claude usage has reached 80% of the 5-hour limit." && t.kind == crate::chrome::ToastKind::Danger)
+        p.ws.read(cx)
+            .chrome
+            .toasts
+            .iter()
+            .any(|t| t.text == "Claude usage has reached 80% of the 5-hour limit." && t.kind == crate::chrome::ToastKind::Danger)
     });
     p.expect(cx, "STATUS-004 the dot: warn ≥ 75", |p, cx| p.button_now(cx).dot == Some("warn"));
     p.inject(cx, "", detail("me@example.com", 10., 95.));
@@ -168,11 +183,15 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.inject(cx, "", detail("me@example.com", 10., 5.));
     p.clear_toasts(cx);
     p.inject(cx, "", detail("me@example.com", 51., 5.));
-    p.expect(cx, "ACCT-007 below the band re-arms it: a new warning", |p, cx| p.toast_texts(cx) == vec!["Claude usage has reached 51% of the 5-hour limit."]);
+    p.expect(cx, "ACCT-007 below the band re-arms it: a new warning", |p, cx| {
+        p.toast_texts(cx) == vec!["Claude usage has reached 51% of the 5-hour limit."]
+    });
     p.clear_toasts(cx);
     // A failed fetch keeps the previous value.
     p.ws_do(cx, |ws, _, cx| ws.usage_result(String::new(), Err("socket closed".into()), cx));
-    p.expect(cx, "ACCT-006 a failed fetch keeps the previous numbers", |p, cx| p.button_now(cx).summary.as_deref() == Some("5h 51% · 7d 5%"));
+    p.expect(cx, "ACCT-006 a failed fetch keeps the previous numbers", |p, cx| {
+        p.button_now(cx).summary.as_deref() == Some("5h 51% · 7d 5%")
+    });
 
     // ── ACCT-002 "Add account…" in New agent ────────────────────────────────
     p.ws_do(cx, |ws, _, _| ws.usage.poll_override_ms = Some(1500));
@@ -202,7 +221,10 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let _ = m.is_some_and(|m| cx.update(|cx| m.update(cx, |m, cx| m.choose(ADD_ACCOUNT, cx))));
     p.wait(cx, 100).await;
     p.type_text(cx, ACCOUNT_NAME);
-    p.expect(cx, "ACCT-002 the typed name (non-ASCII, emoji) is in the field", |_, cx| d.read(cx).new_account.read(cx).value() == ACCOUNT_NAME);
+    p.expect(cx, "ACCT-002 the typed name (non-ASCII, emoji) is in the field", |_, cx| {
+        d.read(cx).new_account.read(cx).value() == ACCOUNT_NAME
+    });
+    p.shot(cx, "p2-m5-add-account.png").await;
     p.key(cx, "enter");
     p.until_long(cx, "ACCT-002 Enter creates it, selects it and opens 'Sign in: <name>'", |p, cx| {
         let sel = d.read(cx).account_id.clone();
@@ -213,7 +235,9 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     })
     .await;
     p.expect(cx, "ACCT-003 title 'Sign in: Công việc – ⌘ 🚀'", |p, cx| {
-        p.login(cx).is_some_and(|l| studio_core::accounts::login_dialog(None, &l.read(cx).account.name).title == format!("Sign in: {ACCOUNT_NAME}"))
+        p.login(cx).is_some_and(|l| {
+            studio_core::accounts::login_dialog(None, &l.read(cx).account.name).title == format!("Sign in: {ACCOUNT_NAME}")
+        })
     });
 
     // ── ACCT-003 the sign-in dialog, the fake login ─────────────────────────
@@ -226,7 +250,8 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         t.contains("CLAUDE_CONFIG_DIR=") && t.contains("auth login --claudeai")
     });
     p.expect(cx, "ACCT-003 the sign-in link is recognised (clickable row)", |p, cx| {
-        p.login(cx).is_some_and(|l| l.read(cx).screen.lock().unwrap().links().iter().any(|u| u.starts_with("https://claude.ai/oauth/authorize?")))
+        p.login(cx)
+            .is_some_and(|l| l.read(cx).screen.lock().unwrap().links().iter().any(|u| u.starts_with("https://claude.ai/oauth/authorize?")))
     });
     p.click_hit(cx, "login-code", false).await;
     p.type_text(cx, "abcdef");
@@ -234,6 +259,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "ACCT-003 a code without '#' warns 'That doesn't look like the whole code…'", |p, cx| {
         p.login(cx).is_some_and(|l| l.read(cx).code_state(cx).hint == Some(CODE_HINT))
     });
+    p.shot(cx, "p2-m5-login-hint.png").await;
     p.click_hit(cx, "login-send", false).await;
     p.until(cx, "ACCT-003 Send code still sends it; the login refuses it", |p, cx| p.term(cx).contains("OAuth error: Invalid code")).await;
     p.expect(cx, "ACCT-003 'Sent. The terminal says whether it worked.'; the field is empty", |p, cx| {
@@ -244,7 +270,8 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.click_hit(cx, "login-terminal", false).await;
     p.type_text(cx, "echo xin-chào");
     p.key(cx, "enter");
-    p.until(cx, "ACCT-003 keys typed in the terminal reach the shell (ê, à)", |p, cx| p.term(cx).lines().any(|l| l.trim() == "xin-chào")).await;
+    p.until(cx, "ACCT-003 keys typed in the terminal reach the shell (ê, à)", |p, cx| p.term(cx).lines().any(|l| l.trim() == "xin-chào"))
+        .await;
     p.key(cx, "escape");
     p.wait(cx, 100).await;
     p.expect(cx, "ACCT-003 Escape in the terminal closes neither dialog", |p, cx| p.login(cx).is_some() && p.agent_dlg(cx).is_some());
@@ -252,7 +279,9 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let run0 = cx.update(|cx| p.login(cx).map(|l| l.read(cx).run).unwrap_or(0));
     p.click_hit(cx, "login-restart", false).await;
     p.until(cx, "ACCT-003 Start again: a fresh terminal asks again", move |p, cx| {
-        p.login(cx).is_some_and(|l| l.read(cx).run == run0 + 1) && p.term(cx).contains("Paste code here") && !p.term(cx).contains("OAuth error")
+        p.login(cx).is_some_and(|l| l.read(cx).run == run0 + 1)
+            && p.term(cx).contains("Paste code here")
+            && !p.term(cx).contains("OAuth error")
     })
     .await;
     p.click_hit(cx, "login-code", false).await;
@@ -272,6 +301,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.key(cx, "enter");
     p.until(cx, "ACCT-003 Enter sends it: 'Login successful.'", |p, cx| p.term(cx).contains("Login successful.")).await;
     p.expect(cx, "ACCT-003 the code never shows in the terminal", |p, cx| !p.term(cx).contains("abc123"));
+    p.shot(cx, "p2-m5-signed-in.png").await;
     p.click_hit(cx, "login-done", false).await;
     p.until(cx, "ACCT-003 Done closes it and reloads the list: '<name> — <email>', 'Signed in as …', 'Sign in again'", |p, cx| {
         let pk = d.read(cx).picker();
@@ -280,6 +310,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             && pk.status.as_ref().is_some_and(|s| s.text == format!("Signed in as {FAKE_EMAIL}.") && s.button == "Sign in again" && !s.warn)
     })
     .await;
+    p.shot(cx, "p2-m5-picker.png").await;
     let clicked = p.click_hit(cx, "account-sign-in", false).await;
     p.check("ACCT-001 click 'Sign in again' (real click)", clicked, "not painted");
     p.until(cx, "ACCT-003 it opens the sign-in dialog again", |p, cx| p.login(cx).is_some()).await;
@@ -294,16 +325,24 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.until_long(cx, "AGENT-001 the agent is created on the account and its chat opens", |p, cx| {
         let ws = p.ws.read(cx);
         ws.chrome.agent_dialog.is_none()
-            && ws.selected.as_ref().and_then(|s| ws.sessions.iter().find(|m| &m.id == s)).is_some_and(|m| m.account_id.as_deref() == Some(acct_id.as_str()))
+            && ws
+                .selected
+                .as_ref()
+                .and_then(|s| ws.sessions.iter().find(|m| &m.id == s))
+                .is_some_and(|m| m.account_id.as_deref() == Some(acct_id.as_str()))
     })
     .await;
     let key = format!("#{}", cx.update(|cx| p.ws.read(cx).usage_target().account_id.clone()).unwrap_or_default());
     let k2 = key.clone();
-    p.until_long(cx, "ACCT-004 the usage item switches to the session's account: its email (from `claude auth status`), 'Usage —'", move |p, cx| {
-        let ws = p.ws.read(cx);
-        let b = p.button_now(cx);
-        ws.usage_target().key() == k2 && b.email.as_deref() == Some("nguyễn.th…@ví-dụ.example") && b.placeholder == Some("Usage —")
-    })
+    p.until_long(
+        cx,
+        "ACCT-004 the usage item switches to the session's account: its email (from `claude auth status`), 'Usage —'",
+        move |p, cx| {
+            let ws = p.ws.read(cx);
+            let b = p.button_now(cx);
+            ws.usage_target().key() == k2 && b.email.as_deref() == Some("nguyễn.th…@ví-dụ.example") && b.placeholder == Some("Usage —")
+        },
+    )
     .await;
     p.expect(cx, "ACCT-006 polled: the local login and the session's account", |p, cx| {
         let t: Vec<String> = p.ws.read(cx).usage.targets.iter().map(|t| t.key()).collect();
@@ -318,6 +357,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.toast_texts(cx) == vec![format!("Claude usage for {FAKE_EMAIL} has reached 77% of the 7-day limit.")]
     });
     p.expect(cx, "ACCT-004 its numbers in the item", |p, cx| p.button_now(cx).summary.as_deref() == Some("5h 20% · 7d 77%"));
+    p.shot(cx, "p2-m5-status-account.png").await;
     // Back to a local session: the local login's numbers.
     let plain = cx.update(|cx| p.named_sid(cx, crate::workspace::TEAM_PLAIN_RUNNING)).unwrap_or_default();
     p.ws_do(cx, move |ws, w, cx| ws.select(plain, w, cx));

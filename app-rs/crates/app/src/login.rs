@@ -58,7 +58,13 @@ pub struct LoginDialog {
 }
 
 impl LoginDialog {
-    pub fn new(client: Client, account: ClaudeAccount, env: Option<BTreeMap<String, String>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        client: Client,
+        account: ClaudeAccount,
+        env: Option<BTreeMap<String, String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let code = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 1).placeholder(logic::login_dialog(None, "").placeholder));
         let subs = vec![cx.subscribe(&code, |this, _, ev: &InputEvent, cx| {
             // Typing again clears "Sent." (Electron: setSent(false) on change).
@@ -131,7 +137,6 @@ impl LoginDialog {
         );
         match spawned {
             Ok(pty) => {
-                let _ = pty.write(format!("{command}\r").as_bytes());
                 self.pty = Some(Arc::new(pty));
             }
             Err(e) => {
@@ -139,6 +144,26 @@ impl LoginDialog {
                 return;
             }
         }
+        // The command is typed once the shell has drawn its prompt (typed ahead,
+        // the terminal would echo it twice), or after 2 s if it draws nothing.
+        let typed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let type_command = move |pty: Option<&Arc<Pty>>, typed: &std::sync::atomic::AtomicBool| {
+            if let Some(p) = pty {
+                if !typed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    let _ = p.write(format!("{command}\r").as_bytes());
+                }
+            }
+        };
+        let (tc, ty) = (type_command.clone(), typed.clone());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(2000)).await;
+            let _ = this.update(cx, |this, _| {
+                if this.run == run {
+                    tc(this.pty.as_ref(), &ty);
+                }
+            });
+        })
+        .detach();
         cx.spawn(async move |this, cx| {
             while let Some(first) = rx.next().await {
                 // Coalesce a burst of output into one redraw.
@@ -153,6 +178,7 @@ impl LoginDialog {
                         if this.run != run {
                             return false;
                         }
+                        type_command(this.pty.as_ref(), &typed);
                         if let Some(code) = exit {
                             this.exited = Some(code);
                         }
@@ -301,10 +327,8 @@ impl LoginDialog {
                 let pad = cursor.1.saturating_sub(chars.len());
                 let at = chars.get(cursor.1).map_or(" ".to_string(), |c| c.to_string());
                 let after: String = chars.iter().skip(cursor.1 + 1).collect();
-                row = row
-                    .child(format!("{before}{}", " ".repeat(pad)))
-                    .child(div().bg(rgb(TEXT)).text_color(rgb(BG)).child(at))
-                    .child(after);
+                row =
+                    row.child(format!("{before}{}", " ".repeat(pad))).child(div().bg(rgb(TEXT)).text_color(rgb(BG)).child(at)).child(after);
             } else {
                 row = row.child(if text.is_empty() { " ".to_string() } else { text });
             }
@@ -365,9 +389,11 @@ impl Render for LoginDialog {
             .on_action(|_: &crate::ToggleBoard, _, cx| cx.stop_propagation())
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(t.title))
             .child(div().text_size(px(12.)).text_color(rgb(DIM)).child(t.detail))
-            .children(self.error.clone().map(|e| {
-                div().px_2().py_1().rounded_md().bg(rgb(0x45273a)).text_size(px(12.)).text_color(rgb(RED)).child(e)
-            }))
+            .children(
+                self.error
+                    .clone()
+                    .map(|e| div().px_2().py_1().rounded_md().bg(rgb(0x45273a)).text_size(px(12.)).text_color(rgb(RED)).child(e)),
+            )
             .child(self.terminal(window, cx))
             .child(
                 div().flex().items_center().gap_2().child(code_box).child(
@@ -387,9 +413,11 @@ impl Render for LoginDialog {
                             .children(crate::roster::hit_el(self.hits.as_ref(), "login-restart".into()))
                             .on_click(cx.listener(|this, _, window, cx| this.restart(window, cx))),
                     )
-                    .child(button("login-done", "Done", ACCENT)
-                        .children(crate::roster::hit_el(self.hits.as_ref(), "login-done".into()))
-                        .on_click(cx.listener(|this, _, _, cx| this.done(cx)))),
+                    .child(
+                        button("login-done", "Done", ACCENT)
+                            .children(crate::roster::hit_el(self.hits.as_ref(), "login-done".into()))
+                            .on_click(cx.listener(|this, _, _, cx| this.done(cx))),
+                    ),
             )
     }
 }

@@ -1757,8 +1757,8 @@ impl Render for Workspace {
                     .children(roster),
             )
             .child(status_bar)
-            .children(usage_popover)
             .children(toasts)
+            .children(usage_popover)
             .children(modal)
             .children(menu)
     }
