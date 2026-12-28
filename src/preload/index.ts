@@ -115,6 +115,9 @@ const api = {
     ipcRenderer.invoke('app:reveal', entryPath),
   /** The app's version string (from the packaged app's package.json). */
   getVersion: (): Promise<Result<string>> => ipcRenderer.invoke('app:version'),
+  /** Write <userData>/electron-export.json (the renderer's persisted view
+   *  state, for the Rust app; docs/rewrite/ELECTRON-DATA.md). */
+  writeElectronExport: (json: string): Promise<Result<void>> => ipcRenderer.invoke('app:writeElectronExport', json),
   /** Upload files/folders into `destDir` on the project host. With `sourcePaths`
    *  (from a drag-drop) it uploads those directly; otherwise a native picker
    *  collects them. Resolves with how many top-level items were uploaded. */
