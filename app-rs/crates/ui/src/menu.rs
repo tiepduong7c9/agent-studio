@@ -29,6 +29,8 @@ pub enum MenuItem {
         icon: Option<&'static str>,
         enabled: bool,
         description: Option<SharedString>,
+        /// An animal face drawn as a small avatar before the label (Character submenu).
+        face: Option<&'static str>,
     },
     /// A non-clickable heading ("Permission mode").
     Label(SharedString),
@@ -43,7 +45,19 @@ pub enum MenuItem {
 
 impl MenuItem {
     pub fn action(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        MenuItem::Action { id: id.into(), label: label.into(), checked: false, icon: None, enabled: true, description: None }
+        MenuItem::Action { id: id.into(), label: label.into(), checked: false, icon: None, enabled: true, description: None, face: None }
+    }
+
+    pub fn face(mut self, animal: &'static str) -> Self {
+        if let MenuItem::Action { face, .. } = &mut self {
+            *face = Some(animal);
+        }
+        self
+    }
+
+    /// A submenu row.
+    pub fn submenu(label: impl Into<SharedString>, items: Vec<MenuItem>) -> Self {
+        MenuItem::Submenu { label: label.into(), items, start_open: false, active: false }
     }
 
     pub fn checked(mut self, on: bool) -> Self {
@@ -170,7 +184,7 @@ impl ContextMenu {
                 MenuItem::Label(l) => {
                     div().px_2().pt_1().pb(px(2.)).text_size(px(11.)).text_color(rgb(FAINT)).child(l.clone()).into_any_element()
                 }
-                MenuItem::Action { id, label, checked, icon: ic, enabled, description } => {
+                MenuItem::Action { id, label, checked, icon: ic, enabled, description, face } => {
                     let id2 = id.clone();
                     let enabled = *enabled;
                     div()
@@ -189,6 +203,7 @@ impl ContextMenu {
                                 .items_center()
                                 .gap_2()
                                 .when_some(*ic, |d, n| d.child(icon(n, px(13.), rgb(DIM))))
+                                .when_some(*face, |d, a| d.child(crate::avatar::still(a, 16.)))
                                 .child(div().flex_1().child(label.clone()))
                                 .when(*checked, |d| d.child(icon("check", px(12.), rgb(ACCENT)))),
                         )

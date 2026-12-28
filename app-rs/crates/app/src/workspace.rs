@@ -64,6 +64,8 @@ pub enum Msg {
     Agents(Vec<engine_client::api::AgentInfo>),
     /// AGENT-006: an agent's front chat (and the saved character to assign).
     AgentOpened(String, Option<String>),
+    /// P2-M2: look at the Electron app's data again now (the demo seed wrote it).
+    ElectronCheck,
 }
 
 pub struct Workspace {
@@ -108,6 +110,8 @@ pub struct Workspace {
     /// P2-M1: needs-you, characters, view prefs, motion.
     pub(crate) roster: crate::roster::Roster,
     _activation: gpui::Subscription,
+    /// P2-M2: the Electron data import.
+    pub(crate) import: crate::import::ImportCtl,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -180,15 +184,32 @@ impl Workspace {
         let (tx, mut rx) = unbounded::<Msg>();
         let client = s.client;
         let sessions_sub = watch_client(&client, &tx, 0);
+        // P2-M2 (PLAN D10): import the Electron app's data before the stores load.
+        let data_dir = match &s.sandbox {
+            Some(sb) => Some(sb.root.clone()),
+            None => app_data_dir(),
+        };
+        let import = crate::import::ImportCtl::startup(
+            data_dir.clone(),
+            crate::import::electron_dir(s.sandbox.as_ref().map(|sb| sb.root.as_path())),
+        );
         {
             let (c, t) = (client.clone(), tx.clone());
             let demo = s.demo;
             let cwd = s.sandbox.as_ref().map(|sb| sb.root.join("proj"));
+            let electron = import.electron.clone();
             bg_spawn(cx, move || {
                 if demo {
                     if let Some(cwd) = cwd {
                         if let Some(sid) = seed_demo(&c, &cwd) {
                             let _ = t.unbounded_send(Msg::Select(sid));
+                        }
+                        // The Electron app's data for the team (written after the
+                        // agents exist, so the import has their ids).
+                        if let Some(dir) = electron {
+                            if seed_electron_export(&c, &dir) {
+                                let _ = t.unbounded_send(Msg::ElectronCheck);
+                            }
                         }
                         if real_shape_demo() {
                             seed_real_shape(&c, &cwd);
@@ -261,17 +282,13 @@ impl Workspace {
             Some(sb) => Some(sb.root.join("agent-studio.bookmarks.json")),
             None => app_data_dir().map(|d| d.join("agent-studio.bookmarks.json")),
         };
-        let data_dir = match &s.sandbox {
-            Some(sb) => Some(sb.root.clone()),
-            None => app_data_dir(),
-        };
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = window.is_window_active();
         let activation = cx.observe_window_activation(window, |this, window, cx| this.roster_on_focus(window.is_window_active(), cx));
         let bookmarks =
             bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| BookmarkStore::from_json(&s)).unwrap_or_default();
 
-        Workspace {
+        let mut ws = Workspace {
             client,
             client_gen: 0,
             connector: s.connector,
@@ -302,7 +319,10 @@ impl Workspace {
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
             roster,
             _activation: activation,
-        }
+            import,
+        };
+        ws.start_import_poll(cx);
+        ws
     }
 
     /// Update the open's load trace, if one is running; redraw the thread when
@@ -485,6 +505,19 @@ impl Workspace {
         let list = self.selected.as_deref().map(|s| self.bookmarks.get(s).to_vec()).unwrap_or_default();
         let items = self.thread.thread_items();
         self.thread_view.update(cx, |tv, cx| tv.set_bookmarks(list, items, cx));
+    }
+
+    /// After an Electron import rewrote the bookmarks file.
+    pub(crate) fn reload_bookmarks(&mut self, text: Option<String>, cx: &mut Context<Self>) {
+        if let Some(t) = text {
+            self.bookmarks = BookmarkStore::from_json(&t);
+            self.push_bookmarks(cx);
+        }
+    }
+
+    /// After an Electron import rewrote the recent commands.
+    pub(crate) fn set_recent_commands(&mut self, r: studio_core::composer::RecentCommands, cx: &mut Context<Self>) {
+        self.composer.update(cx, |c, _| c.set_recent(r));
     }
 
     fn save_bookmarks(&self) {
@@ -888,6 +921,7 @@ impl Workspace {
             Msg::Error(e) => self.status = Some(e),
             Msg::Agents(list) => self.roster_set_agents(list),
             Msg::AgentOpened(sid, character) => self.agent_opened(sid, character, window, cx),
+            Msg::ElectronCheck => self.electron_check(false, cx),
             // The demo's default session, unless one was asked for by name.
             Msg::Select(sid) if !self.named => self.select(sid, window, cx),
             Msg::Select(_) => {}
@@ -1406,6 +1440,49 @@ fn seed_team(c: &Client, cwd: &str) {
         ready(&m.id);
         let _ = c.prompt_text(&m.id, "slow");
     }
+}
+
+/// P2-M2 demo: the character the seeded Electron export gives the plain running session.
+pub const ELECTRON_CHARACTER: &str = "Scout";
+/// …and the face it gives Mia (her interim face would be another).
+pub const ELECTRON_MIA_LOOK: &str = "panda";
+
+/// P2-M2 demo: what an Electron app with this team would have exported
+/// (`<sandbox>/electron-userdata/electron-export.json`, docs/rewrite/ELECTRON-DATA.md):
+/// Mia's character (her face, linked to her agent), "Scout" on the plain
+/// running session, a pin and a tag. Never written outside the sandbox.
+fn seed_electron_export(c: &Client, dir: &Path) -> bool {
+    let Ok(agents) = c.list_agents() else { return false };
+    let Some(mia) = agents.iter().find(|a| a.name == TEAM_AGENT) else { return false };
+    let sessions = c.list_sessions().unwrap_or_default();
+    let plain = sessions.iter().find(|m| m.name == TEAM_PLAIN_RUNNING).map(|m| m.id.clone()).unwrap_or_default();
+    let mut assignments = serde_json::Map::new();
+    if let Some(front) = &mia.front_sid {
+        assignments.insert(front.clone(), json!("electron-mia"));
+    }
+    assignments.insert(plain.clone(), json!("electron-scout"));
+    let characters = json!({ "state": { "characters": [
+        { "id": "electron-mia", "name": TEAM_AGENT, "role": "Release", "look": ELECTRON_MIA_LOOK, "agent": { "id": mia.id, "host": null } },
+        { "id": "electron-scout", "name": ELECTRON_CHARACTER, "role": "Watches CI", "look": "fox" },
+    ], "assignments": assignments }, "version": 3 });
+    let prefs = json!({ "state": { "pinnedSessions": { plain.clone(): true }, "sessionTag": { plain: "bug" } }, "version": 2 });
+    let export = json!({
+        "format": studio_core::electron_data::EXPORT_FORMAT,
+        "version": 1,
+        "exportedAt": "2026-12-28T00:00:00.000Z",
+        "appVersion": "0.6.6",
+        "localStorage": {
+            "studio.colorTheme": "dark-modern",
+            "agent-studio.view-prefs": prefs.to_string(),
+            "agent-studio.tags": json!({ "state": { "tags": [{ "id": "bug", "label": "Bug", "color": "red" }] }, "version": 1 }).to_string(),
+            "agent-studio.characters": characters.to_string(),
+            "agent-studio.captures": null,
+            "agent-studio.recent-commands": json!({ "state": { "recent": ["review"] }, "version": 0 }).to_string(),
+            "agent-studio.bookmarks": null,
+        },
+    });
+    let _ = std::fs::create_dir_all(dir);
+    std::fs::write(dir.join(studio_core::electron_data::EXPORT_FILE), serde_json::to_string_pretty(&export).unwrap_or_default()).is_ok()
 }
 
 /// The name of the real-shape demo's big session (stress probe).

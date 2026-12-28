@@ -60,6 +60,15 @@ icons!(
     "panel-right",
     "square-kanban",
     "arrow-up",
+    // P2-M2: gear menu, agent / characters dialogs.
+    "settings",
+    "dices",
+    "users",
+    "square",
+    "square-check",
+    "folder-plus",
+    "lock",
+    "refresh-cw",
 );
 
 macro_rules! animals {

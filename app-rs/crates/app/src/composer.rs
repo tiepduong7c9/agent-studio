@@ -158,6 +158,11 @@ impl Composer {
     }
 
     /// Forget drafts of sessions that are gone.
+    /// The recent commands, replaced (an Electron import rewrote them).
+    pub fn set_recent(&mut self, r: RecentCommands) {
+        self.recent = r;
+    }
+
     pub fn prune_drafts(&mut self, live: &HashSet<String>) {
         self.drafts.prune(live);
     }

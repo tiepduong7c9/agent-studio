@@ -12,16 +12,19 @@
 //! Env: AGENT_STUDIO_ENGINE_DIR + AGENT_STUDIO_NODE (another engine folder and
 //! its Node), AGENT_STUDIO_ELECTRON_APP (an Agent Studio.app elsewhere).
 
+mod agents;
 mod bench;
 mod chrome;
 mod composer;
 mod images;
+mod import;
 mod load_trace;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod roster;
 mod startup_error;
+mod team;
 mod thread_view;
 mod workspace;
 
@@ -147,6 +150,16 @@ fn screenshot_after_delay(cx: &mut App) {
                             }
                             ws.update(cx, |ws, cx| ws.demo_p2(&mode, window, cx))
                         });
+                        redraw(w, cx)
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                }
+            }
+            // P2-M2: AGENT_STUDIO_SCREENSHOT_P2M2=new-agent|settings|delete|characters|char-menu|gear|about.
+            if let Ok(mode) = std::env::var("AGENT_STUDIO_SCREENSHOT_P2M2") {
+                for _ in 0..8 {
+                    cx.update(|cx| {
+                        let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_p2m2(&mode, window, cx)));
                         redraw(w, cx)
                     });
                     cx.background_executor().timer(std::time::Duration::from_millis(250)).await;

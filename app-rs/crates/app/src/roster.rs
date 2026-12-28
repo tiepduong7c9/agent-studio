@@ -50,6 +50,9 @@ pub struct Roster {
     /// The window has focus.
     pub focused: bool,
     pub reduced_motion: bool,
+    /// The P2-M1 behaviour (keep moving in the background), for the CPU
+    /// comparison (`AGENT_STUDIO_ANIMATE_UNFOCUSED=1`, probes only).
+    pub animate_unfocused: bool,
     motion_start: HashMap<String, (Motion, Instant)>,
     ticking: bool,
     /// Something animated was drawn in the last frame.
@@ -90,6 +93,7 @@ impl Roster {
             prefs_gen: 0,
             focused: true,
             reduced_motion: host::motion::reduced_motion(),
+            animate_unfocused: std::env::var_os("AGENT_STUDIO_ANIMATE_UNFOCUSED").is_some(),
             motion_start: HashMap::new(),
             ticking: false,
             animating: false,
@@ -104,13 +108,21 @@ impl Roster {
         }
     }
 
-    /// The face's transform for `sid` doing `motion` now (still under reduced motion).
+    /// Avatars move only with the window focused (D12: paused in the
+    /// background — GPUI has no occlusion signal, and a hidden, minimized or
+    /// covered window isn't the active one) and without reduced motion.
+    pub fn moving(&self) -> bool {
+        !self.reduced_motion && (self.focused || self.animate_unfocused)
+    }
+
+    /// The face's transform for `sid` doing `motion` now (still under reduced
+    /// motion and while the window is in the background).
     pub fn frame_for(&mut self, sid: &str, motion: Option<Motion>) -> Frame {
         let Some(m) = motion else {
             self.motion_start.remove(sid);
             return STILL;
         };
-        if self.reduced_motion {
+        if !self.moving() {
             return STILL;
         }
         let start = match self.motion_start.get(sid) {
@@ -129,7 +141,7 @@ impl Roster {
     }
 
     fn pulse(&mut self) -> Option<u64> {
-        if self.reduced_motion {
+        if !self.moving() {
             return None;
         }
         self.animating = true;
@@ -137,7 +149,7 @@ impl Roster {
     }
 
     /// Rebuild the effective characters: saved + interim agent faces, adoption.
-    fn rebuild_chars(&mut self, sessions: &[engine_client::SessionMeta]) {
+    pub(crate) fn rebuild_chars(&mut self, sessions: &[engine_client::SessionMeta]) {
         let faces: Vec<AgentFace> = self.agents.iter().map(|a| AgentFace { id: &a.id, name: &a.name, role: &a.role, host: None }).collect();
         let mut chars = self.store.clone();
         chars.characters.extend(interim_agent_characters(&self.store, &faces));
@@ -169,9 +181,17 @@ impl Roster {
         None
     }
 
-    fn save_store(&self) {
+    pub(crate) fn save_store(&self) {
         if let Some(p) = &self.store_path {
             write_atomic(p, &self.store.to_json());
+        }
+    }
+
+    /// Write the view prefs now (cancels a pending debounced write).
+    pub(crate) fn save_prefs_now(&mut self) {
+        self.prefs_gen += 1;
+        if let Some(p) = &self.prefs_path {
+            write_atomic(p, &self.prefs.to_json());
         }
     }
 }
@@ -356,6 +376,18 @@ impl Workspace {
         self.refresh_agents(cx);
         self.named = true;
         self.select(sid, window, cx);
+    }
+
+    /// The characters store changed (a dialog, the Character submenu, an import):
+    /// save it and rebuild what the views use.
+    pub(crate) fn roster_store_changed(&mut self, cx: &mut Context<Self>) {
+        self.roster.save_store();
+        self.roster.rebuild_chars(&self.sessions);
+        cx.notify();
+    }
+
+    pub(crate) fn flush_prefs_now(&mut self) {
+        self.roster.save_prefs_now();
     }
 
     pub(crate) fn toggle_roster(&mut self, cx: &mut Context<Self>) {
@@ -734,7 +766,24 @@ impl Workspace {
         if model.empty {
             list = list.child(div().px_2().py(px(10.)).text_size(px(12.)).text_color(rgb(DIM)).child("Nothing waiting on you."));
         }
-        list = list.child(group_head("Team", Some(model.team_count), DIM, 14.));
+        // ROSTER-005: "+" on the Team header starts New agent (AGENT-001).
+        let add_agent = div()
+            .id("team-add")
+            .relative()
+            .children(self.roster.hit("team-add".into()))
+            .ml_auto()
+            .mr_1()
+            .size(px(18.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(SURFACE)))
+            .tooltip(tip("New agent".into()))
+            .child(icon("plus", px(13.), rgb(DIM)))
+            .on_click(cx.listener(|this, _, window, cx| this.open_new_agent(window, cx)));
+        list = list.child(group_head("Team", Some(model.team_count), DIM, 14.).child(add_agent));
         for (i, g) in model.team.iter().enumerate() {
             list = list.child(self.render_group(g, i > 0, window, cx));
         }
@@ -837,6 +886,7 @@ impl Workspace {
             }
             HeadView::Agent { name, text, tooltip } => {
                 let ch = c.clone();
+                let agent_id = c.agent.as_ref().map(|a| a.id.clone());
                 d = d.child(
                     row_shell(SharedString::from(format!("agent-{}", g.character_id)), false)
                         .children(self.roster.hit(format!("agent-{}", g.character_id)))
@@ -850,7 +900,17 @@ impl Workspace {
                                 .child(div().truncate().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(name.clone()))
                                 .child(div().text_size(px(11.)).text_color(rgb(DIM)).child(text.clone())),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_agent(&ch, cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_agent(&ch, cx)))
+                        // AGENT-004 / AGENT-005 from a not-running agent's row (ROSTER-007's menu, P2-M2 part).
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                if let Some(id) = agent_id.clone() {
+                                    this.open_agent_row_menu(id, ev.position, window, cx);
+                                }
+                            }),
+                        ),
                 );
             }
             HeadView::Label { name, text } => {

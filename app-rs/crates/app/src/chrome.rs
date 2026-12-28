@@ -17,7 +17,7 @@ use std::time::Duration;
 use studio_core::new_session::TargetAction;
 use studio_core::session::{connection_banner, host_label, pill_status, project_label, EngineStatus, Lane};
 use ui::assets::icon;
-use ui::menu::{MenuEvent, MenuItem, OpenMenu};
+use ui::menu::{MenuEvent, OpenMenu};
 use ui::theme::*;
 
 gpui::actions!(dialog, [DialogCancel, DialogConfirm]);
@@ -61,6 +61,8 @@ pub enum Dialog {
     Details { title: String, text: String },
     /// UI-004: title, input (name before the extension preselected), Cancel / submit.
     Prompt { title: String, submit: String, input: Entity<TextareaState>, action: DialogAction, _sub: Subscription },
+    /// UI-006: gear menu → About (plus where the imported Electron data came from).
+    About { source: Option<String> },
 }
 
 /// Where an inline rename edits the title (SESS-007: the pill, a roster row
@@ -110,6 +112,11 @@ pub struct Chrome {
     _palette_sub: Option<Subscription>,
     /// The last value a prompt dialog submitted (probe).
     pub last_prompt: Option<String>,
+    /// P2-M2 dialogs (`agents.rs`), drawn above the others in this order:
+    /// delete confirmation, new agent / agent settings, characters.
+    pub agent_dialog: Option<(Entity<crate::agents::AgentDialog>, Subscription)>,
+    pub delete_dialog: Option<(Entity<crate::agents::DeleteAgentDialog>, Subscription)>,
+    pub characters: Option<(Entity<crate::agents::CharactersDialog>, Subscription)>,
 }
 
 pub const TOAST_MS: u64 = 12_000;
@@ -155,14 +162,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let busy = self.chrome.busy.contains_key(&sid);
-        let items = vec![
-            MenuItem::action("rename", "Rename").icon("pencil"),
-            MenuItem::action("regenerate", "Regenerate title").enabled(!busy),
-            MenuItem::action("restart", "Restart session").enabled(!busy),
-            MenuItem::Separator,
-            MenuItem::action("delete", "Delete Session").icon("trash"),
-        ];
+        // SESS-006 as of P2-M2: Character ▸, Agent settings…, Delete agent…,
+        // Rename, Regenerate, Restart, Delete (pins / unread / tags / controller later).
+        let items = self.session_menu_items(&sid);
         let tag = format!("{}:{sid}", origin.tag());
         self.chrome.menu = Some(OpenMenu::new(items, at, tag, window, cx, |this: &mut Self, tag, ev, window, cx| {
             this.chrome.menu = None;
@@ -181,6 +183,10 @@ impl Workspace {
     }
 
     pub(crate) fn session_menu_action_at(&mut self, sid: String, id: &str, origin: RenameAt, window: &mut Window, cx: &mut Context<Self>) {
+        if self.team_menu_action(&sid, id, window, cx) {
+            cx.notify();
+            return;
+        }
         match id {
             "rename" => self.start_rename_at(sid, origin, window, cx),
             "regenerate" => self.regenerate_title(sid, cx),
@@ -332,6 +338,7 @@ impl Workspace {
     /// (WIN-007) and "More actions"; "Agent Studio" with no session on screen.
     pub(crate) fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let toggle = self.render_roster_toggle(cx);
+        let gear = self.render_gear(cx);
         let Some(m) = self.selected_meta_pub().cloned() else {
             return div()
                 .flex()
@@ -343,7 +350,7 @@ impl Workspace {
                 .border_color(rgb(SURFACE))
                 .child(div().flex_1())
                 .child(div().text_color(rgb(DIM)).child("Agent Studio"))
-                .child(div().flex_1().flex().justify_end().child(toggle))
+                .child(div().flex_1().flex().justify_end().items_center().gap_1().child(gear).child(toggle))
                 .into_any_element();
         };
         let busy = self.chrome.busy.get(&m.id).copied();
@@ -445,7 +452,7 @@ impl Workspace {
             .border_color(rgb(SURFACE))
             .child(div().flex_1())
             .child(pill)
-            .child(div().flex_1().flex().justify_end().items_center().gap_1().child(toggle).child(more))
+            .child(div().flex_1().flex().justify_end().items_center().gap_1().child(gear).child(toggle).child(more))
             .into_any_element()
     }
 
@@ -542,7 +549,7 @@ impl Workspace {
                 .border_1()
                 .border_color(rgb(color))
                 .shadow_lg()
-                .child(div().flex_1().text_size(px(12.5)).child(t.text.clone()))
+                .child(div().flex_1().min_w_0().text_size(px(12.5)).child(t.text.clone()))
                 .when_some(details, |d, (title, text)| {
                     d.child(crate::workspace::button(SharedString::from(format!("toast-details-{id}")), "Details", TEXT).on_click(
                         cx.listener(move |this, _, _, cx| {
@@ -563,6 +570,9 @@ impl Workspace {
 
     /// The modal layer: palette or dialog.
     pub(crate) fn render_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if let Some(m) = self.render_team_modal(cx) {
+            return Some(m);
+        }
         if let Some(p) = &self.chrome.palette {
             return Some(
                 div()
@@ -614,6 +624,23 @@ impl Workspace {
                     crate::workspace::button("dlg-ok", "OK", ACCENT).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                 ))
                 .into_any_element(),
+            Dialog::About { source } => {
+                let a = studio_core::agents::about(Some(env!("CARGO_PKG_VERSION")));
+                div()
+                    .id("about-dialog")
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(a.title))
+                    .child(div().text_size(px(12.5)).text_color(rgb(DIM)).child(format!("{} (Rust app)", a.version)))
+                    .child(div().text_size(px(12.5)).child(a.detail))
+                    .child(div().text_size(px(11.5)).text_color(rgb(DIM)).child(a.credits))
+                    .when_some(source.clone(), |d, s| d.child(div().text_size(px(11.)).text_color(rgb(FAINT)).child(s)))
+                    .child(div().flex().justify_end().child(
+                        crate::workspace::button("dlg-ok", "OK", ACCENT).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
+                    ))
+                    .into_any_element()
+            }
             Dialog::Details { title, text } => div()
                 .flex()
                 .flex_col()
