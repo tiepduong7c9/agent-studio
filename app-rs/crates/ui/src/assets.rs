@@ -69,6 +69,9 @@ icons!(
     "folder-plus",
     "lock",
     "refresh-cw",
+    // P2-M3: controller badge, task-update cards.
+    "network",
+    "list-checks",
 );
 
 macro_rules! animals {

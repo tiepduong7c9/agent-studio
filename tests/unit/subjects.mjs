@@ -36,6 +36,8 @@ import * as roster from './roster.mjs';
 import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
 import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
 import * as agents from './agents.mjs';
+import * as taskCards from './task-cards.mjs';
+import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
@@ -115,6 +117,12 @@ export const SUBJECTS = {
   },
   'app-messages.json': {
     parseAppMessage: ([text, meta]) => parseAppMessage(text, meta),
+    appMessageView: ([text, meta]) => taskCards.appMessageView(parseAppMessage(text, meta)),
+    taskSession: ([sessions, chatSid, taskId]) => taskCards.taskSession(sessions, chatSid, taskId),
+  },
+  // Async: the runner awaits it (tests/unit/studio-tools.mjs).
+  'studio-tools.json': {
+    runStudio: ([world, req]) => runStudio(world, req),
   },
   'build-thread.json': {
     buildThread: ([events]) => buildThread(events),

@@ -247,14 +247,153 @@ const nA = makeTaskNotice({ taskId: 'team-rrss', title: 'Team: sort by recent', 
 const nB = makeTaskNotice({ taskId: 'pub-1x2y', title: 'Publish', status: 'waiting', turn: turn('', { pending: ['Waiting for the user to approve: Bash npm publish'] }) });
 const nC = makeTaskNotice({ taskId: 'bad-9', title: 'Bad', status: 'done', turn: turn('x'.repeat(5000), { error: 'Internal error', interrupted: true }) });
 const block = noticesBlock([nA, nB, nC]);
+// P2-M3: non-ASCII titles/replies/steps, more steps than listed, a cut reply,
+// an exited task, and the legacy text format (header ending in " Latest:").
+const longSteps = Array.from({ length: 11 }, (_, i) => ({ title: `Bước ${i + 1}: đọc tệp – ⌘K 🚀`, status: i === 10 ? 'in_progress' : i === 9 ? 'cancelled' : 'completed' }));
+const nD = makeTaskNotice({ taskId: 'viet-7a', title: 'Sửa lỗi “Đăng nhập” – ⌘K 🚀', status: 'done', turn: turn(`## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\n${'Dòng dài tiếng Việt có dấu – ổn định. '.repeat(160)}`, { steps: longSteps }) });
+const nE = makeTaskNotice({ taskId: 'gone-3', title: 'Dọn dẹp', status: 'exited', turn: null });
+const blockVi = noticesBlock([nD, nE]);
+const legacy = [
+  '[Agent Studio] Task old-1 ("Cũ – legacy 🧪") finished its turn. Latest:',
+  'Assistant: First part',
+  '  • Read src/app.ts (completed)',
+  '  • Bash npm test (failed)',
+  'Assistant: Kết quả: xong 🎉',
+  'second line',
+  '… [120 characters omitted] …',
+  'the tail of the reply – còn lại',
+  'Waiting for the user to approve: Bash rm -rf build',
+  'Error: boom',
+  '(turn interrupted)',
+].join('\n');
+const tasksMeta = [
+  meta('front', { agentId: 'mia-1' }),
+  meta('t-a', { agentId: 'mia-1', agentTask: 'team-rrss' }),
+  meta('t-other', { agentId: 'bob-2', agentTask: 'pub-1x2y' }),
+  meta('t-b', { agentId: 'mia-1', agentTask: 'pub-1x2y' }),
+  meta('plain'),
+];
 const app = {
-  description: 'Prompts the app/engine sends into a chat (src/renderer/src/acp/app-messages.ts). Text starting "[Agent Studio]" is an app message: task notices parse into task-update cards (from _meta.agentStudio.notices when present, else from the text), anything else is a system note. Inputs were produced by engine/src/acp/task-notice.ts.',
+  description: 'Prompts the app/engine sends into a chat (src/renderer/src/acp/app-messages.ts). Text starting "[Agent Studio]" is an app message: task notices parse into task-update cards (from _meta.agentStudio.notices when present, else from the text), anything else is a system note. Inputs were produced by engine/src/acp/task-notice.ts. appMessageView = what AppMessageCard.tsx draws for parseAppMessage(text, meta) (transcribed in tests/unit/task-cards.mjs; numbers formatted en-US); taskSession = its useTaskSession(sessions, chatSid, taskId) → the sid "Open task" opens, or null (no button).',
   cases: [
     ['parseAppMessage', 'a user prompt', ['Please sort the team section']],
     ['parseAppMessage', 'system note', ['[Agent Studio] This conversation is getting long, so it will be restarted after this turn.']],
     ['parseAppMessage', 'notices via _meta', [block.text, block._meta]],
     ['parseAppMessage', 'notices via text only', [block.text]],
     ['parseAppMessage', 'single notice text (wait_for_task result form)', [`[Agent Studio] ${taskNoticeText(nA)}`]],
+    ['parseAppMessage', 'non-ASCII notices via _meta (cut reply, 11 steps, exited)', [blockVi.text, blockVi._meta]],
+    ['parseAppMessage', 'non-ASCII notices via text only', [blockVi.text]],
+    ['parseAppMessage', 'legacy text format', [legacy]],
+    ['parseAppMessage', 'header not at the start → system note', ['[Agent Studio] Note first.\n\nTask x-1 ("X") finished its turn.']],
+    ['parseAppMessage', 'bad _meta notice → parsed from the text', [`[Agent Studio] ${taskNoticeText(nA)}`, { agentStudio: { notices: [{ kind: 'task', taskId: 7 }] } }]],
+    ['parseAppMessage', '_meta notices win even without the prefix', ['Nothing to see', block._meta]],
+    ['parseAppMessage', 'empty _meta notices → text', ['[Agent Studio] Xin chào – tiếng Việt 👋', { agentStudio: { notices: [] } }]],
+    ['appMessageView', 'cards via _meta', [block.text, block._meta]],
+    ['appMessageView', 'non-ASCII cards via _meta', [blockVi.text, blockVi._meta]],
+    ['appMessageView', 'non-ASCII cards via text', [blockVi.text]],
+    ['appMessageView', 'legacy cards', [legacy]],
+    ['appMessageView', 'system line', ['[Agent Studio] Phiên này sẽ khởi động lại – ⌘R']],
+    ['appMessageView', 'a user prompt', ['Hello']],
+    ['taskSession', 'same agent as the chat', [tasksMeta, 'front', 'pub-1x2y']],
+    ['taskSession', 'first task of that id when the chat has no agent', [tasksMeta, 'plain', 'pub-1x2y']],
+    ['taskSession', 'unknown chat: any agent', [tasksMeta, 'nope', 'team-rrss']],
+    ['taskSession', 'unknown task → no button', [tasksMeta, 'front', 'zzz-0']],
+    ['taskSession', 'task of another agent only → no button', [[meta('front', { agentId: 'mia-1' }), meta('t-other', { agentId: 'bob-2', agentTask: 'pub-1x2y' })], 'front', 'pub-1x2y']],
+  ],
+};
+
+// ── agent-studio MCP tools (studio relay) ────────────────────────────────────
+// World and result shapes: tests/unit/studio-tools.mjs.
+const sm = (id, extra = {}) => meta(id, { name: `Phiên ${id}`, cwd: `/Users/me/dự-án/${id}`, claudeStatus: 'idle', ...extra });
+const studioSessions = [
+  sm('ctrl', { controller: true, name: 'Điều phối – ⌘' }),
+  sm('busy', { claudeStatus: 'working' }),
+  sm('wait', { claudeStatus: 'waiting' }),
+  sm('gone', { status: 'exited' }),
+  sm('sched', { schedule: sched }),
+  sm('idle'),
+  sm('remote', { host: 'me@vm1', name: 'Remote 🚀' }),
+  sm('rctl', { host: 'me@vm1', controller: true }),
+];
+const userEv = (seq, text) => ({ type: 'acp_user', seq, blocks: [{ type: 'text', text }] });
+const chunk = (seq, text) => ({ type: 'acp_update', seq, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } });
+const toolEv = (seq, toolCallId, title, status, upd = false) => ({ type: 'acp_update', seq, update: { sessionUpdate: upd ? 'tool_call_update' : 'tool_call', toolCallId, ...(title ? { title } : {}), ...(status ? { status } : {}) } });
+const longVi = 'Một đoạn rất dài – tiếng Việt có dấu. '.repeat(150);
+const history = [
+  userEv(1, 'Sửa lỗi đăng nhập ⌘K'),
+  chunk(2, 'Tôi sẽ đọc '),
+  chunk(3, 'mã trước.'),
+  toolEv(4, 'tc1', 'Read src/login.ts', 'pending'),
+  toolEv(5, 'tc1', null, 'completed', true),
+  chunk(6, 'Đã sửa ✅'),
+  toolEv(7, 'tc2', 'Bash npm test', 'in_progress'),
+  toolEv(8, 'tc2', 'Bash npm test -- --run', 'failed', true),
+  { type: 'acp_error', seq: 9, message: 'Internal error' },
+  { type: 'acp_stop', seq: 10, stopReason: 'end_turn' },
+  userEv(11, longVi),
+  chunk(12, longVi),
+  { type: 'acp_stop', seq: 13, stopReason: 'cancelled' },
+  userEv(14, 'Xoá thư mục build?'),
+  { type: 'acp_permission', seq: 15, requestId: 'p1', request: { toolCall: { title: 'Bash rm -rf build' }, options: [{ optionId: 'allow', name: 'Allow' }, { optionId: 'reject', name: 'Reject' }] } },
+  { type: 'acp_permission', seq: 16, requestId: 'p0', resolved: 'allow', request: { toolCall: { title: 'old' } } },
+  { type: 'acp_elicitation', seq: 17, requestId: 'e1', request: { message: 'Chọn môi trường?' } },
+  { type: 'acp_elicitation', seq: 18, requestId: 'e2', request: {} },
+];
+const W = (extra = {}) => ({ sessions: studioSessions, hostKeys: ['local', 'ssh:me@vm1'], snapshots: { idle: history }, ...extra });
+const R = (tool, args = {}, callerSid = 'ctrl') => ({ id: 'r1', callerSid, tool, args });
+const stat = (claudeStatus) => ({ type: 'acp_status', claudeStatus });
+const studio = {
+  description: 'The agent-studio MCP tools the app answers for the controller session (src/main/studio-tools.ts createStudioTools), run against a fake world: see tests/unit/studio-tools.mjs for the world (sessions, hostKeys, snapshots, onPrompt, onWatch, created, fail) and result ({result: {text, isError?}, calls}) shapes. args = [world, request]. Text lengths and clipping count UTF-16 code units, as JS does.',
+  cases: [
+    ['runStudio', 'unknown tool', [W(), R('rm_rf')]],
+    ['runStudio', 'caller is not the controller', [W(), R('list_sessions', {}, 'idle')]],
+    ['runStudio', 'caller unknown', [W(), R('list_sessions', {}, 'nope')]],
+    ['runStudio', 'a remote controller is refused', [W(), R('list_sessions', {}, 'rctl')]],
+    ['runStudio', 'list_sessions: everything', [W(), R('list_sessions')]],
+    ['runStudio', 'list_sessions: lanes', [W(), R('list_sessions', { status: ['needs_you', 'running'] })]],
+    ['runStudio', 'list_sessions: one host', [W(), R('list_sessions', { host: 'me@vm1' })]],
+    ['runStudio', 'list_sessions: local, scheduled', [W(), R('list_sessions', { host: 'local', status: ['scheduled'] })]],
+    ['runStudio', 'list_sessions: none match', [W({ hostKeys: ['local'] }), R('list_sessions', { host: 'ssh:other@x' })]],
+    ['runStudio', 'list_sessions: the list fails', [W({ fail: { list: 'socket closed' } }), R('list_sessions')]],
+    ['runStudio', 'read_session: unknown', [W(), R('read_session', { session_id: 'zzz' })]],
+    ['runStudio', 'read_session: default 3 turns', [W(), R('read_session', { session_id: 'idle' })]],
+    ['runStudio', 'read_session: 1 turn', [W(), R('read_session', { session_id: 'idle', turns: 1 })]],
+    ['runStudio', 'read_session: 2.5 turns rounds to 3', [W(), R('read_session', { session_id: 'idle', turns: 2.5 })]],
+    ['runStudio', 'read_session: no conversation (50 turns caps at 20)', [W(), R('read_session', { session_id: 'busy', turns: 50 })]],
+    ['runStudio', 'read_session: snapshot fails', [W({ fail: { snapshot: 'boom – lỗi' } }), R('read_session', { session_id: 'idle' })]],
+    ['runStudio', 'send_prompt: unknown', [W(), R('send_prompt', { session_id: 'zzz', message: 'hi' })]],
+    ['runStudio', 'send_prompt: own session', [W(), R('send_prompt', { session_id: 'ctrl', message: 'hi' })]],
+    ['runStudio', 'send_prompt: empty message', [W(), R('send_prompt', { session_id: 'idle', message: '  ' })]],
+    ['runStudio', 'send_prompt: mid-turn', [W(), R('send_prompt', { session_id: 'busy', message: 'hi' })]],
+    ['runStudio', 'send_prompt: waiting on the user', [W(), R('send_prompt', { session_id: 'wait', message: 'hi' })]],
+    ['runStudio', 'send_prompt: sent', [W(), R('send_prompt', { session_id: 'idle', message: 'Chào bạn – say hi 👋' })]],
+    ['runStudio', 'send_prompt: wait → finished', [W({ onPrompt: { idle: [stat('working'), chunk(30, 'Xin chào 👋'), stat('idle')] } }), R('send_prompt', { session_id: 'idle', message: 'say hi', wait: true })]],
+    ['runStudio', 'send_prompt: wait → needs approval', [W({ onPrompt: { idle: [stat('working'), { type: 'acp_permission', seq: 31, requestId: 'p9', request: { toolCall: { title: 'Bash ls' }, options: [] } }] } }), R('send_prompt', { session_id: 'idle', message: 'ls', wait: true })]],
+    ['runStudio', 'send_prompt: wait → status waiting', [W({ onPrompt: { idle: [stat('working'), stat('waiting')] } }), R('send_prompt', { session_id: 'idle', message: 'ls', wait: true })]],
+    ['runStudio', 'send_prompt: wait → exited', [W({ onPrompt: { idle: [stat('working'), { type: 'exit', code: 1 }] } }), R('send_prompt', { session_id: 'idle', message: 'crash', wait: true })]],
+    ['runStudio', 'send_prompt: wait → stop then idle', [W({ onPrompt: { idle: [chunk(30, 'ok'), { type: 'acp_stop', seq: 31, stopReason: 'end_turn' }, stat('idle')] } }), R('send_prompt', { session_id: 'idle', message: 'go', wait: true })]],
+    ['runStudio', 'send_prompt: wait → still working after 1s', [W({ onPrompt: { idle: [stat('working'), chunk(30, 'đang làm…')] } }), R('send_prompt', { session_id: 'idle', message: 'long', wait: true, timeout_seconds: 0.6 })]],
+    ['runStudio', 'send_prompt: prompt fails', [W({ fail: { prompt: 'Unknown session' } }), R('send_prompt', { session_id: 'idle', message: 'hi' })]],
+    ['runStudio', 'wait_for_session: unknown', [W(), R('wait_for_session', { session_id: 'zzz' })]],
+    ['runStudio', 'wait_for_session: own session', [W(), R('wait_for_session', { session_id: 'ctrl' })]],
+    ['runStudio', 'wait_for_session: idle → finished at once', [W(), R('wait_for_session', { session_id: 'idle' })]],
+    ['runStudio', 'wait_for_session: waiting → at once', [W(), R('wait_for_session', { session_id: 'wait' })]],
+    ['runStudio', 'wait_for_session: exited session (not working) → finished', [W(), R('wait_for_session', { session_id: 'gone' })]],
+    ['runStudio', 'wait_for_session: working → finishes', [W({ onWatch: { busy: [chunk(40, 'Xong rồi 🎉'), stat('idle')] } }), R('wait_for_session', { session_id: 'busy', timeout_seconds: 30 })]],
+    ['runStudio', 'wait_for_session: working → timeout', [W(), R('wait_for_session', { session_id: 'busy', timeout_seconds: 1 })]],
+    ['runStudio', 'create_session: relative cwd', [W(), R('create_session', { cwd: 'relative/path' })]],
+    ['runStudio', 'create_session: no cwd', [W(), R('create_session', {})]],
+    ['runStudio', 'create_session: host not connected', [W(), R('create_session', { cwd: '/tmp', host: 'other@x' })]],
+    ['runStudio', 'create_session: started', [W({ created: sm('new-1', { name: 'tmp' }) }), R('create_session', { cwd: '/tmp' })]],
+    ['runStudio', 'create_session: named on a host, ~ path', [W({ created: sm('new-2', { host: 'me@vm1' }) }), R('create_session', { cwd: '~/dự-án', host: 'me@vm1', name: 'Thăm dò 🔍' })]],
+    ['runStudio', 'create_session: drive-letter path, message sent', [W({ created: sm('new-3', { name: 'w' }) }), R('create_session', { cwd: 'C:\\work', message: 'pwd' })]],
+    ['runStudio', 'create_session: message and wait', [W({ created: sm('new-4', { name: 'probe' }), onPrompt: { 'new-4': [stat('working'), chunk(2, '/tmp'), stat('idle')] } }), R('create_session', { cwd: '/tmp', name: 'probe', message: 'pwd', wait: true })]],
+    ['runStudio', 'create_session: create fails', [W({ fail: { create: 'cwd does not exist' } }), R('create_session', { cwd: '/nope' })]],
+    ['runStudio', 'cancel_turn: unknown', [W(), R('cancel_turn', { session_id: 'zzz' })]],
+    ['runStudio', 'cancel_turn: own session', [W(), R('cancel_turn', { session_id: 'ctrl' })]],
+    ['runStudio', 'cancel_turn: not running', [W(), R('cancel_turn', { session_id: 'idle' })]],
+    ['runStudio', 'cancel_turn: working', [W(), R('cancel_turn', { session_id: 'busy' })]],
+    ['runStudio', 'cancel_turn: waiting', [W(), R('cancel_turn', { session_id: 'wait' })]],
   ],
 };
 
@@ -989,6 +1128,7 @@ export const INPUTS = {
   'chat-media.json': media,
   'file-refs.json': refs,
   'app-messages.json': app,
+  'studio-tools.json': studio,
   'build-thread.json': thread,
   'preview-links.json': preview,
   'media-url.json': mediaUrl,
