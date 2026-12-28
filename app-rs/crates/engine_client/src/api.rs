@@ -68,10 +68,34 @@ pub struct AgentInfo {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    /// One line given at creation ('' when none).
+    #[serde(default)]
+    pub role: String,
     #[serde(default)]
     pub home: String,
     #[serde(default)]
+    pub created_at: String,
+    /// Its front chat, when one exists.
+    #[serde(default)]
+    pub front_sid: Option<String>,
+    #[serde(default)]
+    pub setup_done: bool,
+    #[serde(default)]
     pub allowed_folders: Vec<String>,
+    #[serde(default)]
+    pub allow_gh: bool,
+    #[serde(default)]
+    pub account_id: Option<String>,
+    /// Unfinished tasks (older engines omit it).
+    #[serde(default)]
+    pub open_tasks: Option<u32>,
+}
+
+/// `createAgent`'s reply.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CreatedAgent {
+    pub agent: AgentInfo,
+    pub session: SessionMeta,
 }
 
 /// How a `snapshot` call spent its time (load timing).
@@ -114,6 +138,23 @@ impl Client {
         let mut arg = json!({ "cwd": cwd });
         if let Some(n) = name {
             arg["name"] = json!(n);
+        }
+        decode(self.call(SM, "create", Some(arg))?)
+    }
+
+    /// `create` with the internal agent fields: a session of agent `agent_id`,
+    /// a task session when `agent_task` is set (the engine's own task tool does
+    /// this; the demo seed and tests use it).
+    pub fn create_agent_session(
+        &self,
+        cwd: &str,
+        name: &str,
+        agent_id: &str,
+        agent_task: Option<&str>,
+    ) -> Result<SessionMeta, EngineError> {
+        let mut arg = json!({ "cwd": cwd, "name": name, "agentId": agent_id });
+        if let Some(t) = agent_task {
+            arg["agentTask"] = json!(t);
         }
         decode(self.call(SM, "create", Some(arg))?)
     }
@@ -181,6 +222,18 @@ impl Client {
     /// The agents on this host (MEDIA-003 reads their home and allowed folders).
     pub fn list_agents(&self) -> Result<Vec<AgentInfo>, EngineError> {
         decode(self.call(SM, "listAgents", None)?)
+    }
+
+    /// AGENT-006: the agent's front chat, starting a new one if it is closed.
+    /// `Unknown agent <id>` for an id this host doesn't have.
+    pub fn open_agent(&self, id: &str) -> Result<SessionMeta, EngineError> {
+        decode(self.call(SM, "openAgent", Some(json!(id)))?)
+    }
+
+    /// AGENT-001 (P2-M2's dialog; the demo seed uses it now): the agent's home
+    /// and its front chat, which starts the setup interview.
+    pub fn create_agent(&self, name: &str, role: &str) -> Result<CreatedAgent, EngineError> {
+        decode(self.call(SM, "createAgent", Some(json!({ "name": name, "role": role })))?)
     }
 
     /// MODEL-001 (fire-and-forget; `acp_mode` follows).
