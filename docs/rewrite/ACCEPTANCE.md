@@ -19,8 +19,9 @@ by a native one), record the decision next to the ID instead of deleting it.
 ## Dropped features
 
 SESS-003, SESS-005, ROSTER-015, ROSTER-016 and PROJ-006 are dropped from the
-rewrite (marked "DROPPED (not ported)" below). Skip them and record them as
-"Not-ported".
+rewrite (marked "DROPPED (not ported)" below). Since 2026-12-28 (PLAN D18) so
+are STATUS-003, GIT-001…GIT-006, GIT-008…GIT-010 and TERM-001…TERM-008 (the
+user rarely uses them). Skip them and record them as "Not-ported".
 
 ## How to record a run
 
@@ -439,8 +440,8 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
    - **Expect:** The app starts dark with no light flash of the main UI.
 
 ### THEME-003 VS Code colour resolution
-1. In each theme, compare lists, menus, inputs, buttons, the git decorations in Source Control, and the editor syntax colours against VS Code's own Light Modern / Dark Modern.
-   - **Expect:** The colours match VS Code (selection backgrounds, muted description text, added/modified/deleted file colours, keywords/strings/comments).
+1. In each theme, compare lists, menus, inputs, buttons and the editor syntax colours (Source Control's git decorations: dropped with GIT-001, D18) against VS Code's own Light Modern / Dark Modern.
+   - **Expect:** The colours match VS Code (selection backgrounds, muted description text, keywords/strings/comments).
 2. Look at native form controls and scrollbars.
    - **Expect:** They follow the theme's light/dark scheme.
 
@@ -525,7 +526,8 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
 4. Open a session in a non-git folder.
    - **Expect:** No branch item.
 
-### STATUS-003 Graph and Terminal buttons
+### STATUS-003 Graph and Terminal buttons — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click "Graph".
    - **Expect:** A "Git Graph" tab opens. Clicking again focuses the same tab.
 2. Click "Terminal" twice.
@@ -2118,7 +2120,8 @@ Fixtures used below:
 
 ## Git
 
-### GIT-001 Source Control panel
+### GIT-001 Source Control panel — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. In REPO, stage file A, then modify it again; modify file B; create an untracked folder with 2 files; open Changes.
    - **Expect:** Groups "Staged Changes" (A, letter M), "Changes" (A and B), "Untracked" (2 separate files, letter U), each with a count.
 2. Create a merge conflict and refresh.
@@ -2132,23 +2135,27 @@ Fixtures used below:
 6. In a clean repo.
    - **Expect:** "No changes".
 
-### GIT-002 List / tree view
+### GIT-002 List / tree view — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click the tree/list toggle.
    - **Expect:** Changes nest under folder rows, with single-child chains folded ("src/a/b") and no folder suffix on rows.
 2. Restart the app.
    - **Expect:** The chosen view mode is kept.
 
-### GIT-003 Filter and Collapse All
+### GIT-003 Filter and Collapse All — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Search "deep" in Changes.
    - **Expect:** Only changes whose path contains "deep" remain.
 2. In tree view click Collapse All.
    - **Expect:** Folders collapse; groups stay expanded.
 
-### GIT-004 Open a change as a diff
+### GIT-004 Open a change as a diff — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click a change.
    - **Expect:** A diff opens in the italic preview tab, titled with the file name.
 
-### GIT-005 Discard changes
+### GIT-005 Discard changes — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Right-click a modified file → Discard Changes.
    - **Expect:** "Discard changes in <file>?" / "Your changes will be lost — this cannot be undone."
 2. Confirm.
@@ -2158,7 +2165,8 @@ Fixtures used below:
 4. Discard a staged new file.
    - **Expect:** It's unstaged and deleted.
 
-### GIT-006 Copy path of a change
+### GIT-006 Copy path of a change — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Right-click a change → Copy Path.
    - **Expect:** The clipboard holds the repo-relative path.
 
@@ -2172,7 +2180,8 @@ Fixtures used below:
 4. Open a non-repo folder.
    - **Expect:** No branch item.
 
-### GIT-008 Branch switcher
+### GIT-008 Branch switcher — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click the branch in the status bar.
    - **Expect:** Popup "On branch main", search box, checkboxes "Pull latest" (ticked) and "Ignore local changes" (unticked); local branches first, then `origin/remote-only` with a "remote" tag; the current branch has a check icon.
 2. Type "rem".
@@ -2186,7 +2195,8 @@ Fixtures used below:
 6. Retry with Ignore local changes ticked.
    - **Expect:** The switch succeeds and tracked edits are discarded.
 
-### GIT-009 Pull latest / reset to upstream
+### GIT-009 Pull latest / reset to upstream — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Have upstream 1 commit ahead; open the switcher and click the current branch with Pull latest ticked.
    - **Expect:** "Pulling…", then a "Pulled latest · …" toast; the branch is updated.
 2. With nothing new, repeat.
@@ -2198,7 +2208,8 @@ Fixtures used below:
 5. Untick Pull latest and click the current branch.
    - **Expect:** The popup just closes.
 
-### GIT-010 Git Graph
+### GIT-010 Git Graph — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click "Graph" in the status bar.
    - **Expect:** A "Git Graph" tab with lane graph, ref badges (HEAD, main, origin/main, tags), subjects, 7-char hashes, authors and relative times.
 2. Click it again.
@@ -2222,21 +2233,25 @@ Fixtures used below:
 
 ## Terminal
 
-### TERM-001 Open a terminal tab
+### TERM-001 Open a terminal tab — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Click "Terminal" in the status bar twice.
    - **Expect:** Tabs "Terminal" and "Terminal 2"; `pwd` in each prints the workspace root.
 
-### TERM-002 Local shell
+### TERM-002 Local shell — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. In a local terminal run `echo $TERM $COLORTERM` and then `vim`.
    - **Expect:** `xterm-256color truecolor`; vim runs full-screen and quits cleanly.
 
-### TERM-003 Remote shell
+### TERM-003 Remote shell — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Open a terminal in a HOST workspace and run `pwd; hostname`.
    - **Expect:** The workspace path on HOST, the HOST hostname, and no visible `cd` line.
 2. Resize the window and run `tput cols`.
    - **Expect:** It matches the new width.
 
-### TERM-004 Terminal lifetime
+### TERM-004 Terminal lifetime — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Start `sleep 1000; echo done` (or `top`), switch to another tab and back.
    - **Expect:** Still running.
 2. Type `exit`.
@@ -2246,13 +2261,15 @@ Fixtures used below:
 4. Close a terminal tab running `top`.
    - **Expect:** The process is killed (check with `ps` from another terminal).
 
-### TERM-005 Terminal rendering
+### TERM-005 Terminal rendering — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Run `ls --color` and a box-drawing TUI such as `htop`.
    - **Expect:** Dark palette, monospaced glyphs, no clipping at cell edges.
 2. Print 20,000 lines.
    - **Expect:** About 10,000 lines of scrollback are available.
 
-### TERM-006 Clipboard shortcuts
+### TERM-006 Clipboard shortcuts — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Select text and press Ctrl+Shift+C; press Ctrl+Shift+V.
    - **Expect:** The text is pasted exactly once.
 2. Start `sleep 100` and press Ctrl+C.
@@ -2260,13 +2277,15 @@ Fixtures used below:
 3. Shift+Insert.
    - **Expect:** Pastes.
 
-### TERM-007 Context menu
+### TERM-007 Context menu — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Right-click with no selection.
    - **Expect:** Native menu with Copy disabled, Paste and Select All.
 2. Select All, then right-click → Copy.
    - **Expect:** The clipboard holds the visible buffer text.
 
-### TERM-008 Programmatic input
+### TERM-008 Programmatic input — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-28, user rarely uses it (PLAN D18). Not run against the Rust app; record it as "Not-ported".
 1. Start an account sign-in from the accounts UI (area 2).
    - **Expect:** A terminal opens and the login command is typed and run automatically.
 

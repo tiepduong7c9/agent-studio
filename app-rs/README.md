@@ -130,7 +130,7 @@ with P2-M5.
 P2-M3…M5 added task cards and the studio relay, the board, pins and the
 palette, accounts, sign-in and the status bar.
 
-**P2-M6 adds:** the colour theme — the sun/moon button in the activity bar
+**P2-M6 adds:** the colour theme — the palette button in the activity bar
 (Light Modern, Dark Modern, or System to follow macOS), saved in
 `studio.colorTheme.json`; your Electron theme is taken over while the Rust app
 has none of its own. **OS notifications** when a session finishes or waits for
@@ -143,7 +143,7 @@ with `AGENT_STUDIO_NOTIFY_SELFTEST=1`: a test notification appears after 3 s
 
 **Not yet:** SSH hosts and remote sessions (Phase 3); tags, ticket badges,
 session links, agent export / import (rest of Phase 2); files,
-editors, git, terminal, skills — file links only log (Phase 4); HTML preview,
+editors, skills — file links only log (Phase 4; the terminal, Source Control and Git Graph are dropped, PLAN D18); HTML preview,
 in-app browser, Mermaid (Phase 5); auto-update; one window only; IME is untested.
 
 **Reporting problems:** say what you did and what you saw (a screenshot helps),

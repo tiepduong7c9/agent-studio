@@ -1,7 +1,7 @@
 //! P2-M6: the colour theme (THEME-001…003). The choice is kept in
 //! `studio.colorTheme.json` (a JSON string, Electron's `studio.colorTheme`
 //! value; the Electron import fills it while the Rust app has none), applied
-//! before the first frame, and changed live from the activity bar's sun/moon
+//! before the first frame, and changed live from the activity bar's palette
 //! button. Besides Light Modern and Dark Modern the Rust app offers "System",
 //! which follows the OS appearance (stored as `"system"`).
 

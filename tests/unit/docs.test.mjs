@@ -12,6 +12,9 @@ const DOCS = path.dirname(FIXTURES);
 const read = (f) => fs.readFileSync(path.join(DOCS, f), 'utf8');
 const ids = (text) => [...text.matchAll(/^### ([A-Z]+-\d{3}) /gm)].map((m) => m[1]);
 
+// D18 (2026-12-28): dropped from the rewrite, user rarely uses them.
+const D18_IDS = ['STATUS-003', ...[1, 2, 3, 4, 5, 6, 8, 9, 10].map((n) => `GIT-${String(n).padStart(3, '0')}`), ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `TERM-00${n}`)];
+
 const features = ids(read('FEATURES.md'));
 const acceptance = ids(read('ACCEPTANCE.md'));
 
@@ -24,12 +27,12 @@ test('every feature has one acceptance test, in the same order', () => {
 });
 
 test('dropped features are the same in both docs and each is marked', () => {
-  const DROPPED = ['SESS-003', 'SESS-005', 'ROSTER-015', 'ROSTER-016', 'PROJ-006'];
+  const DROPPED = ['SESS-003', 'SESS-005', 'ROSTER-015', 'ROSTER-016', 'PROJ-006', ...D18_IDS];
   const dropped = (text) => [...text.matchAll(/^### ([A-Z]+-\d{3}) .* — DROPPED \(not ported\)$/gm)].map((m) => m[1]);
   const f = read('FEATURES.md');
   const a = read('ACCEPTANCE.md');
-  assert.deepEqual(dropped(f), DROPPED);
-  assert.deepEqual(dropped(a), DROPPED);
+  assert.deepEqual(dropped(f).sort(), [...DROPPED].sort());
+  assert.deepEqual(dropped(a).sort(), [...DROPPED].sort());
   assert.equal([...f.matchAll(/— DROPPED \(not ported\)\n- \*\*Status:\*\* Dropped — not ported/g)].length, DROPPED.length);
   assert.equal([...a.matchAll(/— DROPPED \(not ported\)\n\*\*SKIP — dropped, not ported\.\*\*/g)].length, DROPPED.length);
 });
@@ -78,7 +81,7 @@ test('PLAN.md maps every feature to exactly one phase', () => {
   assert.deepEqual(all.filter((id, i) => all.indexOf(id) !== i), [], 'mapped twice');
   assert.deepEqual(features.filter((id) => !all.includes(id)), [], 'not mapped');
   assert.deepEqual(all.filter((id) => !features.includes(id)), [], 'unknown IDs');
-  assert.deepEqual(columns.Dropped.sort(), ['PROJ-006', 'ROSTER-015', 'ROSTER-016', 'SESS-003', 'SESS-005']);
+  assert.deepEqual(columns.Dropped.sort(), ['PROJ-006', 'ROSTER-015', 'ROSTER-016', 'SESS-003', 'SESS-005', ...D18_IDS].sort());
 });
 
 test('PLAN.md map counts line matches the map', () => {

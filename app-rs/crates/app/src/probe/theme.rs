@@ -1,6 +1,6 @@
 //! `AGENT_STUDIO_PROBE=theme` (P2-M6): the colour theme — the demo's
 //! Electron export brings Dark Modern (THEME-002 import), the activity bar's
-//! sun/moon button opens the menu (real click), Light Modern / Dark Modern /
+//! palette button opens the menu (real click), Light Modern / Dark Modern /
 //! System re-theme live (palette, gpui-component's mode, the stored file), a
 //! re-import keeps the Rust app's choice — and the notifications: a
 //! Vietnamese-named session finishing and waiting while the window is
@@ -133,7 +133,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
 
     // ── THEME-001: the menu from the activity bar (real click) ──────────────
     let clicked = p.click_hit(cx, "theme-button", false).await;
-    p.check("THEME-001 the sun/moon button is painted in the activity bar and takes a click", clicked, "not painted");
+    p.check("THEME-001 the palette button is painted in the activity bar and takes a click", clicked, "not painted");
     p.until(cx, "THEME-001 the menu lists Light Modern, Dark Modern ✓, —, System", |p, cx| {
         p.theme_menu(cx).as_deref()
             == Some(&["Light Modern".to_string(), "Dark Modern ✓".into(), "—".into(), "System (Light / Dark Modern)".into()][..])

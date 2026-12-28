@@ -27,7 +27,7 @@ Contents:
 | G2 | **Engine unchanged**, or changed only additively. | The engine is the contract ([ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md)). Any engine change bumps `ENGINE_ID`, which gives a fresh daemon and re-provisions remotes, so: one engine change per release, never a breaking one, and the Electron and Rust builds of a release always ship the **same** engine build (§2.8). |
 | G3 | **Every phase is checked against ACCEPTANCE.md IDs.** | A phase is done when every ID it owns passes its ACCEPTANCE.md test on macOS arm64 and Linux, and is ticked in that phase's PR. Feature IDs appear in Rust test names and PR titles (`CHAT-011: …`). |
 | G4 | **Automated tests first for logic.** | All logic that does not draw pixels lives in GPUI-free crates and is covered by `cargo test`. The JSON fixtures in [fixtures/](fixtures/) stay the **single source of truth**: the TypeScript tests and the Rust tests read the same files; a behaviour change edits the fixture, and both sides must pass. |
-| G5 | **No fork of Zed's GPL code** into this MIT repo (see §4.0). | Use Apache-2.0 GPUI, Apache/MIT crates (gpui-component, alacritty_terminal, …) and our own code. |
+| G5 | **No fork of Zed's GPL code** into this MIT repo (see §4.0). | Use Apache-2.0 GPUI, Apache/MIT crates (gpui-component, portable-pty, …) and our own code. |
 | G6 | **Small, daily-usable slices.** | Each milestone produces a runnable app; the user can try it against the real daemon (with the engine-id guard from §2.8). |
 
 Non-goals: Windows (Electron's Windows build keeps shipping as is; revisit after cut-over),
@@ -220,9 +220,9 @@ Every phase ends with: ACCEPTANCE.md tests for its IDs passed on macOS arm64 + L
 | 1 | Core chat daily-usable (local engine) | L (6–7 wk) | ~8 wk |
 | 2 | Roster, board, needs-you, agents & tasks, characters, accounts, notifications | L (5–6 wk) | ~14 wk |
 | 3 | SSH remotes | M (3 wk) | ~17 wk → **daily-driver point** |
-| 4 | Workspace: files, editors, git, terminal, skills, MCP panels | L (7–8 wk) | ~25 wk |
-| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~29 wk |
-| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~30 wk |
+| 4 | Workspace: files, editors, branch in the status bar, skills, MCP panels (terminal and Source Control / Git Graph dropped, D18) | L (5–6 wk) | ~22 wk |
+| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~26 wk |
+| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~27 wk |
 
 Order change vs. the brief: a short **Phase 0** pulls the cross-cutting groundwork (crate
 split, theme, prefs import, packaging, CI) out of Phase 1 so Phase 1 is pure chat work, and
@@ -510,7 +510,7 @@ other badges (captures, links). Export / import is last, as asked.
   Linux), the dock badge through `NSDockTile` (objc2-app-kit, already linked by gpui). The
   theme is a port of the VS Code colour resolver (`studio_core::theme`; VS Code's registry and
   both themes embedded from `app-rs/crates/core/data/themes.json`), applied at runtime through
-  `ui::theme`'s accessors; the activity bar's sun/moon menu adds a Rust-only "System". New
+  `ui::theme`'s accessors; the activity bar's palette menu adds a Rust-only "System". New
   fixtures `theme.json` and `notifications.json` (`tests/unit/theme.mjs`, `notify.mjs`); one
   prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (40 checks;
   notifications are recorded, never sent, in the sandbox). The Linux launcher badge needs a
@@ -558,27 +558,25 @@ files, MEDIA-006 Open file, PERM-003 Open in tab, WIN-006 Maximize (Phase 4).
 - **→ Daily-driver point.** The user switches to the Rust app for chat/agents work; Electron
   stays installed for files/editors/terminal until Phase 4–5.
 
-### Phase 4 — Workspace: files, editors, git, terminal, skills (L, 7–8 weeks)
+### Phase 4 — Workspace: files, editors, skills (L, 5–6 weeks; was 7–8 before D18)
 
-- **Goal:** the right-hand workspace: explorer, editors, diffs, git, terminal, skills
-  library and session MCP/Skills panels.
+- **Goal:** the right-hand workspace: explorer, editors, diffs, the branch in the status bar,
+  skills library and session MCP/Skills panels. The integrated terminal, the Graph / Terminal
+  buttons, Source Control and the Git Graph are dropped (D18).
 - **IDs:** WIN-009, WIN-018; NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016;
-  UI-008, UI-009; STATUS-002, STATUS-003, STATUS-007; PROJ-001…PROJ-005, PROJ-007;
-  FILE-001…FILE-015; EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018; GIT-001…GIT-010;
-  TERM-001…TERM-008; MCP-001…MCP-008; SKILL-001…SKILL-013.
-- **Key work:** virtual tree with chain compression (FILE-001, GIT-001/002); tabs per session
+  UI-008, UI-009; STATUS-002, STATUS-007; PROJ-001…PROJ-005, PROJ-007;
+  FILE-001…FILE-015; EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018; GIT-007;
+  MCP-001…MCP-008; SKILL-001…SKILL-013.
+- **Key work:** virtual tree with chain compression (FILE-001); tabs per session
   with preview tabs; code editor (§4.2) with tree-sitter highlighting, undo, find, 5 MB/binary
   guards; read-only side-by-side + inline diff with hunk navigation (§4.2); image viewer;
-  native markdown preview (re-uses Phase 1 markdown view); git via the `git` CLI as today
-  (`git-parse.json` fixture), Git Graph lanes drawn with GPUI `PathBuilder`; terminal on
-  `alacritty_terminal` + `portable-pty` / SSH PTY channel (§4.3); upload/download with
-  progress; Quick Open (`fuzzy.json`); Skills Manager and project skill injection.
+  native markdown preview (re-uses Phase 1 markdown view); the branch via the `git` CLI as
+  today (`git-parse.json`'s status part); upload/download with progress; Quick Open
+  (`fuzzy.json`); Skills Manager and project skill injection.
 - **Risks:** the editor is the biggest single item (scope it to "VS Code-lite": no LSP,
   no multi-cursor at first — Electron's Monaco has language workers only for
-  JSON/CSS/HTML/TS/JS, so "no LSP" loses diagnostics for those five; acceptable, see §4.2);
-  terminal correctness (vttest, full-screen TUIs like `htop`, `vim`, Claude Code itself).
-- **Exit:** IDs pass; `fuzzy`, `git-parse`, `media-url` fixtures pass in Rust; terminal runs
-  `vim`, `htop`, `claude` correctly on both OSes.
+  JSON/CSS/HTML/TS/JS, so "no LSP" loses diagnostics for those five; acceptable, see §4.2).
+- **Exit:** IDs pass; `fuzzy`, `git-parse` (status), `media-url` fixtures pass in Rust.
 
 ### Phase 5 — Web-dependent features (M, 3–4 weeks)
 
@@ -618,7 +616,6 @@ docs for gpui-kit). Versions move fast in this ecosystem; re-check when a phase 
 | Zed app crates: `editor`, `markdown`, `markdown_preview`, `terminal`, `terminal_view`, `ui`, `theme`, `language`, `rope`, `text`, `multi_buffer`, `collab` ([zed/crates](https://github.com/zed-industries/zed/tree/main/crates), each `Cargo.toml`: `license = "GPL-3.0-or-later"`; repo root has `LICENSE-GPL` + `LICENSE-APACHE`) | GPL-3.0-or-later | ❌ **do not copy or depend on.** Linking or copying GPL code makes the distributed app a derivative work: the binary as a whole must ship under GPL-3 with source offered ([GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html)). Our own files could stay MIT, but the app could no longer be distributed under MIT. Reading Zed's code to learn techniques is fine; re-typing it line by line is copying. |
 | [gpui-component](https://github.com/longbridge/gpui-kit) 1.1.0 (repo now "gpui-kit"; pins `gpui = "=0.3.0"`) | Apache-2.0 | ✅ dependency candidate (editor, text view, lists, table, dock, diff) |
 | [gpui-webview](https://github.com/longbridge/gpui-kit/tree/main/crates/webview) 1.1.0 (wry wrapper, "still experimental") | Apache-2.0 | ✅ candidate (Phase 5) |
-| [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26.0 (Zed uses a fork of it) | Apache-2.0 | ✅ |
 | [wry](https://github.com/tauri-apps/wry) 0.58.2, [russh](https://github.com/Eugeny/russh) 0.67.1 + russh-sftp 4.0.0, [portable-pty](https://crates.io/crates/portable-pty) 0.9.0, pulldown-cmark 0.13, tree-sitter-highlight 0.27, syntect 5.3, resvg/usvg 0.51, [merman](https://docs.rs/crate/merman/latest) 0.14, [pdfium-render](https://crates.io/crates/pdfium-render) 0.9.8, rusty-leveldb 4.0, cargo-packager 0.11 | Apache-2.0 and/or MIT | ✅ |
 | `mupdf` crate 0.8 | AGPL-3.0 | ❌ |
 | GStreamer / FFmpeg libraries (via gstreamer-rs / ffmpeg-next) | LGPL (FFmpeg: LGPL or GPL by build) | ⚠️ possible with dynamic linking, but heavy; not recommended |
@@ -669,19 +666,11 @@ post-parity improvement. The Phase 1 composer (COMP-001) also uses B's multi-lin
 Milestone 1 adopts gpui-component (§5 D2); TOOL-004's inline chat diff stays a simple custom
 element (LCS in `core`, fixture-tested).
 
-### 4.3 Terminal (TERM-001…TERM-008)
+### 4.3 Terminal (TERM-001…TERM-008) — dropped (D18)
 
-| Option | Assessment |
-|---|---|
-| A. Zed `terminal` + `terminal_view` | ❌ GPL |
-| B. [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26 (VT parser + grid, Apache-2.0) + [portable-pty](https://crates.io/crates/portable-pty) 0.9 (MIT) locally / russh PTY channel for SSH + **own GPUI grid renderer** | ✅ the approach Zed uses (it renders alacritty's grid itself, on a fork) |
-| C. Ready GPUI components: [gpui-terminal](https://docs.rs/gpui-terminal) 0.1.0 (MIT/Apache, alacritty_terminal + portable-pty), [gpui_xterm](https://crates.io/crates/gpui_xterm) 0.3.0 (MIT, alacritty_terminal + gpui-component) | Young (0.x, few users); maturity not verified |
-
-**Recommendation:** **B**, starting from gpui_xterm or gpui-terminal as a reference or a
-vendored starting point (both permissively licensed; keep their licence notice). Renderer: batch
-cells into runs per row (`StyledText` runs), cursor, selection, 10 000-line scrollback, resize →
-PTY resize, clipboard keys (TERM-006). Note: TERM-005 uses VS Code's dark palette regardless of
-theme — keep that. ~2.5 weeks including SSH.
+The integrated terminal is not ported (dropped from the rewrite 2026-12-28, the user rarely uses
+it). The only PTY in the Rust app is the hidden one the sign-in dialog runs `claude auth login`
+in (ACCT-003, `portable-pty`, D11); no terminal emulator crate is planned.
 
 ### 4.4 Markdown rendering: selection, tables, streaming (CHAT-008…CHAT-012, CHAT-021, PERM-003, EDIT-014, SKILL-005)
 
@@ -746,8 +735,7 @@ transfer indicator, then open) (†). Revisit only if the user asks — video is
 | WIN-012 | CSS container queries | Measure available width in a `canvas`/layout pass, drop Recent cards by the same thresholds (432/306/180 px) — a pure function in `core`, unit-tested. |
 | ROSTER-009, BOARD-005, CHAR-002 | CSS keyframe animations, reduced motion | GPUI `with_animation` (repeat, easing) for breathe/bob/wiggle/hop and dot pulse; read the OS reduced-motion setting (macOS `accessibilityDisplayShouldReduceMotion`, Linux `org.gnome.desktop.interface enable-animations`) at start. Badge "fit" counting via `text_system().layout_line` widths. |
 | THEME-003 | VS Code colour resolution | Pure port to `core::theme` + fixture generated from the TS resolver (§2.5). |
-| FILE-001, GIT-001, GIT-002 | VS Code tree widgets | Own virtual tree on `uniform_list` (flattened visible rows, chain compression in `core`, lazy load). gpui-component's virtual list/tree can replace it if adopted. |
-| GIT-010 | SVG lane graph | Lane layout already pure (`gitgraph/graph.ts`) → port to `core` with a fixture; draw with GPUI `canvas` + `PathBuilder` (lines and rounded curves). |
+| FILE-001 | VS Code tree widgets | Own virtual tree on `uniform_list` (flattened visible rows, chain compression in `core`, lazy load). gpui-component's virtual list/tree can replace it if adopted. |
 | PERM-003, SKILL-005, EDIT-014 | Rich markdown | Same native markdown view as §4.4 (EDIT-014 adds Mermaid via §4.5, links inert, images via media rules). |
 
 ### 4.9 Reading Electron's localStorage (for §2.4 fallback)
@@ -788,7 +776,6 @@ free and is the fallback if russh misbehaves with a host.
 | ```html in chat (MEDIA-007…009) | source + "Preview" button → webview window | † no inline auto-render |
 | In-app browser (BROW-001/002, LINK-003) | system browser; optional webview window later | † |
 | Code editor + diff (EDIT-006/017) | gpui-component editor (Apache-2.0); diff from it or two editors + `similar` | full (no LSP, as today minus Monaco's 5 workers) |
-| Terminal (TERM-*) | alacritty_terminal + portable-pty / russh PTY + own renderer | full |
 | Markdown (CHAT-008 etc.) | bake-off in M1: gpui-component TextView vs own pulldown-cmark + selection | full (+ code highlighting) |
 | Mermaid (MEDIA-010) | merman → SVG → `img()`, source fallback | full if fidelity OK |
 | PDF (EDIT-013) | pdfium-render + bundled pdfium; system viewer as fallback | full / † |
@@ -810,7 +797,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D17 on 2026-12-28)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -830,7 +817,9 @@ free and is the fallback if russh misbehaves with a host.
 | D14 | P2-M2 differences (`app-rs/docs/p2-m2-acceptance.md` "Differences"): (1) the gear sits in the title bar (menu opens below it) until the activity bar; (2) the gear menu shows later-milestone items disabled, plus the Rust-only "Re-import from Agent Studio (Electron)"; (3) About shows "0.1.0 (Rust app)"; (4) the import merges, so a character deleted in Electron after an import stays in the Rust app. | Accept all four. | **Decided (2026-12-28): all four accepted** — the gear moves to the activity bar in P2-M4. The Electron export commit (9ac1c9c) goes into a separate Electron PR later, together with the agent export/import PR. |
 | D15 | P2-M3 differences (`app-rs/docs/p2-m3-acceptance.md` "Differences"): (1) the task-update card's reply fold height is estimated from the text, not measured (borderline replies may fold differently); (2) the controller badge also sits on roster rows; (3) each relay call answered writes `[studio] <tool> from <sid>: ok\|error` to the app log; (4) two relay fixes: a failed session watch no longer leaks "being delivered to", and a clip never cuts an emoji in half. | Accept all four. | **Decided (2026-12-28): all four accepted.** Electron still has both relay bugs of (4) (`deliver` leaks the session on a failed watch; JS clips can split a surrogate pair). |
 | D16 | P2-M4 differences (`app-rs/docs/p2-m4-acceptance.md` "Differences"): (1) pin tiles without a character show the session title; (2) macOS uses the native traffic lights inside the frameless title bar, Linux keeps the system frame; (3) the Electron import unions pins and unread; (4) remote pins stay cached with offline tiles; (5) the fuzzy highlight uses correct character offsets; (6) capture-badge fit uses the computed column width. | Accept all six. | **Decided (2026-12-28): all six accepted** — (2) Linux keeps the system frame until its first real run, then gets client-side decorations; (4) until Phase 3 brings SSH; (5) Electron's Quick Open ranking quirk is kept and revisited with NAV-010 in Phase 4. |
-| D17 | P2-M5 differences (`app-rs/docs/p2-m5-acceptance.md` "Differences"): (1) the sign-in terminal is a minimal plain-text pane, not xterm.js; (2) the login command is typed after the shell has drawn its prompt (2 s at the latest); (3) the sign-in dialog blocks the app shortcuts (Mod+Shift+P, Mod+E, Mod+Space); (4) an unparseable reset time shows no "Resets …" line; (5) emails are shortened by characters, not UTF-16 units. | Accept all five. | **Decided (2026-12-28): all five accepted** — (1) until the Phase 4 terminal (TERM-*) replaces it. |
+| D17 | P2-M5 differences (`app-rs/docs/p2-m5-acceptance.md` "Differences"): (1) the sign-in terminal is a minimal plain-text pane, not xterm.js; (2) the login command is typed after the shell has drawn its prompt (2 s at the latest); (3) the sign-in dialog blocks the app shortcuts (Mod+Shift+P, Mod+E, Mod+Space); (4) an unparseable reset time shows no "Resets …" line; (5) emails are shortened by characters, not UTF-16 units. | Accept all five. | **Decided (2026-12-28): all five accepted** — (1) superseded by D19 (no visible terminal at all). |
+| D18 | Scope cut (user, 2026-12-28): features the user rarely uses are not ported. | Drop them; keep their IDs marked "DROPPED (not ported)". | **Decided (2026-12-28): dropped from the rewrite** — the integrated terminal TERM-001…TERM-008 and the status bar's Graph / Terminal buttons STATUS-003 (the only PTY left is the hidden one of the sign-in dialog), Source Control and the Git Graph GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007 (branch in the status bar), GIT-011 / GIT-012 (a session's branch / worktree, remote URL), TOOL-005 (tool output in chat). Phase 4 shrinks from 7–8 to 5–6 weeks (§3); §4.3's terminal plan and the alacritty_terminal option are gone. |
+| D19 | Sign-in without a visible terminal (user, 2026-12-28), including when a login expires. | The login command still runs in the hidden PTY; the dialog shows only "Open sign-in page", the code field, status lines and Start again / Done, with the raw output behind a collapsed "Details"; an expired login shows a card in that chat with "Sign in" and, afterwards, "Retry". | **Decided (2026-12-28)** — built on `feat/app-rs-p2-m6` (`app-rs/docs/p2-m6-acceptance.md`, "Sign-in without a terminal"). |
 
 ---
 
@@ -908,7 +897,7 @@ Base: `feat/gpui-spike` (or `main` once the spike and docs are merged). Branch:
 
 Every feature ID in [FEATURES.md](FEATURES.md) appears exactly once below (checked by
 `tests/unit/docs.test.mjs`). `X-001…X-005` means the whole range. Columns P0–P6 are the
-phases of §3; "Dropped" are the 5 IDs not ported. Nothing is deferred beyond Phase 5: the
+phases of §3; "Dropped" are the 23 IDs not ported (5 decided 2026-12-25, 18 in D18). Nothing is deferred beyond Phase 5: the
 features that may end up as a fallback instead of full parity are marked † (decided in §4,
 recorded in FEATURES.md when chosen).
 
@@ -920,7 +909,7 @@ recorded in FEATURES.md when chosen).
 | THEME | THEME-002, THEME-003 | | THEME-001, THEME-004 | | | | |
 | PREF | PREF-001, PREF-005 | | PREF-002…PREF-004 | | | | |
 | NOTIF | | | NOTIF-001…NOTIF-005 | | | | |
-| STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-003, STATUS-007 | | |
+| STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-007 | | STATUS-003 |
 | SESS | | SESS-001, SESS-002, SESS-004, SESS-007…SESS-009, SESS-011, SESS-012 | SESS-006, SESS-010, SESS-013, SESS-014 | | | | SESS-003, SESS-005 |
 | ROSTER | | | ROSTER-001…ROSTER-014 | | | | ROSTER-015, ROSTER-016 |
 | BOARD | | | BOARD-001…BOARD-013 | | | | |
@@ -941,15 +930,15 @@ recorded in FEATURES.md when chosen).
 | PROJ | | | | | PROJ-001…PROJ-005, PROJ-007 | | PROJ-006 |
 | FILE | | | | | FILE-001…FILE-015 | | |
 | EDIT | | | | | EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018 | EDIT-012 †, EDIT-013 †, EDIT-015 †, EDIT-016 † | |
-| GIT | | | GIT-011, GIT-012 | | GIT-001…GIT-010 | | |
-| TERM | | | | | TERM-001…TERM-008 | | |
+| GIT | | | GIT-011, GIT-012 | | GIT-007 | | GIT-001…GIT-006, GIT-008…GIT-010 |
+| TERM | | | | | | | TERM-001…TERM-008 |
 | BROW | | BROW-003 | | | | BROW-001 †, BROW-002 † | |
 | SSH | | | | SSH-001…SSH-012 | | | |
 | SKILL | | | | | SKILL-001…SKILL-013 | | |
 
 Phase 6 owns no feature IDs (cut-over work only).
 
-Counts: P0 13 · P1 78 · P2 109 · P3 12 · P4 88 · P5 10 · Dropped 5 → 310 + 5 = 315.
+Counts: P0 13 · P1 78 · P2 109 · P3 12 · P4 70 · P5 10 · Dropped 23 → 292 + 23 = 315.
 
 Interim behaviour of features whose full version comes later: LINK-003 "Open in app" →
 system browser until P5; PERM-003 "Open in tab" uses the native markdown view from P1;

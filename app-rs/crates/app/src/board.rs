@@ -380,7 +380,7 @@ impl Workspace {
         let theme = item("theme-button")
             .children(self.roster.hit("theme-button".into()))
             .tooltip(tip("Select Color Theme".into()))
-            .child(icon("sun-moon", px(22.), rgb(if theme_open { TEXT() } else { DIM() })))
+            .child(icon("palette", px(22.), rgb(if theme_open { TEXT() } else { DIM() })))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {

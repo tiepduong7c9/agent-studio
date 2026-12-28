@@ -3,7 +3,8 @@
 //! It understands what a login prompt needs (UTF-8 split across reads, CR /
 //! LF / backspace / tab, cursor movement and erase sequences as an Ink-style
 //! redraw uses them, OSC 8 hyperlinks) and drops every other escape sequence.
-//! The full terminal (TERM-*, colours, alternate screen apps) is Phase 4.
+//! There is no full terminal (TERM-* dropped, PLAN D18); since D19 this
+//! screen is only read for the sign-in URL and status and shown under "Details".
 //! Also: keystrokes → the bytes a terminal sends.
 
 use serde::Serialize;

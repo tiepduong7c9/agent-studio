@@ -23,7 +23,7 @@ icons!(
     "pin",
     "pin-filled",
     "server",
-    "sun-moon",
+    "palette",
     "arrow-down",
     "bookmark",
     "bookmark-check",

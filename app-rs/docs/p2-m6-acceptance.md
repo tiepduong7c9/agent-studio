@@ -107,7 +107,7 @@ Screenshots (probe, `AGENT_STUDIO_PROBE_SHOTS`), Light Modern then Dark Modern:
    - `electron_data.rs`: the import takes Electron's theme only while the
      Rust app has none (unit test).
 2. **Window probe** `AGENT_STUDIO_PROBE=theme` (40 checks): the demo's
-   Electron export brings Dark Modern; a real click on the sun/moon button;
+   Electron export brings Dark Modern; a real click on the palette button;
    the menu's items and ✓; Light Modern re-themes live (palette,
    gpui-component's mode, token colours, the saved file); System follows a
    dark / light OS appearance and is read back; a fixed choice ignores the
@@ -148,7 +148,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | ROSTER-014 Needs-you badges (activity bar and dock) | ✅ | The board button's badge (P2-M4) and the dock badge show the same count. Probe. (Linux dock: NOTIF-005.) |
 | THEME-001 Colour theme picker | ✅ | Sun/moon button at the bottom of the activity bar ("Select Color Theme"), the menu beside it: Light Modern, Dark Modern with ✓ on the current one, plus the Rust-only "System (Light / Dark Modern)" (Differences 1). Live re-theme, no reload; code colours follow (there is no editor yet — Phase 4). Probe (real click) + screenshots. |
 | THEME-002 Theme persistence and startup | ✅ | `studio.colorTheme.json` (Electron's `studio.colorTheme` value), default Light Modern, unknown ids fall back to the first theme, applied before the first frame (no light flash in dark). The Electron import fills it while the Rust app has none (Differences 2). Probe + fixture. |
-| THEME-003 VS Code colour resolution | ◐ | Every registered colour resolved exactly as Electron (fixture, 286 colours × 2). The app's views use a palette of ~30 of them (the colours Electron's CSS uses most); native scrollbars follow gpui-component's mode. Git decoration colours are resolved but unused until Source Control (Phase 4). |
+| THEME-003 VS Code colour resolution | ◐ | Every registered colour resolved exactly as Electron (fixture, 286 colours × 2). The app's views use a palette of ~30 of them (the colours Electron's CSS uses most); native scrollbars follow gpui-component's mode. (The git decoration colours are still resolved — they are in the registry Electron resolves — but nothing uses them: Source Control is dropped, D18.) |
 | PREF-004 Safe pruning | ◐ | One gate (`may_prune`, the Electron rule: the engine reported, saved hosts resolved, every remembered host connected — plus the local connection up) now guards every store: pins / pin metadata / unread / last viewed / tags (view prefs), drafts (pruned unguarded before), bookmarks, character assignments, attention. No SSH hosts until Phase 3 (pins on remote hosts are kept, D16 (4)); tags / captures stores with P2-M7. Probe + fixture. |
 | *(NAV-017, P2-M3)* | ✅ | Its notification-click route now works. (The HTML-preview link: Phase 4/5.) |
 
@@ -186,7 +186,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 4. Minimize the window, wait for a notification, click it: restored.
 5. Dock icon: the number equals the board button's badge; viewing the
    sessions clears it.
-6. Theme: sun/moon → Dark Modern / Light Modern / System; quit and relaunch —
+6. Theme: palette → Dark Modern / Light Modern / System; quit and relaunch —
    no flash of the other theme; System follows macOS's appearance switch.
 7. If no notification ever appears: run the binary from Terminal with
    `AGENT_STUDIO_NOTIFY_SELFTEST=1` and look at the `[WARN]`/`[INFO]` lines,
