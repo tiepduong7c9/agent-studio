@@ -101,3 +101,21 @@ test('PLAN.md phase sections list the same IDs as the map', () => {
     assert.deepEqual(expand(ids[1]).sort(), [...columns[`P${phase}`]].sort(), `Phase ${phase}`);
   }
 });
+
+// PLAN.md Phase 2 milestones: every Phase 2 ID is in some milestone's *IDs*
+// list and no other ID is; only IDs marked "(part" appear in more than one.
+test('PLAN.md Phase 2 milestones cover the Phase 2 IDs', () => {
+  const { plan, columns } = planMap();
+  const at = plan.indexOf('\n#### Phase 2 milestones');
+  assert.ok(at > 0, 'Phase 2 milestones section');
+  const section = plan.slice(at, plan.indexOf('\n### ', at + 1));
+  const lists = [...section.matchAll(/^- \*IDs:\*([\s\S]*?)(?=\n- \*|\n\n)/gm)].map((m) => m[1]);
+  assert.equal(lists.length, 8, 'eight milestones');
+  const all = lists.flatMap((l) => [...new Set(expand(l))]);
+  const p2 = new Set(columns.P2);
+  assert.deepEqual([...new Set(all)].filter((id) => !p2.has(id)), [], 'not Phase 2 IDs');
+  assert.deepEqual([...p2].filter((id) => !all.includes(id)), [], 'in no milestone');
+  const parts = new Set(lists.flatMap((l) => [...l.matchAll(/\b([A-Z]+-\d{3}) \(part/g)].map((m) => m[1])));
+  const twice = [...new Set(all.filter((id, i) => all.indexOf(id) !== i))];
+  assert.deepEqual(twice.filter((id) => !parts.has(id)), [], 'in two milestones without "(part"');
+});
