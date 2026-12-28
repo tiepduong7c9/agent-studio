@@ -827,14 +827,14 @@ export function AcpThread({ sid, workspace = null, visible = true }: { sid: stri
   )
   const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.itemId)), [bookmarks])
   // Sent prompts this session, oldest first — the source for up/down history
-  // navigation. Skips system-injected messages (angle-bracket prefixed) so only
-  // things the user actually typed can be recalled.
+  // navigation. Skips system-injected messages (angle-bracket prefixed) and
+  // Agent Studio notices so only things the user actually typed can be recalled.
   const promptHistory = useMemo(() => {
     const out: string[] = []
     for (const it of items) {
       if (it.kind !== 'user') continue
       const t = it.text.trim()
-      if (t && !t.startsWith('<')) out.push(t)
+      if (t && !t.startsWith('<') && !t.startsWith('[Agent Studio]')) out.push(t)
     }
     return out
   }, [items])
