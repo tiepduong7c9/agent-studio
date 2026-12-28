@@ -47,6 +47,11 @@ impl TextRegistry {
         self.0.borrow().is_empty()
     }
 
+    /// Where text was painted this frame (probes: a press that starts a selection).
+    pub fn painted_bounds(&self) -> Vec<Bounds<Pixels>> {
+        self.0.borrow().iter().map(|p| p.bounds).collect()
+    }
+
     fn push(&self, key: FragKey, bounds: Bounds<Pixels>, layout: TextLayout) {
         let mut v = self.0.borrow_mut();
         v.retain(|p| p.key != key);

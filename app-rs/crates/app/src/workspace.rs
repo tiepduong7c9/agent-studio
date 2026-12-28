@@ -31,8 +31,10 @@ use ui::theme::*;
 pub enum Msg {
     Sessions(Vec<SessionMeta>),
     /// A live session event, and when it reached the socket (load timing).
-    Event(String, Value, Instant),
-    Snapshot(String, Option<Box<Snapshot>>, SnapshotTiming),
+    /// A live event of an attached session, with the attach generation it came from.
+    Event(String, Value, Instant, u64),
+    /// A snapshot, with the attach generation that asked for it.
+    Snapshot(String, Option<Box<Snapshot>>, SnapshotTiming, u64),
     Files(String, FileIndex),
     /// MEDIA-003: an agent session's extra image folders.
     AgentRoots(String, Vec<String>),
@@ -130,6 +132,8 @@ pub struct Workspace {
     /// D19: sessions whose login is gone (the card in their chat).
     pub(crate) signed_out: std::collections::HashMap<String, crate::signed_out::SignedOut>,
     pub(crate) engine_dir: Option<std::path::PathBuf>,
+    /// Bumped on every attach (stale snapshots / events are dropped).
+    attach_gen: u64,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -361,6 +365,7 @@ impl Workspace {
             notify,
             signed_out: Default::default(),
             engine_dir: s.engine_dir,
+            attach_gen: 0,
         };
         ws.start_import_poll(cx);
         crate::notifications::self_test(cx);
@@ -515,16 +520,22 @@ impl Workspace {
     /// The attach protocol: subscribe, then snapshot (the thread buffers live events until it lands).
     fn attach(&mut self, sid: String, cx: &mut Context<Self>) {
         self.session_sub = None;
+        // Each attach has its own generation: a snapshot or events of an earlier
+        // attach of the same session (A → B → A while an 11 MB snapshot is in
+        // flight) arriving late must not roll the thread back (stress flake:
+        // a stale "working" status outlived the turn).
+        self.attach_gen += 1;
+        let gen = self.attach_gen;
         let t = self.tx.clone();
         let s2 = sid.clone();
         self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
-            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now()));
+            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now(), gen));
         }));
         let (c, t) = (self.client.clone(), self.tx.clone());
         bg_spawn(cx, move || {
             let (r, timing) = c.snapshot_timed(&sid);
             let m = match r {
-                Ok(s) => Msg::Snapshot(sid, s.map(Box::new), timing),
+                Ok(s) => Msg::Snapshot(sid, s.map(Box::new), timing, gen),
                 Err(e) => Msg::Error(e.message),
             };
             let _ = t.unbounded_send(m);
@@ -780,7 +791,9 @@ impl Workspace {
         let mut run: Option<(String, Vec<(Value, Instant)>)> = None;
         for msg in batch {
             match msg {
-                Msg::Event(sid, ev, rx) if run.as_ref().is_none_or(|(s, _)| *s == sid) => {
+                // From an earlier attach: dropped.
+                Msg::Event(_, _, _, gen) if gen != self.attach_gen => {}
+                Msg::Event(sid, ev, rx, _) if run.as_ref().is_none_or(|(s, _)| *s == sid) => {
                     run.get_or_insert_with(|| (sid, Vec::new())).1.push((ev, rx));
                 }
                 other => {
@@ -788,7 +801,7 @@ impl Workspace {
                         self.apply_events(&sid, evs, cx);
                     }
                     match other {
-                        Msg::Event(sid, ev, rx) => run = Some((sid, vec![(ev, rx)])),
+                        Msg::Event(sid, ev, rx, _) => run = Some((sid, vec![(ev, rx)])),
                         m => self.handle(m, window, cx),
                     }
                 }
@@ -865,7 +878,7 @@ impl Workspace {
     fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
             match &msg {
-                Msg::Snapshot(s, snap, _) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
+                Msg::Snapshot(s, snap, _, _) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Attempt(n) => eprintln!("[ui] reconnect attempt {n}"),
                 Msg::Disconnected(g) => eprintln!("[ui] disconnected (client {g})"),
@@ -914,9 +927,13 @@ impl Workspace {
                     }
                 }
             }
-            Msg::Event(sid, ev, rx) => self.apply_events(&sid, vec![(ev, rx)], cx),
-            Msg::Snapshot(sid, snap, timing) => {
-                if self.selected.as_deref() == Some(sid.as_str()) {
+            Msg::Event(sid, ev, rx, gen) => {
+                if gen == self.attach_gen {
+                    self.apply_events(&sid, vec![(ev, rx)], cx)
+                }
+            }
+            Msg::Snapshot(sid, snap, timing, gen) => {
+                if self.selected.as_deref() == Some(sid.as_str()) && gen == self.attach_gen {
                     match snap {
                         Some(s) => {
                             let t0 = Instant::now();

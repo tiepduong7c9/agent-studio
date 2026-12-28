@@ -146,7 +146,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     }
     p.wait(cx, 60).await;
     let vp = p.viewport(cx);
-    let start = point(vp.left() + px(60.), vp.top() + px(30.));
+    // Start on painted text: what sits at a fixed spot depends on how far the
+    // stream has scrolled, and a tool header or an image starts no selection
+    // (by design) — the old fixed point made this check flaky.
+    let start = cx
+        .update(|cx| p.ws.read(cx).probe_thread_view().read(cx).probe_text_point(vp))
+        .unwrap_or(point(vp.left() + px(60.), vp.top() + px(30.)));
     let m = Modifiers::default();
     p.mouse_move(cx, start, None);
     p.dispatch(
@@ -178,7 +183,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.dispatch(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: end, modifiers: m, click_count: 1 }));
     p.wait(cx, 60).await;
     let sel = cx.update(|cx| p.ws.read(cx).probe_thread_view().read(cx).selected_text());
-    p.check(&format!("drag past the edge selects ({} chars)", sel.chars().count()), !sel.is_empty(), "");
+    let state = cx.update(|cx| p.ws.read(cx).probe_thread_view().read(cx).probe_selection());
+    p.check(
+        &format!("drag past the edge selects ({} chars)", sel.chars().count()),
+        !sel.is_empty(),
+        &format!("pressed at {start:?}; {state}"),
+    );
 
     // 5. Resize while streaming and scrolled up.
     for (w, h) in [(700., 520.), (1300., 900.), (900., 640.), (1100., 820.)] {

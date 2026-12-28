@@ -514,7 +514,13 @@ other badges (captures, links). Export / import is last, as asked.
   fixtures `theme.json` and `notifications.json` (`tests/unit/theme.mjs`, `notify.mjs`); one
   prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (40 checks;
   notifications are recorded, never sent, in the sandbox). The Linux launcher badge needs a
-  D-Bus crate (not added); remote hosts in the prune gate wait for Phase 3.
+  D-Bus crate (not added); remote hosts in the prune gate wait for Phase 3. **Follow-up (2026-12-29,
+  same branch):** the theme button became a fixed palette icon; D18 (terminal, Source Control,
+  Git Graph dropped) and D19 (sign-in without a terminal, expired-login card with Retry; new
+  fixture `sign-in.json`; accounts probe 76 checks); two stress-probe flakes traced to their
+  causes (a stale snapshot / events of an earlier attach rolled the thread back — fixed in the
+  app with an attach generation; a fixed press point landing on a tool header — fixed in the
+  probe).
 
 **P2-M7 — Tags, ticket patterns, capture badges, session links, git info** (5 d)
 - *IDs:* TAG-001…TAG-006, THEME-004, LINK-001…LINK-005, GIT-011, GIT-012, SESS-006 (part:

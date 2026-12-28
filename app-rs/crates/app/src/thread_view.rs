@@ -743,6 +743,25 @@ impl ThreadView {
         }
     }
 
+    /// Probe: a point on painted text inside `within`, as high up as possible
+    /// (a press on a tool header or an image deliberately starts no selection).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_text_point(&self, within: gpui::Bounds<Pixels>) -> Option<Point<Pixels>> {
+        // Well inside: the thread's edges belong to what borders it.
+        let inner =
+            gpui::Bounds::new(within.origin + gpui::point(px(0.), px(24.)), gpui::size(within.size.width, within.size.height - px(80.)));
+        let mut b: Vec<_> =
+            self.registry.painted_bounds().into_iter().filter(|b| inner.contains(&b.origin) && b.size.width > px(20.)).collect();
+        b.sort_by(|a, c| a.top().partial_cmp(&c.top()).unwrap_or(std::cmp::Ordering::Equal));
+        b.first().map(|b| gpui::point(b.left() + px(4.), b.top() + b.size.height.min(px(16.)) / 2.))
+    }
+
+    /// Probe: the selection and drag state.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_selection(&self) -> String {
+        format!("{:?} dragging={}", self.selection, self.dragging)
+    }
+
     pub fn selected_text(&self) -> String {
         self.selection.map(|s| s.text(|row| self.fragments(row))).unwrap_or_default()
     }

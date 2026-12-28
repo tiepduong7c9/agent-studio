@@ -49,6 +49,10 @@ depends on the answer to macOS's permission prompt, which a test can't see —
 test below.** UNUserNotificationCenter needs a bundle id (the .app has one);
 nothing in this check needed more than the ad-hoc signature (D4 unchanged).
 
+**Rule since then (user, 2026-12-29):** the packaged app is never run with
+notifications forced on again — every test uses the recording sink only
+(`--sandbox` without `AGENT_STUDIO_SYSTEM_NOTIFICATIONS`).
+
 ## Theme
 
 Electron resolves every registered VS Code colour (monaco-editor's registry,
@@ -146,7 +150,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | NOTIF-005 Dock / launcher badge | ◐ | The needs-you count (snoozed excluded) on the macOS dock tile; 0 clears it. Linux launcher badge: not yet (needs a D-Bus crate). Probe (recorded value) + fixture. |
 | SESS-014 OS notifications for background sessions | ✅ | As NOTIF-001…004. |
 | ROSTER-014 Needs-you badges (activity bar and dock) | ✅ | The board button's badge (P2-M4) and the dock badge show the same count. Probe. (Linux dock: NOTIF-005.) |
-| THEME-001 Colour theme picker | ✅ | Sun/moon button at the bottom of the activity bar ("Select Color Theme"), the menu beside it: Light Modern, Dark Modern with ✓ on the current one, plus the Rust-only "System (Light / Dark Modern)" (Differences 1). Live re-theme, no reload; code colours follow (there is no editor yet — Phase 4). Probe (real click) + screenshots. |
+| THEME-001 Colour theme picker | ✅ | A fixed palette button (Lucide "palette"; Electron draws a sun/moon — Differences 6) at the bottom of the activity bar ("Select Color Theme"), the menu beside it: Light Modern, Dark Modern with ✓ on the current one, plus the Rust-only "System (Light / Dark Modern)" (Differences 1). Live re-theme, no reload; code colours follow (there is no editor yet — Phase 4). Probe (real click) + screenshots. |
 | THEME-002 Theme persistence and startup | ✅ | `studio.colorTheme.json` (Electron's `studio.colorTheme` value), default Light Modern, unknown ids fall back to the first theme, applied before the first frame (no light flash in dark). The Electron import fills it while the Rust app has none (Differences 2). Probe + fixture. |
 | THEME-003 VS Code colour resolution | ◐ | Every registered colour resolved exactly as Electron (fixture, 286 colours × 2). The app's views use a palette of ~30 of them (the colours Electron's CSS uses most); native scrollbars follow gpui-component's mode. (The git decoration colours are still resolved — they are in the registry Electron resolves — but nothing uses them: Source Control is dropped, D18.) |
 | PREF-004 Safe pruning | ◐ | One gate (`may_prune`, the Electron rule: the engine reported, saved hosts resolved, every remembered host connected — plus the local connection up) now guards every store: pins / pin metadata / unread / last viewed / tags (view prefs), drafts (pruned unguarded before), bookmarks, character assignments, attention. No SSH hosts until Phase 3 (pins on remote hosts are kept, D16 (4)); tags / captures stores with P2-M7. Probe + fixture. |
@@ -173,6 +177,19 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
    (Electron's click handler would be gone). *Recommend: accept.*
 5. **No Linux launcher badge yet.** *Recommend: accept until a D-Bus crate is
    needed anyway (Phase 3/4), then ask.*
+6. **The theme button is a palette icon**, the same in every mode (Electron:
+   sun/moon). *Asked for by the user (2026-12-29).*
+7. **An expired login gets a card in the chat** ("<account> is signed out —
+   Sign in", then Retry / Restart session) and a notification; Electron only
+   shows the error line. *Asked for by the user (D19).*
+8. **The sign-in dialog has no terminal** (D19; supersedes D17 (1)).
+9. **Background sessions get the card when opened.** Detection reads the
+   open session's thread; peeking at a background session would need its
+   snapshot, which stamps its `lastAttachedAt`. A background session whose
+   login expired still needs you (its turn ended unwatched, "Finished
+   responding."); the card appears when you open it. *Recommend: accept;
+   an engine field for the last turn's error would make it immediate (engine
+   change — ask first if wanted).*
 
 ## What to test by hand
 
