@@ -502,6 +502,21 @@ pub fn app_message_view(msg: &AppMessage) -> AppMessageView {
     }
 }
 
+/// The reply's height (px) before it folds behind "Show more" (`FOLD_PX`).
+pub const FOLD_PX: f32 = 220.;
+
+/// Electron measures the rendered reply (`scrollHeight > FOLD_PX + 40`);
+/// the Rust app can't measure before layout, so it estimates: 20 px per
+/// wrapped line at ~7 px per character of 13 px text, 10 px per blank line.
+pub fn reply_is_tall(reply: &str, width_px: f32) -> bool {
+    let per_line = (width_px / 7.0).max(20.0);
+    let lines: f32 = reply
+        .split('\n')
+        .map(|l| if l.trim().is_empty() { 0.5 } else { (l.chars().count() as f32 / per_line).ceil().max(1.0) })
+        .sum();
+    lines * 20.0 > FOLD_PX + 40.0
+}
+
 /// `useTaskSession`: the task's own session among the agent's (the same agent
 /// as the chat the card is in; any agent when that chat has none) — the sid
 /// "Open task" opens, None = no button.
@@ -533,6 +548,17 @@ mod tests {
         assert_eq!(header("Task a-1 (\"T\") stopped (its session ended)."), Some(("a-1", "T", TaskStatus::Exited, false)));
         assert_eq!(header("Task a-1 (\"T\") finished."), None);
         assert_eq!(header("Task  (\"T\") finished its turn."), None);
+    }
+
+    #[test]
+    fn fold_estimate() {
+        assert!(!reply_is_tall("Done. **All checks pass.**\n\n- one\n- two", 600.));
+        assert!(reply_is_tall(&"- dòng\n".repeat(14), 600.));
+        assert!(!reply_is_tall(&"- dòng\n".repeat(12), 600.));
+        // One long paragraph wraps: tall in a narrow card, not in a wide one.
+        let p = "Đoạn văn dài – tiếng Việt. ".repeat(40);
+        assert!(reply_is_tall(&p, 300.));
+        assert!(!reply_is_tall(&p, 3000.));
     }
 
     #[test]

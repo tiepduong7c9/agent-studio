@@ -24,6 +24,7 @@ mod palette;
 mod probe;
 mod roster;
 mod startup_error;
+mod tasks;
 mod team;
 mod thread_view;
 mod workspace;

@@ -446,10 +446,10 @@ pub fn session_menu(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
     out
 }
 
-/// The items of [`session_menu`] that come with later milestones (P2-M3 the
-/// controller role, P2-M4 pins and unread, P2-M7 tags).
+/// The items of [`session_menu`] that come with later milestones (P2-M4 pins
+/// and unread, P2-M7 tags; the controller role came with P2-M3).
 pub fn later_session_item(label: &str) -> bool {
-    matches!(label, "Pin" | "Unpin" | "Mark as read" | "Mark as unread" | "Tag" | "Make Controller Session" | "Remove Controller Role")
+    matches!(label, "Pin" | "Unpin" | "Mark as read" | "Mark as unread" | "Tag")
 }
 
 /// The session menu as this milestone shows it: [`session_menu`] without the
@@ -507,7 +507,23 @@ mod tests {
         let labels: Vec<String> = session_menu_now(&s, &SessionMenuState::default()).iter().map(|e| e.text().to_string()).collect();
         assert_eq!(
             labels,
-            ["Character", "Agent settings…", "Delete agent…", "", "Rename", "Regenerate title", "Restart session", "", "Delete Session"]
+            [
+                "Character",
+                "Agent settings…",
+                "Delete agent…",
+                "",
+                "Rename",
+                "Regenerate title",
+                "Restart session",
+                "Make Controller Session",
+                "",
+                "Delete Session"
+            ]
         );
+        // SESS-010: a remote session has no controller item; the controller reads "Remove".
+        let remote = SessionMeta { host: Some("me@vm".into()), ..s.clone() };
+        assert!(!session_menu_now(&remote, &SessionMenuState::default()).iter().any(|e| e.text().contains("Controller")));
+        let ctl = SessionMeta { controller: Some(true), ..s };
+        assert!(session_menu_now(&ctl, &SessionMenuState::default()).iter().any(|e| e.text() == "Remove Controller Role"));
     }
 }

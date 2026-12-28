@@ -8,6 +8,7 @@
 //! window level while a drag is in progress, so dragging outside the thread
 //! (or the window) keeps extending the selection.
 
+mod app_cards;
 mod bookmarks;
 mod cards;
 mod media;
@@ -34,7 +35,7 @@ use studio_core::media::ImageSrcOptions;
 use studio_core::safe;
 use studio_core::selection::{SelPos, Selection};
 use studio_core::text::floor_boundary;
-use studio_core::thread::{Delta, ThreadItem};
+use studio_core::thread::{on_rail, rail_segments, Delta, ThreadItem};
 use ui::assets::icon;
 use ui::code::HighlightCache;
 use ui::markdown_view::{self, MdContext};
@@ -91,6 +92,8 @@ pub enum ThreadEvent {
     RemoveBookmark(String),
     /// A link-menu row was chosen (id, url) — for logs and probes.
     LinkAction(String, String),
+    /// NAV-017: "Open task" on a task-update card: open that session's chat.
+    OpenSession(String),
 }
 
 impl EventEmitter<ThreadEvent> for ThreadView {}
@@ -103,6 +106,8 @@ struct Row {
     card: Option<Rc<ToolCard>>,
     /// The images the row draws, in order (MEDIA-001/004, COMP-004 in bubbles).
     images: Vec<ImageRef>,
+    /// CHAT-022/023: a user row the app sent (system line or task-update cards).
+    app: Option<Rc<app_cards::AppRow>>,
 }
 
 /// The project file index used to link file paths (CHAT-011/012).
@@ -153,6 +158,11 @@ pub struct ThreadView {
     marks: bookmarks::BookmarkUi,
     /// CHAT-010: the open link menu.
     link_menu: Option<ui::menu::OpenMenu>,
+    /// CHAT-023: "Open task" targets of the chat on screen (task id → sid).
+    task_sessions: HashMap<String, String>,
+    /// CHAT-023: replies unfolded ("Show more") and step lists opened, by "<row id>#<card>".
+    expanded_replies: HashSet<String>,
+    open_steps: HashSet<String>,
     _subs: Vec<Subscription>,
     debug: bool,
     /// The running session open's timing (logged by the paint pass once settled).
@@ -255,6 +265,9 @@ impl ThreadView {
             list_width: 0.,
             marks: bookmarks::BookmarkUi::default(),
             link_menu: None,
+            task_sessions: HashMap::new(),
+            expanded_replies: HashSet::new(),
+            open_steps: HashSet::new(),
             trace: Rc::default(),
             last_load: Rc::default(),
         }
@@ -609,6 +622,16 @@ impl ThreadView {
                     }
                     _ => None,
                 };
+                // CHAT-022/023: an app-sent prompt (its replies linked like a reply's files).
+                let app = match item {
+                    ThreadItem::User { text, meta, .. } => app_cards::AppRow::parse(text, meta.as_ref(), |b| {
+                        if let Some(m) = &matcher {
+                            markdown::link_files(b, m);
+                        }
+                    })
+                    .map(Rc::new),
+                    _ => None,
+                };
                 if is_card {
                     card_time += tk.elapsed();
                 } else if blocks.is_some() {
@@ -616,7 +639,7 @@ impl ThreadView {
                 }
                 // Same sources → same refs (a streaming reply keeps its images' keys).
                 let images = media::row_images(item, blocks.as_deref().map(Vec::as_slice), &opts);
-                Row { item: item.clone(), blocks, card, images }
+                Row { item: item.clone(), blocks, card, images, app }
             })
             .collect();
         drop(matcher);
@@ -666,7 +689,10 @@ impl ThreadView {
     fn fragments(&self, row: usize) -> Vec<Fragment<'_>> {
         let Some(r) = self.rows.get(row) else { return Vec::new() };
         match &r.item {
-            ThreadItem::User { text, .. } => vec![plain(text)],
+            ThreadItem::User { text, .. } => match r.app.as_deref() {
+                Some(app) => app.fragments(),
+                None => vec![plain(text)],
+            },
             ThreadItem::Assistant { .. } => r.blocks.as_deref().map(|b| markdown::fragments(b)).unwrap_or_default(),
             ThreadItem::Thought { id, text, .. } => {
                 if !text.trim().is_empty() && !self.collapsed_thoughts.contains(id) {
@@ -849,7 +875,9 @@ impl ThreadView {
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(kind) = self.rows.get(ix).map(|r| kind_of(&r.item)) else { return div().into_any_element() };
+        let is_app = self.rows[ix].app.is_some();
         let card = match kind {
+            "user" if is_app => Some(self.render_app(ix, window, cx)),
             "thought" => Some(self.render_thought(ix, cx)),
             "tool" => Some(self.render_tool(ix, window, cx)),
             "plan" => Some(self.render_plan(ix)),
@@ -859,7 +887,7 @@ impl ThreadView {
         };
         // MEDIA-001/COMP-004: the row's images, drawn before the row borrows self.
         let images = match self.rows.get(ix).map(|r| &r.item) {
-            Some(ThreadItem::User { .. }) => self.image_els(ix, ImgStyle::User, cx),
+            Some(ThreadItem::User { .. }) if !is_app => self.image_els(ix, ImgStyle::User, cx),
             Some(ThreadItem::Assistant { .. }) => self.image_els(ix, ImgStyle::Markdown, cx),
             _ => Vec::new(),
         };
@@ -946,13 +974,19 @@ impl ThreadView {
         let marked = self.is_bookmarked(row.item.id());
         let dot = if marked { None } else { dot };
         let pulse = matches!(&row.item, ThreadItem::Thought { id, .. } if self.live.live_thought.as_deref() == Some(id.as_str()));
-        let user = matches!(row.item, ThreadItem::User { .. });
+        // App messages sit on the left like the agent's output (AppMessageCard.css).
+        let user = matches!(row.item, ThreadItem::User { .. }) && !is_app;
+        // CHAT-018: the rail joining this dot to its neighbours on the timeline.
+        let (up, down) = rail_segments(|i| self.rows.get(i).map(|r| on_rail(&r.item)), ix);
+        let rail = |d: gpui::Div| d.absolute().left(px(18.25)).w(px(1.5)).bg(rgb(SURFACE));
         div()
             .w_full()
             .pl(px(34.))
             .pr_5()
             .py_1p5()
             .relative()
+            .when(up, |d| d.child(rail(div()).top_0().h(px(16.))))
+            .when(down, |d| d.child(rail(div()).top(px(16.)).bottom_0()))
             .when_some(dot, |d, c| {
                 let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT } else { c }));
                 d.child(if pulse {

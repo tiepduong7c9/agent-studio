@@ -174,6 +174,10 @@ impl Workspace {
                     "Rename" => MenuItem::action("rename", "Rename").icon("pencil"),
                     "Regenerate title" => MenuItem::action("regenerate", "Regenerate title").enabled(e.enabled != Some(false)),
                     "Restart session" => MenuItem::action("restart", "Restart session").enabled(e.enabled != Some(false)),
+                    // SESS-010 (P2-M3)
+                    l @ ("Make Controller Session" | "Remove Controller Role") => {
+                        MenuItem::action("controller", l.to_string()).icon("network").enabled(e.enabled != Some(false))
+                    }
                     "Delete Session" => MenuItem::action("delete", "Delete Session").icon("trash"),
                     other => MenuItem::action(other.to_string(), other.to_string()).enabled(false),
                 }

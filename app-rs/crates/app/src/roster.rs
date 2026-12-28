@@ -656,6 +656,8 @@ impl Workspace {
             .when(c.dot, |d| d.child(status_dot(7., lane_color, pulse, None)))
             .child(avatar(character.animal(), 18., f, recent))
             .child(name_line)
+            // SESS-010
+            .when(self.is_controller(&c.id), |d| d.child(crate::tasks::controller_badge(format!("card-ctl-{}", c.id))))
             .on_click(cx.listener(move |this, _, window, cx| {
                 if this.chrome.renaming.is_none() {
                     this.select(sid.clone(), window, cx);
@@ -959,13 +961,24 @@ impl Workspace {
         let sid_menu = r.id.clone();
         let busy = self.chrome.busy.get(&r.id).map(|b| format!("{b}…"));
         let renaming = self.chrome.renaming.as_ref().filter(|x| x.sid == r.id && x.origin == RenameAt::Roster);
+        let controller = self.is_controller(&r.id);
         let name: AnyElement = match renaming {
             Some(x) => rename_field(x, px(150.), cx),
             None => div()
-                .truncate()
-                .text_size(px(if r.nested { 12. } else { 12.5 }))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title_text(&r.name, window))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .min_w_0()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(if r.nested { 12. } else { 12.5 }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title_text(&r.name, window)),
+                )
+                // SESS-010 (the Electron roster has none; its old session list had it).
+                .when(controller, |d| d.child(crate::tasks::controller_badge(format!("row-ctl-{}", r.id))))
                 .into_any_element(),
         };
         let dot = dot_color(r.status.cls)

@@ -162,8 +162,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // SESS-006 as of P2-M2: Character ▸, Agent settings…, Delete agent…,
-        // Rename, Regenerate, Restart, Delete (pins / unread / tags / controller later).
+        // SESS-006 as of P2-M3: Character ▸, Agent settings…, Delete agent…,
+        // Rename, Regenerate, Restart, the controller role, Delete (pins / unread / tags later).
         let items = self.session_menu_items(&sid);
         let tag = format!("{}:{sid}", origin.tag());
         self.chrome.menu = Some(OpenMenu::new(items, at, tag, window, cx, |this: &mut Self, tag, ev, window, cx| {
@@ -191,6 +191,7 @@ impl Workspace {
             "rename" => self.start_rename_at(sid, origin, window, cx),
             "regenerate" => self.regenerate_title(sid, cx),
             "restart" => self.restart_session(sid, cx),
+            "controller" => self.toggle_controller(sid, cx),
             "delete" => {
                 let name = self.sessions.iter().find(|m| m.id == sid).map(|m| m.name.clone()).unwrap_or_default();
                 self.chrome.dialog = Some(Dialog::Confirm {
@@ -417,6 +418,8 @@ impl Workspace {
             )))
             .child(ui::avatar::avatar(character.animal(), 18., frame, false))
             .child(title)
+            // SESS-010
+            .when(m.controller == Some(true), |d| d.child(crate::tasks::controller_badge("pill-controller")))
             .child(div().flex_none().text_size(px(11.5)).text_color(rgb(status_color)).child(status.text.clone()))
             .child(icon("chevron-down", px(12.), rgb(FAINT)))
             .on_mouse_down(

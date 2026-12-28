@@ -112,6 +112,10 @@ pub struct Workspace {
     _activation: gpui::Subscription,
     /// P2-M2: the Electron data import.
     pub(crate) import: crate::import::ImportCtl,
+    /// P2-M3 (STUDIO-001): this app answers the controller's relayed tool calls.
+    _studio_sub: Subscription,
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
+    pub(crate) relay_log: crate::tasks::RelayLog,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -184,6 +188,8 @@ impl Workspace {
         let (tx, mut rx) = unbounded::<Msg>();
         let client = s.client;
         let sessions_sub = watch_client(&client, &tx, 0);
+        let relay_log = crate::tasks::RelayLog::default();
+        let studio_sub = crate::tasks::start_relay(&client, relay_log.clone());
         // P2-M2 (PLAN D10): import the Electron app's data before the stores load.
         let data_dir = match &s.sandbox {
             Some(sb) => Some(sb.root.clone()),
@@ -267,6 +273,8 @@ impl Workspace {
                 }
                 this.last_link_action = Some((id.clone(), url.clone()));
             }
+            // NAV-017: "Open task" on a task-update card.
+            ThreadEvent::OpenSession(sid) => this.select(sid.clone(), window, cx),
         })
         .detach();
 
@@ -320,6 +328,8 @@ impl Workspace {
             roster,
             _activation: activation,
             import,
+            _studio_sub: studio_sub,
+            relay_log,
         };
         ws.start_import_poll(cx);
         ws
@@ -431,6 +441,7 @@ impl Workspace {
     fn reconnected(&mut self, client: Client, cx: &mut Context<Self>) {
         self.client_gen += 1;
         self._sessions_sub = watch_client(&client, &self.tx, self.client_gen);
+        self._studio_sub = crate::tasks::start_relay(&client, self.relay_log.clone());
         self.client = client;
         self.engine_status = EngineStatus::Connected;
         let (c, t) = (self.client.clone(), self.tx.clone());
@@ -834,6 +845,7 @@ impl Workspace {
                     self.composer.update(cx, |c, cx| c.set_session(None, window, cx));
                 }
                 self.roster_on_sessions(cx);
+                self.push_task_sessions(cx);
                 if self.select_first && self.selected.is_none() {
                     let newest = self.sessions.iter().max_by(|a, b| {
                         let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
@@ -962,6 +974,7 @@ impl Workspace {
         self.chrome.renaming = None;
         self.attach(sid.clone(), cx);
         self.push_bookmarks(cx);
+        self.push_task_sessions(cx);
         self.roster_on_view(old.as_deref(), cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
@@ -1045,6 +1058,10 @@ impl Workspace {
 
     #[cfg(feature = "screenshot")]
     pub fn probe_thread_view(&self) -> Entity<ThreadView> {
+        self.thread_view.clone()
+    }
+
+    pub(crate) fn thread_view_entity(&self) -> Entity<ThreadView> {
         self.thread_view.clone()
     }
 
