@@ -1308,7 +1308,112 @@ const accountsCases = {
   ],
 };
 
+// ── theme (P2-M6) ────────────────────────────────────────────────────────────
+const themeCases = {
+  description: "Colour themes (THEME-001…003): src/renderer/src/theme/{resolve,tokens,index}.ts via tests/unit/theme.mjs. resolveThemeVariables(id) resolves every registered VS Code colour (monaco-editor's registry + theme/extra-colors.ts + theme/tag-colors.ts) for a built-in theme → { '--vscode-<id with . as ->': Color.toString() } (\"#rrggbb\" when opaque, else \"rgba(r, g, b, a)\" with a to ≤2 decimals). The registry and the themes the Rust app resolves are app-rs/crates/core/data/themes.json (written by the same generator). toMonacoRules(id): the theme's tokenColors mapped to Monaco token names (undefined fontStyle omitted). themeFor(stored): the theme a stored `studio.colorTheme` opens with (null = nothing stored → light-modern; unknown → the first theme). color([op, hex, arg, arg2]): one color.js operation, results as \"#rrggbb[aa]\" (formatHexA compact) — lighten/darken/transparent(factor), opaque(background), mix(other, ratio), lighter/darker(relative, factor) = getLighterColor/getDarkerColor, toString, isDarker(other), luminance (rounded to 6 places).",
+  cases: [
+    ['resolveThemeVariables', 'Light Modern', ['light-modern']],
+    ['resolveThemeVariables', 'Dark Modern', ['dark-modern']],
+    ['toMonacoRules', 'Light Modern', ['light-modern']],
+    ['toMonacoRules', 'Dark Modern', ['dark-modern']],
+    ['availableThemes', 'the picker lists both, light first', []],
+    ['themeFor', 'nothing stored → light-modern', [null]],
+    ['themeFor', 'empty string → light-modern', ['']],
+    ['themeFor', 'dark-modern', ['dark-modern']],
+    ['themeFor', 'light-modern', ['light-modern']],
+    ['themeFor', 'unknown id → the first theme', ['solarized-dark']],
+    ['themeFor', 'a label is not an id', ['Dark Modern']],
+    ['themeFor', 'non-ASCII junk', ['chủ đề – ⌘ 🌙']],
+    ['color', 'lighten', ['lighten', '#3794ff', 0.2]],
+    ['color', 'lighten black stays black', ['lighten', '#000000', 0.5]],
+    ['color', 'darken', ['darken', '#cccccc', 0.3]],
+    ['color', 'darken with alpha', ['darken', '#0078d480', 0.1]],
+    ['color', 'transparent', ['transparent', '#cccccc', 0.7]],
+    ['color', 'transparent of a transparent', ['transparent', '#ffffff66', 0.5]],
+    ['color', 'opaque over white', ['opaque', '#0078d433', '#ffffff']],
+    ['color', 'opaque over a transparent background is unchanged', ['opaque', '#0078d433', '#ffffff80']],
+    ['color', 'mix', ['mix', '#ff0000', '#0000ff', 0.25]],
+    ['color', 'mix with alpha', ['mix', '#ff000080', '#00ff00', 0.6]],
+    ['color', 'lighter', ['lighter', '#1f1f1f', '#3c3c3c', 0.4]],
+    ['color', 'lighter already lighter', ['lighter', '#ffffff', '#3c3c3c', 0.4]],
+    ['color', 'darker already darker', ['darker', '#cccccc', '#f8f8f8', 0.4]],
+    ['color', 'darker', ['darker', '#f8f8f8', '#cccccc', 0.4]],
+    ['color', 'toString opaque', ['toString', '#ABCDEF']],
+    ['color', 'toString alpha', ['toString', '#11223380']],
+    ['color', 'toString short hex', ['toString', '#abc']],
+    ['color', 'toString short hex with alpha', ['toString', '#abc8']],
+    ['color', 'invalid hex → red', ['toString', '#12']],
+    ['color', 'isDarker', ['isDarker', '#1f1f1f', '#ffffff']],
+    ['color', 'luminance', ['luminance', '#3794ff']],
+  ],
+};
+
+// ── notifications, badge, prune guard (P2-M6) ────────────────────────────────
+const VI = 'Sửa lỗi đăng nhập – ⌘K 🚀';
+const st = (id, claudeStatus, extra = {}) => meta(id, { name: id === 'v' ? VI : id === 'n' ? '' : id, ...(claudeStatus ? { claudeStatus } : {}), ...extra });
+const notificationCases = {
+  description: "OS notifications, badge and the prune gate (NOTIF-001…005, SESS-014, ROSTER-014, PREF-004): inline logic of src/renderer/src/App.tsx, notify.ts and src/main/ipc.ts transcribed in tests/unit/notify.mjs. watchStatuses([steps]): each step { sessions, focused } is one new session list; the previous claudeStatus per session is remembered between steps (absent until a list showed the session; sessions gone from a list are forgotten). A step returns the notifications sent: working → idle unfocused = 'done' (\"Finished responding.\"); a known non-waiting status → waiting unfocused = 'waiting' (\"Waiting for your input.\"); title = the session name, or \"Claude Code\" when empty. Nothing while focused. outstanding([[op, id]…]): op post | close (the OS closed it) | click (dismiss all, open that session) | focus (dismiss all). badgeCount(sessions, attention) = needsYouList length (snoozed waiting excluded). mayPrune(gate): the engine reported once, saved hosts resolved, every remembered host connected.",
+  cases: [
+    ['notificationText', 'done', [VI, 'done']],
+    ['notificationText', 'waiting', [VI, 'waiting']],
+    ['notificationText', 'empty name → Claude Code', ['', 'done']],
+    ['watchStatuses', 'finished while unfocused, the same while focused', [[
+      { sessions: [st('a', 'working'), st('v', 'working')], focused: false },
+      { sessions: [st('a', 'idle'), st('v', 'idle')], focused: false },
+      { sessions: [st('a', 'working'), st('v', 'working')], focused: true },
+      { sessions: [st('a', 'idle'), st('v', 'idle')], focused: true },
+    ]]],
+    ['watchStatuses', 'waiting from a known status; already waiting at start does not fire', [[
+      { sessions: [st('a', 'waiting'), st('b', 'working'), st('n', 'idle')], focused: false },
+      { sessions: [st('a', 'waiting'), st('b', 'waiting'), st('n', 'waiting')], focused: false },
+      { sessions: [st('a', 'working'), st('b', 'waiting'), st('n', 'waiting')], focused: false },
+      { sessions: [st('a', 'waiting'), st('b', 'idle'), st('n', 'idle')], focused: false },
+    ]]],
+    ['watchStatuses', 'a status-less session, then working → idle', [[
+      { sessions: [st('a', null)], focused: false },
+      { sessions: [st('a', 'waiting')], focused: false },
+      { sessions: [st('a', 'working')], focused: false },
+      { sessions: [st('a', 'idle')], focused: false },
+    ]]],
+    ['watchStatuses', 'a session that leaves the list is forgotten', [[
+      { sessions: [st('a', 'working')], focused: false },
+      { sessions: [], focused: false },
+      { sessions: [st('a', 'idle')], focused: false },
+      { sessions: [st('a', 'waiting')], focused: false },
+    ]]],
+    ['watchStatuses', 'working → waiting → idle, background, idle → idle again', [[
+      { sessions: [st('v', 'working')], focused: false },
+      { sessions: [st('v', 'waiting')], focused: false },
+      { sessions: [st('v', 'working')], focused: false },
+      { sessions: [st('v', 'idle')], focused: false },
+      { sessions: [st('v', 'idle')], focused: false },
+    ]]],
+    ['watchStatuses', 'exited sessions and agent tasks notify like any other', [[
+      { sessions: [st('t', 'working', { agentId: 'ag', agentTask: 'x' }), st('e', 'working')], focused: false },
+      { sessions: [st('t', 'idle', { agentId: 'ag', agentTask: 'x' }), st('e', 'idle', { status: 'exited' })], focused: false },
+    ]]],
+    ['outstanding', 'click dismisses all and opens one; focus dismisses the rest', [[
+      ['post', 'n1'], ['post', 'n2'], ['close', 'n1'], ['post', 'n3'], ['click', 'n2'], ['post', 'n4'], ['post', 'n5'], ['focus', null], ['focus', null],
+    ]]],
+    ['badgeCount', 'waiting + done + exited unseen, snoozed excluded', [[
+      st('w', 'waiting'), st('d', 'idle'), st('x', 'idle', { status: 'exited' }), st('z', 'waiting'), st('r', 'working'),
+    ], { done: { d: NOW }, seenExited: {}, snoozed: { z: true } }]],
+    ['badgeCount', 'nothing needs you → 0 (clears)', [[st('r', 'working')], A0]],
+    ['badgeCount', 'agent task only while waiting', [[
+      st('t', 'idle', { agentId: 'ag', agentTask: 'x' }), st('u', 'waiting', { agentId: 'ag', agentTask: 'y' }),
+    ], { done: { t: NOW }, seenExited: {}, snoozed: {} }]],
+    ['mayPrune', 'before the first list', [{ sessionsLoaded: false, savedHostsResolved: true, remoteHosts: [], engineStatus: {} }]],
+    ['mayPrune', 'saved hosts still reconnecting', [{ sessionsLoaded: true, savedHostsResolved: false, remoteHosts: [], engineStatus: {} }]],
+    ['mayPrune', 'local only', [{ sessionsLoaded: true, savedHostsResolved: true, remoteHosts: [], engineStatus: {} }]],
+    ['mayPrune', 'a remembered host not connected', [{ sessionsLoaded: true, savedHostsResolved: true, remoteHosts: ['me@box', 'tôi@máy'], engineStatus: { 'ssh:me@box': 'connected', 'ssh:tôi@máy': 'reconnecting' } }]],
+    ['mayPrune', 'a remembered host with no status yet', [{ sessionsLoaded: true, savedHostsResolved: true, remoteHosts: ['me@box'], engineStatus: {} }]],
+    ['mayPrune', 'every host connected', [{ sessionsLoaded: true, savedHostsResolved: true, remoteHosts: ['me@box', 'tôi@máy'], engineStatus: { 'ssh:me@box': 'connected', 'ssh:tôi@máy': 'connected', local: 'reconnecting' } }]],
+  ],
+};
+
 export const INPUTS = {
+  'theme.json': themeCases,
+  'notifications.json': notificationCases,
   'accounts.json': accountsCases,
   'pickers.json': pickerCases,
   'bookmarks.json': bookmarkCases,

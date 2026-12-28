@@ -40,11 +40,32 @@ import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
 import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
 import * as agents from './agents.mjs';
 import * as accounts from './accounts.mjs';
+import * as theme from './theme.mjs';
+import * as notify from './notify.mjs';
 import * as taskCards from './task-cards.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
+  'theme.json': {
+    resolveThemeVariables: ([id]) => theme.resolve(id),
+    toMonacoRules: ([id]) => theme.monacoRules(id),
+    themeFor: ([stored]) => theme.themeFor(stored),
+    availableThemes: () => theme.available(),
+    color: (args) => theme.colorOp(args),
+  },
+  'notifications.json': {
+    notificationText: ([name, kind]) => notify.notificationText(name, kind),
+    // steps: [{ sessions, focused }] fed in order through one `prev` map, as
+    // App.tsx's effect runs on each new session list. Returns what each step sent.
+    watchStatuses: ([steps]) => {
+      const prev = new Map();
+      return steps.map((st) => notify.watchStatuses(prev, st.sessions, st.focused));
+    },
+    outstanding: ([steps]) => notify.outstanding(steps),
+    badgeCount: ([sessions, a]) => notify.badgeCount(sessions, a),
+    mayPrune: ([gate]) => notify.mayPrune(gate),
+  },
   'accounts.json': {
     usageKey: ([host, accountId]) => accounts.usageKey(host, accountId),
     usageTargetOf: ([session, fallback]) => accounts.usageTargetOf(session, fallback),

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { FIXTURES } from '../fixtures.mjs';
 import { INPUTS } from './inputs.mjs';
 import { SUBJECTS, asJson, withNow } from './subjects.mjs';
+import { embeddedData } from './theme.mjs';
 
 for (const [file, spec] of Object.entries(INPUTS)) {
   const subjects = SUBJECTS[file];
@@ -22,3 +23,9 @@ for (const [file, spec] of Object.entries(INPUTS)) {
   fs.writeFileSync(path.join(FIXTURES, file), JSON.stringify(out, null, 2) + '\n');
   console.log(`${file}: ${cases.length} cases`);
 }
+
+// The colour registry and built-in themes the Rust app embeds (theme.json's data).
+const themesOut = path.join(FIXTURES, '../../../app-rs/crates/core/data/themes.json');
+fs.mkdirSync(path.dirname(themesOut), { recursive: true });
+fs.writeFileSync(themesOut, JSON.stringify(embeddedData()) + '\n');
+console.log(`app-rs/crates/core/data/themes.json: written`);
