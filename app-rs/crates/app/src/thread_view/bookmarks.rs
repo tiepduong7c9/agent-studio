@@ -48,8 +48,21 @@ impl ThreadView {
         self.marks.visible.iter().any(|b| b.item_id == id)
     }
 
-    fn following(&self) -> bool {
-        self.list.is_following_tail() || self.list.is_scrolled_to_end() != Some(false)
+    /// At the bottom (no ↓ button, no bookmark offer): following the tail, or
+    /// scrolled to the end. GPUI's `is_scrolled_to_end` is `None` both when
+    /// everything fits and when some rows were never measured — always the
+    /// case in a big thread — so then the last row's laid-out bounds decide:
+    /// never laid out means it isn't on screen.
+    pub(super) fn following(&self) -> bool {
+        if self.list.is_following_tail() {
+            return true;
+        }
+        if let Some(end) = self.list.is_scrolled_to_end() {
+            return end;
+        }
+        let Some(last) = self.rows.len().checked_sub(1) else { return true };
+        let viewport = self.list.viewport_bounds();
+        self.list.bounds_for_item(last).is_some_and(|b| b.bottom() <= viewport.bottom() + gpui::px(1.))
     }
 
     /// The item at the top of the viewport and how far into it (`readingSpot`).

@@ -21,7 +21,9 @@ TypeScript type stripping), `node:test`, no extra dependencies. Run
   sandbox, a minimal `PATH` and no API keys. No network, no real Claude login,
   and the user's own daemon and `~/.agent-studio` are never touched.
 - `engine/fake-adapter.mjs` — an ACP agent scripted by prompt text
-  (`permission`, `slow`, `title: X`, `usage`, `error`, else echo), writing
+  (`permission`, `slow`, `title: X`, `usage`, `error`, app-rs demo turns such
+  as `demo-tools`, `demo-images`, `stream N`, `demo-big N` / `demo-live N`
+  — see the file header — else echo), writing
   Claude-style transcripts so conversation listing/resume work.
 - `engine/*.contract.test.mjs` — the engine contract, end to end over the socket.
 - `unit/inputs.mjs` → `docs/rewrite/fixtures/*.json` ← `unit/logic.test.mjs`:

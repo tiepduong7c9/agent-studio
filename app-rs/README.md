@@ -191,7 +191,30 @@ AGENT_STUDIO_PROBE=composer ./target/debug/agent-studio-gpui --sandbox --demo 2>
 AGENT_STUDIO_PROBE=cards ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 AGENT_STUDIO_PROBE=media ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 AGENT_STUDIO_PROBE=m5 ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # M5: 55 checks, incl. killing the daemon
+AGENT_STUDIO_PROBE=stress ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 ```
+
+**Probes need the `screenshot` feature**: build with
+`cargo build --features screenshot` first. A plain `cargo build` binary
+ignores `AGENT_STUDIO_PROBE` and just opens the window.
+
+Every probe runs against the **real-shape demo seed** as well as the small
+demo: 24 extra sessions with long non-ASCII names and one big session
+("Real-shape thread – tiếng Việt ⌘", ~1,000 rows from the fake adapter's
+`demo-big 200` turn: long read and command outputs, diffs, images, code,
+tables, ⌘ / – / tiếng Việt / 日本語 / emoji). Turn it on for a manual run with
+`AGENT_STUDIO_DEMO=real`. The **stress probe** drives that thread the way a
+person does, through real window events: mouse-wheel up and down (also while
+`demo-live 80` streams), the ↓ button, drag-selecting past the bottom edge,
+resizing, switching sessions quickly, and the lightbox. A GPUI re-entrancy
+panic ("RefCell already mutably borrowed") aborts the process, so a pass means
+none happened.
+
+**Rule for the thread list:** never call a `ListState` method (or update
+`ThreadView` in a way that does) from inside a callback the list runs itself:
+the scroll handler (`set_scroll_handler`) and `render_item` both run while
+GPUI holds the list's `RefCell` mutably. Defer the work with `cx.defer`, or
+keep the `ListState` calls in `render` / event handlers / async tasks.
 
 M4 screenshots: `AGENT_STUDIO_SESSION="M4 images"` with
 `AGENT_STUDIO_SCREENSHOT_SCROLL=<px up from the end>` or

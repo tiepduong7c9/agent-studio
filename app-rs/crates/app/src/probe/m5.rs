@@ -14,11 +14,15 @@ use studio_core::session::EngineStatus;
 use studio_core::thread::ThreadItem;
 
 impl P {
-    fn ws_do<R>(&self, cx: &mut AsyncApp, f: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R) -> Option<R> {
+    pub(super) fn ws_do<R>(
+        &self,
+        cx: &mut AsyncApp,
+        f: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
+    ) -> Option<R> {
         cx.update(|cx| self.w.update(cx, |_, window, cx| self.ws.update(cx, |ws, cx| f(ws, window, cx))).ok())
     }
 
-    fn tv_do<R>(
+    pub(super) fn tv_do<R>(
         &self,
         cx: &mut AsyncApp,
         f: impl FnOnce(&mut crate::thread_view::ThreadView, &mut Window, &mut Context<crate::thread_view::ThreadView>) -> R,

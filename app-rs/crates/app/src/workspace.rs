@@ -176,6 +176,9 @@ impl Workspace {
                         if let Some(sid) = seed_demo(&c, &cwd) {
                             let _ = t.unbounded_send(Msg::Select(sid));
                         }
+                        if real_shape_demo() {
+                            seed_real_shape(&c, &cwd);
+                        }
                     }
                 }
                 match c.list_sessions() {
@@ -1283,6 +1286,62 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
         return Some(m.id);
     }
     None
+}
+
+/// The name of the real-shape demo's big session (stress probe).
+pub const REAL_SHAPE_SESSION: &str = "Real-shape thread – tiếng Việt ⌘";
+/// Rounds in the big session: each is 5–6 rows (thought, read, command, diff,
+/// reply; an image every 10th), so ~1,100 rows with long outputs.
+pub const REAL_SHAPE_ROUNDS: usize = 200;
+
+/// The real-shape demo seed: on with `AGENT_STUDIO_DEMO=real` and in every
+/// window probe (`AGENT_STUDIO_PROBE`), so probes run against data shaped
+/// like a real engine's rather than the small demo alone.
+pub fn real_shape_demo() -> bool {
+    std::env::var("AGENT_STUDIO_DEMO").as_deref() == Ok("real") || std::env::var_os("AGENT_STUDIO_PROBE").is_some_and(|v| !v.is_empty())
+}
+
+/// Seeded after the small demo (which stays selected): many sessions with
+/// long non-ASCII names, and one big thread from the fake adapter's
+/// "demo-big" turn — long tool outputs, diffs, images, code and tables.
+fn seed_real_shape(c: &Client, cwd: &Path) {
+    let cwd = cwd.to_str().unwrap_or("~");
+    const NAMES: [&str; 6] = [
+        "Sửa lỗi đăng nhập",
+        "Refactor parser – CRLF ⌘",
+        "日本語のセッション",
+        "Release notes ✅ 🚀",
+        "A very long session name that keeps going well past the width of the sessions list",
+        "café / naïve / Zürich",
+    ];
+    let mut ids = Vec::new();
+    for i in 0..24 {
+        if let Ok(m) = c.create_session(cwd, Some(&format!("{} #{i}", NAMES[i % NAMES.len()]))) {
+            ids.push(m.id);
+        }
+    }
+    let big = c.create_session(cwd, Some(REAL_SHAPE_SESSION)).ok().map(|m| m.id);
+    let ready = |sid: &str| c.snapshot(sid).ok().flatten().is_some_and(|s| s.acp_session_id.is_some());
+    for _ in 0..200 {
+        if ids.iter().chain(big.iter()).all(|s| ready(s)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    for (i, sid) in ids.iter().enumerate() {
+        let _ = c.prompt_text(sid, &format!("{} – xin chào {i}", NAMES[i % NAMES.len()]));
+    }
+    if let Some(sid) = big {
+        let _ = c.prompt_text(&sid, "Fix every module – tiếng Việt, 日本語, ⌘K");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        for _ in 0..100 {
+            if c.snapshot(&sid).ok().flatten().is_some_and(|s| s.claude_status.as_deref() != Some("working")) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = c.prompt_text(&sid, &format!("demo-big {REAL_SHAPE_ROUNDS}"));
+    }
 }
 
 impl Workspace {

@@ -175,11 +175,20 @@ impl ThreadView {
         })
         .detach();
         let weak = cx.entity().downgrade();
+        // GPUI calls this from inside the list's own mutable borrow
+        // (`StateInner::scroll`, on a wheel event): any ListState call made
+        // synchronously here — `on_scrolled` asks `is_following_tail` — panics
+        // with "RefCell already mutably borrowed" and, inside the platform's
+        // event callback, aborts the app. So only schedule the work: deferred
+        // effects run once the event is dispatched and the borrow is released.
         list.set_scroll_handler(move |ev, _window, cx| {
             if ev.is_scrolled {
-                let _ = weak.update(cx, |this, cx| {
-                    this.popover_hidden = true;
-                    this.on_scrolled(cx);
+                let weak = weak.clone();
+                cx.defer(move |cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.popover_hidden = true;
+                        this.on_scrolled(cx);
+                    });
                 });
             }
         });
@@ -314,6 +323,12 @@ impl ThreadView {
     #[cfg(feature = "screenshot")]
     pub fn probe_state(&self) -> (bool, Option<String>, usize) {
         (self.live.show_working, self.live.live_thought.clone(), self.highlights.computed())
+    }
+
+    /// Probe (stress): (following the tail, top row, rows, "Working…" shown, lightbox open).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_scroll(&self) -> (bool, usize, usize, bool, bool) {
+        (self.following(), self.list.logical_scroll_top().item_ix, self.rows.len(), self.live.show_working, self.lightbox.is_some())
     }
 
     /// Expand every tool card with a body and scroll to the end (screenshots, M3).
@@ -891,7 +906,7 @@ impl Render for ThreadView {
         self.list_width = f32::from(self.list.viewport_bounds().size.width);
         self.registry.clear();
         let weak = cx.entity().downgrade();
-        let following = self.list.is_following_tail() || self.list.is_scrolled_to_end() != Some(false);
+        let following = self.following();
         let float = self.render_bookmark_float(cx);
         let link_menu = self.link_menu.as_ref().map(|m| m.render());
 

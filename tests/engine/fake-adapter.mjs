@@ -21,6 +21,9 @@
 //                   and ones that can't, one per placeholder reason (app-rs M4)
 //   "stream N"    → N small reply chunks 40 ms apart (cancellable; app-rs M5
 //                   reconnect tests drop the connection / kill the daemon mid-reply)
+//   "demo-big N"  → N real-shape rounds (thought, long read/command outputs, a
+//                   diff, an image every 10th round, markdown with non-ASCII)
+//   "demo-live N" → the same, 25 ms between updates, cancellable (stress probe)
 //   anything else → replies "Echo: <text>" in two chunks
 // Every turn ends with SDK state notifications (running → idle) the way the
 // real adapter forwards them (`_claude/sdkMessage`), so status is authoritative.
@@ -116,6 +119,80 @@ async function demoTools(sessionId) {
   await tool('t-search', 'grep -rn "parse_line" src', 'search', text('src/parser.rs:2:pub fn parse_line(line: &str)\nsrc/main.rs:7:    parse_line(&l)'));
   await plan(['completed', 'completed', 'in_progress']);
   return 'Done: `parse_line` now ignores CRLF endings; one test still fails (see above).';
+}
+
+// The "demo-big N" / "demo-live N" turns (app-rs real-shape stress demo): N
+// rounds shaped like a real Claude Code session — a thought, a long read with
+// a fenced file, a long command output, an edit diff, now and then an image,
+// and a markdown reply with code, a table and non-ASCII text (⌘, –, tiếng
+// Việt, 日本語, emoji). "demo-big" sends it all at once; "demo-live" waits
+// `delay` ms between updates and stops when cancelled.
+const NON_ASCII = [
+  'Press ⌘K – then “Enter” → done.',
+  'Tiếng Việt: Sửa lỗi phân tích cú pháp khi dòng kết thúc bằng CRLF.',
+  '日本語のテキスト：パーサーを修正しました。',
+  'Emoji ✅ 🚀 👩‍💻 and accents: café, naïve, Ærøskøbing, Zürich — “quotes”…',
+  'Box drawing: ┌──┬──┐ │ä │ö │ └──┴──┘ and math: ∑ x² ≤ ∞ ± √2',
+];
+// Slices by code point, so no lone surrogate halves end up on the wire.
+const cut = (s, a, b) => Array.from(s).slice(a, b).join('');
+async function demoBig(sessionId, n, delay = 0, isCancelled = () => false) {
+  const pause = () => (delay ? sleep(delay) : Promise.resolve());
+  const text = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  let last = '';
+  for (let r = 1; r <= n && !isCancelled(); r++) {
+    const na = NON_ASCII[r % NON_ASCII.length];
+    await update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: `Round ${r}: ${na} Check the file, then run the tests.` } });
+    await pause();
+    const lines = Array.from({ length: 120 + (r % 5) * 40 }, (_, i) => `    let v${i} = parse_line("k${i} = ${cut(na, 0, 12)}"); // ${i}`);
+    await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-read-${r}`, title: `Read /tmp/demo/src/mod_${r}.rs`, kind: 'read', status: 'pending' });
+    await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-read-${r}`, status: 'completed', content: text('```rust\nfn round_' + r + '() {\n' + lines.join('\n') + '\n}\n```') });
+    await pause();
+    const out = Array.from({ length: 400 }, (_, i) => `test m${r}::case_${i} ... ${i % 97 === 5 ? 'FAILED — ' + na : 'ok'}`).join('\n');
+    await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-run-${r}`, title: `cargo test -p mod_${r} -- --nocapture`, kind: 'execute', status: 'pending' });
+    await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-run-${r}`, status: r % 7 === 3 ? 'failed' : 'completed', content: text(out) });
+    await pause();
+    await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-edit-${r}`, title: `Edit /tmp/demo/src/mod_${r}.rs`, kind: 'edit', status: 'pending' });
+    await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-edit-${r}`, status: 'completed', content: [{
+      type: 'diff', path: `/tmp/demo/src/mod_${r}.rs`,
+      oldText: lines.slice(0, 30).join('\n'),
+      newText: lines.slice(0, 30).map((l, i) => (i % 4 === 0 ? `${l} // ${na}` : l)).join('\n'),
+    }] });
+    await pause();
+    if (r % 10 === 0) {
+      await update(sessionId, { sessionUpdate: 'tool_call', toolCallId: `big-shot-${r}`, title: 'Screenshot http://localhost:5173', kind: 'fetch', status: 'pending' });
+      await update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: `big-shot-${r}`, status: 'completed', content: [
+        { type: 'content', content: { type: 'image', mimeType: 'image/png', data: demoPng(320, 180, r * 7).toString('base64') } },
+      ] });
+      await pause();
+    }
+    last = [
+      `### Round ${r} – ${na}`,
+      '',
+      `I changed \`round_${r}\` in src/mod_${r}.rs and ran the tests (${r % 7 === 3 ? '1 failure' : 'all green'}).`,
+      '',
+      '| File | Change | Note |',
+      '|---|---|---|',
+      `| src/mod_${r}.rs | +${r % 13} −${r % 5} | ${cut(na, 0, 20)} |`,
+      `| README.md | docs | “${cut(na, -12)}” |`,
+      '',
+      '```ts',
+      `export function round${r}(s: string): string {`,
+      `  return s.replace(/\\r$/, '') + ' – ${r}'; // ⌘`,
+      '}',
+      '```',
+      '',
+      `- [x] ${na}`,
+      `- [ ] Follow-up for round ${r}`,
+    ].join('\n');
+    const messageId = randomUUID();
+    const mid = Math.ceil(Array.from(last).length / 2);
+    await update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: cut(last, 0, mid) } });
+    await pause();
+    await update(sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: cut(last, mid) } });
+    await pause();
+  }
+  return last;
 }
 
 // A gradient PNG with a few bands (no image library: zlib + a CRC table).
@@ -294,6 +371,16 @@ const agent = {
       reply = await demoTools(sessionId);
     } else if (text === 'demo-images') {
       reply = await demoImages(sessionId, s.cwd);
+    } else if (/^demo-(big|live) \d+$/.test(text)) {
+      // Replies are streamed inside demoBig; only the transcript gets the last one.
+      const [kind, count] = text.slice('demo-'.length).split(' ');
+      let cancelled = false;
+      s.pendingCancel = () => { cancelled = true; };
+      const last = await demoBig(sessionId, Number(count), kind === 'live' ? 25 : 0, () => cancelled);
+      s.pendingCancel = null;
+      record(s, sessionId, { type: 'assistant', message: { role: 'assistant', model: s.model, content: [{ type: 'text', text: last }] } });
+      if (cancelled) stopReason = 'cancelled';
+      reply = null;
     } else if (text === 'demo-plan') {
       const toolCallId = `plan-${randomUUID().slice(0, 8)}`;
       const plan = '## Plan: syntax highlighting\n\n1. Add `studio_core::highlight` (syntect, fancy-regex)\n2. Cache results per view; resume while streaming\n3. Colour tokens from `ui::theme`\n\n| Step | Risk |\n|---|---|\n| syntaxes | binary size |\n| streaming | re-highlight cost |';
