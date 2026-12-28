@@ -30,7 +30,7 @@ pub fn controller_badge(id: impl Into<SharedString>) -> AnyElement {
         .flex()
         .items_center()
         .tooltip(|_, cx| cx.new(|_| crate::chrome::Tip(CONTROLLER_TIP.into())).into())
-        .child(icon("network", px(12.), rgb(ACCENT)))
+        .child(icon("network", px(12.), rgb(ACCENT())))
         .into_any_element()
 }
 

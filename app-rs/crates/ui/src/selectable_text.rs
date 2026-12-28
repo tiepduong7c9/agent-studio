@@ -172,7 +172,7 @@ impl SelectableText {
             selected: None,
             links: Vec::new(),
             registry: registry.clone(),
-            selection_color: gpui::rgba(0x89b4fa55).into(),
+            selection_color: gpui::rgba(crate::theme::SELECTION()).into(),
         }
     }
 

@@ -908,7 +908,7 @@ impl ThreadView {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .bg(rgb(SURFACE))
+                .bg(rgb(SURFACE()))
                 .rounded_lg()
                 .px_3()
                 .py_2()
@@ -941,8 +941,8 @@ impl ThreadView {
                 .items_center()
                 .gap_2()
                 .text_size(px(12.))
-                .text_color(rgb(DIM))
-                .child(icon(if notice.as_deref() == Some("effort") { "gauge" } else { "cpu" }, px(12.), rgb(DIM)))
+                .text_color(rgb(DIM()))
+                .child(icon(if notice.as_deref() == Some("effort") { "gauge" } else { "cpu" }, px(12.), rgb(DIM())))
                 .child(self.text(ix, text))
                 .into_any_element(),
             // CHAT-015
@@ -952,8 +952,8 @@ impl ThreadView {
                 .items_center()
                 .gap_1()
                 .text_size(px(11.))
-                .text_color(rgb(DIM))
-                .child(icon("circle-slash", px(11.), rgb(DIM)))
+                .text_color(rgb(DIM()))
+                .child(icon("circle-slash", px(11.), rgb(DIM())))
                 .child("Interrupted by user")
                 .into_any_element(),
             // CHAT-016
@@ -963,11 +963,11 @@ impl ThreadView {
                 .px_3()
                 .py_2()
                 .rounded_md()
-                .bg(rgb(0x3a2a1e))
+                .bg(rgb(WARN_BG()))
                 .border_1()
-                .border_color(rgb(ORANGE))
-                .text_color(rgb(YELLOW))
-                .child(icon("triangle-alert", px(14.), rgb(YELLOW)))
+                .border_color(rgb(ORANGE()))
+                .text_color(rgb(YELLOW()))
+                .child(icon("triangle-alert", px(14.), rgb(YELLOW())))
                 .child(div().flex_1().min_w_0().child(self.text(ix, message)))
                 .into_any_element(),
         };
@@ -975,10 +975,10 @@ impl ThreadView {
         // user bubbles, notices and interrupted rows); the live thought's pulses.
         let dot = match &row.item {
             ThreadItem::User { .. } | ThreadItem::Notice { .. } | ThreadItem::Interrupted { .. } => None,
-            ThreadItem::Tool { status, .. } if matches!(status.as_str(), "failed" | "cancelled") => Some(RED),
-            ThreadItem::Tool { .. } => Some(GREEN),
-            ThreadItem::Error { .. } => Some(0x9c5a6e),
-            _ => Some(FAINT),
+            ThreadItem::Tool { status, .. } if matches!(status.as_str(), "failed" | "cancelled") => Some(RED()),
+            ThreadItem::Tool { .. } => Some(GREEN()),
+            ThreadItem::Error { .. } => Some(mix(RED(), BG(), 0.65)),
+            _ => Some(FAINT()),
         };
         // CHAT-018: a bookmarked row shows a bookmark glyph in the gutter.
         let marked = self.is_bookmarked(row.item.id());
@@ -988,7 +988,7 @@ impl ThreadView {
         let user = matches!(row.item, ThreadItem::User { .. }) && !is_app;
         // CHAT-018: the rail joining this dot to its neighbours on the timeline.
         let (up, down) = rail_segments(|i| self.rows.get(i).map(|r| on_rail(&r.item)), ix);
-        let rail = |d: gpui::Div| d.absolute().left(px(18.25)).w(px(1.5)).bg(rgb(SURFACE));
+        let rail = |d: gpui::Div| d.absolute().left(px(18.25)).w(px(1.5)).bg(rgb(SURFACE()));
         div()
             .w_full()
             .pl(px(34.))
@@ -998,7 +998,7 @@ impl ThreadView {
             .when(up, |d| d.child(rail(div()).top_0().h(px(16.))))
             .when(down, |d| d.child(rail(div()).top(px(16.)).bottom_0()))
             .when_some(dot, |d, c| {
-                let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT } else { c }));
+                let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT() } else { c }));
                 d.child(if pulse {
                     dot.with_animation(
                         SharedString::from(format!("dot-{}", row.item.id())),
@@ -1010,7 +1010,7 @@ impl ThreadView {
                     dot.into_any_element()
                 })
             })
-            .when(marked, |d| d.child(div().absolute().left(px(13.)).top(px(9.)).child(icon("bookmark", px(12.), rgb(ACCENT)))))
+            .when(marked, |d| d.child(div().absolute().left(px(13.)).top(px(9.)).child(icon("bookmark", px(12.), rgb(ACCENT())))))
             // User prompts sit on the right (CHAT-007).
             .when(user, |d| d.flex().justify_end())
             .child(if user { div().max_w(relative(0.85)).child(body).into_any_element() } else { body })
@@ -1036,12 +1036,12 @@ impl ThreadView {
                         .gap_1()
                         .p_1()
                         .rounded_md()
-                        .bg(rgb(PANEL))
+                        .bg(rgb(PANEL()))
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(BORDER()))
                         .shadow_md()
                         .child(
-                            crate::workspace::button("sel-copy", "Copy", TEXT)
+                            crate::workspace::button("sel-copy", "Copy", TEXT())
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.copy(&CopySelection, window, cx);
@@ -1050,7 +1050,7 @@ impl ThreadView {
                                 })),
                         )
                         .child(
-                            crate::workspace::button("sel-mention", "@ Mention", TEXT)
+                            crate::workspace::button("sel-mention", "@ Mention", TEXT())
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, _, cx| this.mention_selection(cx))),
                         ),
@@ -1149,8 +1149,8 @@ impl Render for ThreadView {
                         .pl(px(34.))
                         .py_1()
                         .text_size(px(12.))
-                        .text_color(rgb(ACCENT))
-                        .child(icon("sparkle", px(12.), rgb(ACCENT)).with_animation(
+                        .text_color(rgb(ACCENT()))
+                        .child(icon("sparkle", px(12.), rgb(ACCENT())).with_animation(
                             "working-sparkle",
                             Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.3, 1.0)),
                             |d, t| d.opacity(t),
@@ -1169,9 +1169,9 @@ impl Render for ThreadView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(rgb(SURFACE))
+                            .bg(rgb(SURFACE()))
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(BORDER()))
                             .cursor_pointer()
                             .child("↓")
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -27,7 +27,7 @@ pub const RECENT_FILE: &str = "recent-commands.json";
 const STATE_FILE: &str = "electron-import.json";
 const TAGS_FILE: &str = "agent-studio.tags.json";
 const CAPTURES_FILE: &str = "agent-studio.captures.json";
-const THEME_FILE: &str = "studio.colorTheme.json";
+use crate::theme_ctl::THEME_FILE;
 
 /// Where the Electron app's data is read from.
 pub fn electron_dir(sandbox_root: Option<&Path>) -> Option<PathBuf> {

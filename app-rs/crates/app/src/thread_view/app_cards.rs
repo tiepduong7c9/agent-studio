@@ -64,14 +64,14 @@ impl AppRow {
 fn accent(s: TaskStatus) -> u32 {
     match s {
         TaskStatus::Done => LANE_DONE,
-        TaskStatus::Waiting => YELLOW,
-        TaskStatus::Exited => DIM,
-        TaskStatus::Failed => RED,
+        TaskStatus::Waiting => YELLOW(),
+        TaskStatus::Exited => DIM(),
+        TaskStatus::Failed => RED(),
     }
 }
 
 fn note(text: impl Into<SharedString>) -> gpui::Div {
-    div().mt(px(6.)).text_size(px(12.)).italic().text_color(rgb(DIM)).child(text.into())
+    div().mt(px(6.)).text_size(px(12.)).italic().text_color(rgb(DIM())).child(text.into())
 }
 
 fn line(icon_name: &str, text: String, color: u32) -> gpui::Div {
@@ -113,11 +113,11 @@ impl ThreadView {
                 .px(px(10.))
                 .py(px(5.))
                 .text_size(px(12.))
-                .text_color(rgb(DIM))
+                .text_color(rgb(DIM()))
                 .border_1()
-                .border_color(rgb(SURFACE))
+                .border_color(rgb(SURFACE()))
                 .rounded(px(6.))
-                .child(icon("info", px(12.), rgb(DIM)))
+                .child(icon("info", px(12.), rgb(DIM())))
                 .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child("Agent Studio"))
                 .child(div().min_w_0().child(self.text(ix, text)))
                 .into_any_element(),
@@ -179,9 +179,9 @@ impl ThreadView {
                     .rounded(px(9.))
                     .text_size(px(10.5))
                     .text_color(rgb(color))
-                    .bg(rgb(mix(color, PANEL, 0.14)))
+                    .bg(rgb(mix(color, PANEL(), 0.14)))
                     .border_1()
-                    .border_color(rgb(mix(color, PANEL, 0.35)))
+                    .border_color(rgb(mix(color, PANEL(), 0.35)))
                     .child(v.chip),
             );
         if let Some(sid) = self.task_sessions.get(&u.task_id).cloned() {
@@ -198,16 +198,16 @@ impl ThreadView {
                     .px(px(8.))
                     .py(px(2.))
                     .text_size(px(11.))
-                    .text_color(rgb(ACCENT))
+                    .text_color(rgb(ACCENT()))
                     .border_1()
-                    .border_color(rgb(SURFACE))
+                    .border_color(rgb(SURFACE()))
                     .rounded(px(4.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(SURFACE)))
+                    .hover(|d| d.bg(rgb(SURFACE())))
                     .tooltip(|_, cx| cx.new(|_| crate::chrome::Tip("Open the task's chat".into())).into())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(ThreadEvent::OpenSession(sid.clone()))))
-                    .child(icon("square-arrow-out-up-right", px(12.), rgb(ACCENT)))
+                    .child(icon("square-arrow-out-up-right", px(12.), rgb(ACCENT())))
                     .child("Open task"),
             );
         }
@@ -236,8 +236,8 @@ impl ThreadView {
                     r = r.max_h(px(FOLD_PX)).overflow_hidden().child(div().absolute().left_0().right_0().bottom_0().h(px(66.)).bg(
                         linear_gradient(
                             180.,
-                            linear_color_stop(gpui::Hsla::from(rgba(PANEL << 8)), 0.),
-                            linear_color_stop(gpui::Hsla::from(rgb(PANEL)), 1.),
+                            linear_color_stop(gpui::Hsla::from(rgba(PANEL() << 8)), 0.),
+                            linear_color_stop(gpui::Hsla::from(rgb(PANEL())), 1.),
                         ),
                     ));
                 }
@@ -254,7 +254,7 @@ impl ThreadView {
                     .children(self.hit(format!("task-more-{}", u.task_id)))
                     .mt(px(2.))
                     .text_size(px(12.))
-                    .text_color(rgb(ACCENT))
+                    .text_color(rgb(ACCENT()))
                     .cursor_pointer()
                     .hover(|d| d.underline())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -268,13 +268,13 @@ impl ThreadView {
             );
         }
         if let Some(t) = v.interrupted {
-            body = body.child(line("circle-slash", t.into(), DIM));
+            body = body.child(line("circle-slash", t.into(), DIM()));
         }
         if let Some(e) = &v.error {
-            body = body.child(line("triangle-alert", e.clone(), RED));
+            body = body.child(line("triangle-alert", e.clone(), RED()));
         }
         for w in &v.waiting {
-            body = body.child(line("shield-question-mark", w.clone(), YELLOW));
+            body = body.child(line("shield-question-mark", w.clone(), YELLOW()));
         }
         if let Some(label) = &v.steps_label {
             let k = key.to_string();
@@ -286,28 +286,28 @@ impl ThreadView {
                 .items_center()
                 .gap(px(3.))
                 .text_size(px(11.))
-                .text_color(rgb(DIM))
+                .text_color(rgb(DIM()))
                 .cursor_pointer()
-                .hover(|d| d.text_color(rgb(TEXT)))
+                .hover(|d| d.text_color(rgb(TEXT())))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cards_toggle(&mut this.open_steps, &k);
                     this.list.remeasure_items(ix..ix + 1);
                     cx.notify();
                 }))
-                .child(icon(if steps_open { "chevron-down" } else { "chevron-right" }, px(12.), rgb(DIM)))
+                .child(icon(if steps_open { "chevron-down" } else { "chevron-right" }, px(12.), rgb(DIM())))
                 .child(label.clone());
             let mut steps = div().mt(px(8.)).flex().flex_col().child(toggle);
             if steps_open {
                 let mut list = div().mt(px(4.)).pl(px(15.)).flex().flex_col().gap(px(2.));
                 if let Some(e) = &v.earlier_label {
-                    list = list.child(div().text_size(px(11.)).italic().text_color(rgb(DIM)).child(e.clone()));
+                    list = list.child(div().text_size(px(11.)).italic().text_color(rgb(DIM())).child(e.clone()));
                 }
                 for s in &v.steps {
                     let c = match s.icon {
                         "check" => LANE_DONE,
-                        "x" => RED,
-                        _ => DIM,
+                        "x" => RED(),
+                        _ => DIM(),
                     };
                     list = list.child(
                         div()
@@ -317,7 +317,7 @@ impl ThreadView {
                             .min_w_0()
                             .text_size(px(11.))
                             .font_family(MONO)
-                            .text_color(rgb(mix(TEXT, BG, 0.8)))
+                            .text_color(rgb(mix(TEXT(), BG(), 0.8)))
                             .child(icon(s.icon, px(11.), rgb(c)))
                             .child(div().min_w_0().truncate().child(s.title.clone())),
                     );
@@ -331,8 +331,8 @@ impl ThreadView {
             .rounded(px(6.))
             .overflow_hidden()
             .border_1()
-            .border_color(rgb(SURFACE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(SURFACE()))
+            .bg(rgb(PANEL()))
             .child(div().w(px(3.)).flex_none().bg(rgb(color)))
             .child(body)
             .into_any_element()

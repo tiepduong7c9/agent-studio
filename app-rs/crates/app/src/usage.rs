@@ -54,9 +54,9 @@ impl UsageCtl {
 
 fn dot_color(level: &str) -> u32 {
     match level {
-        "danger" => RED,
-        "warn" => YELLOW,
-        _ => GREEN,
+        "danger" => RED(),
+        "warn" => YELLOW(),
+        _ => GREEN(),
     }
 }
 
@@ -208,8 +208,8 @@ impl Workspace {
             .h_full()
             .px_2()
             .cursor_pointer()
-            .when(open, |d| d.bg(rgb(SURFACE)))
-            .hover(|d| d.bg(rgb(SURFACE)))
+            .when(open, |d| d.bg(rgb(SURFACE())))
+            .hover(|d| d.bg(rgb(SURFACE())))
             .tooltip({
                 let tip = b.tooltip.clone();
                 move |_, cx| cx.new(|_| crate::chrome::Tip(tip.clone().into())).into()
@@ -218,13 +218,13 @@ impl Workspace {
             .child(canvas(move |bd, _, _| bounds.set(Some(bd)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .children(self.roster.hit("usage-button".into()));
         if let Some(e) = &b.email {
-            item = item.child(e.clone()).child(div().text_color(rgb(FAINT)).child("·"));
+            item = item.child(e.clone()).child(div().text_color(rgb(FAINT())).child("·"));
         }
         match (&b.summary, b.dot) {
             (Some(s), Some(level)) => {
                 item = item.child(div().size(px(7.)).rounded_full().bg(rgb(dot_color(level)))).child(s.clone());
             }
-            _ => item = item.child(div().text_color(rgb(DIM)).child(b.placeholder.unwrap_or("Usage —"))),
+            _ => item = item.child(div().text_color(rgb(DIM())).child(b.placeholder.unwrap_or("Usage —"))),
         }
         div()
             .id("status-bar")
@@ -234,10 +234,10 @@ impl Workspace {
             .h(px(STATUS_H))
             .w_full()
             .border_t_1()
-            .border_color(rgb(BORDER))
-            .bg(rgb(PANEL))
+            .border_color(rgb(BORDER()))
+            .bg(rgb(PANEL()))
             .text_size(px(12.))
-            .text_color(rgb(DIM))
+            .text_color(rgb(DIM()))
             .child(
                 div()
                     .id("status-plan")
@@ -274,9 +274,9 @@ impl Workspace {
             .flex_col()
             .gap_2()
             .rounded_lg()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(12.))
             .occlude()
@@ -294,8 +294,8 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(p.title))
-                    .children(p.email.clone().map(|e| div().flex_1().min_w_0().truncate().text_color(rgb(DIM)).child(e))),
+                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(TEXT())).child(p.title))
+                    .children(p.email.clone().map(|e| div().flex_1().min_w_0().truncate().text_color(rgb(DIM())).child(e))),
             );
         for r in &p.rows {
             let c = dot_color(r.level);
@@ -304,22 +304,22 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(3.))
-                    .child(div().flex().justify_between().text_color(rgb(TEXT)).child(r.label).child(format!("{}%", r.pct)))
-                    .child(div().h(px(5.)).w_full().rounded(px(3.)).bg(rgb(SURFACE)).child(
+                    .child(div().flex().justify_between().text_color(rgb(TEXT())).child(r.label).child(format!("{}%", r.pct)))
+                    .child(div().h(px(5.)).w_full().rounded(px(3.)).bg(rgb(SURFACE())).child(
                         div().h_full().w(gpui::relative(r.pct as f32 / 100.)).rounded(px(3.)).bg(rgb(if r.level.is_empty() {
-                            ACCENT
+                            ACCENT()
                         } else {
                             c
                         })),
                     ))
-                    .child(div().text_size(px(11.)).text_color(rgb(FAINT)).child(r.resets.clone())),
+                    .child(div().text_size(px(11.)).text_color(rgb(FAINT())).child(r.resets.clone())),
             );
         }
         if let Some(x) = &p.extra {
-            body = body.child(div().flex().justify_between().text_color(rgb(TEXT)).child("Extra usage").child(x.clone()));
+            body = body.child(div().flex().justify_between().text_color(rgb(TEXT())).child("Extra usage").child(x.clone()));
         }
         if let Some(e) = p.empty {
-            body = body.child(div().text_color(rgb(DIM)).child(e));
+            body = body.child(div().text_color(rgb(DIM())).child(e));
         }
         Some(body.into_any_element())
     }

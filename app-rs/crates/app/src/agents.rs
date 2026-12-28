@@ -80,32 +80,32 @@ fn field_box(input: &Entity<TextareaState>, disabled: bool) -> gpui::Div {
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(SURFACE))
+        .bg(rgb(SURFACE()))
         .border_1()
-        .border_color(rgb(BORDER))
+        .border_color(rgb(BORDER()))
         .when(disabled, |d| d.opacity(0.6))
         .child(Textarea::new(input).appearance(false).disabled(disabled))
 }
 
 fn label(text: &str) -> gpui::Div {
-    div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(text.to_string())
+    div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT())).child(text.to_string())
 }
 
 fn help(text: impl Into<SharedString>) -> gpui::Div {
-    div().text_size(px(11.5)).text_color(rgb(DIM)).child(text.into())
+    div().text_size(px(11.5)).text_color(rgb(DIM())).child(text.into())
 }
 
 fn error_line(text: &str) -> gpui::Div {
-    div().px_2().py_1().rounded_md().bg(rgb(0x45273a)).text_size(px(12.)).text_color(rgb(RED)).child(text.to_string())
+    div().px_2().py_1().rounded_md().bg(rgb(ERROR_BG())).text_size(px(12.)).text_color(rgb(RED())).child(text.to_string())
 }
 
 fn primary(id: &str, text: &str, enabled: bool, danger: bool) -> gpui::Stateful<gpui::Div> {
     let c = if !enabled {
-        FAINT
+        FAINT()
     } else if danger {
-        RED
+        RED()
     } else {
-        ACCENT
+        ACCENT()
     };
     button(id.to_string(), text.to_string(), c)
 }
@@ -122,9 +122,9 @@ fn modal_shell(id: &'static str, width: f32) -> gpui::Stateful<gpui::Div> {
         .flex_col()
         .gap_3()
         .rounded_lg()
-        .bg(rgb(PANEL))
+        .bg(rgb(PANEL()))
         .border_1()
-        .border_color(rgb(BORDER))
+        .border_color(rgb(BORDER()))
         .shadow_lg()
         .text_size(px(13.))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -503,7 +503,7 @@ impl AgentDialog {
         let disabled = self.busy;
         let mut d = div().flex().flex_col().gap_1();
         if self.folders.is_empty() {
-            d = d.child(div().text_size(px(12.)).text_color(rgb(FAINT)).child(logic::NO_FOLDERS));
+            d = d.child(div().text_size(px(12.)).text_color(rgb(FAINT())).child(logic::NO_FOLDERS));
         }
         for (i, f) in self.folders.iter().enumerate() {
             let f2 = f.clone();
@@ -515,9 +515,9 @@ impl AgentDialog {
                     .px_2()
                     .py(px(3.))
                     .rounded_md()
-                    .bg(rgb(BG))
+                    .bg(rgb(BG()))
                     .child(div().flex_1().min_w_0().truncate().font_family(ui::markdown_view::MONO).text_size(px(12.)).child(f.clone()))
-                    .child(div().id(("folder-remove", i)).cursor_pointer().child(icon("x", px(13.), rgb(DIM))).on_click(cx.listener(
+                    .child(div().id(("folder-remove", i)).cursor_pointer().child(icon("x", px(13.), rgb(DIM()))).on_click(cx.listener(
                         move |this, _, _, cx| {
                             if !this.busy {
                                 this.folders.retain(|x| *x != f2);
@@ -538,12 +538,12 @@ impl AgentDialog {
                 .py(px(3.))
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(BORDER))
+                .border_color(rgb(BORDER()))
                 .text_size(px(12.))
                 .cursor_pointer()
                 .when(disabled, |d| d.opacity(0.5))
-                .hover(|d| d.bg(rgb(SURFACE)))
-                .child(icon("folder-plus", px(14.), rgb(DIM)))
+                .hover(|d| d.bg(rgb(SURFACE())))
+                .child(icon("folder-plus", px(14.), rgb(DIM())))
                 .child("Add folder…")
                 .on_click(cx.listener(|this, _, _, cx| {
                     if !this.busy {
@@ -561,14 +561,14 @@ impl AgentDialog {
             .items_start()
             .gap_2()
             .cursor_pointer()
-            .child(icon(if on { "square-check" } else { "square" }, px(15.), rgb(if on { ACCENT } else { DIM })))
+            .child(icon(if on { "square-check" } else { "square" }, px(15.), rgb(if on { ACCENT() } else { DIM() })))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .text_size(px(12.5))
                     .child(logic::GH_LABEL)
-                    .child(div().text_size(px(11.5)).text_color(rgb(DIM)).child(logic::GH_HELP)),
+                    .child(div().text_size(px(11.5)).text_color(rgb(DIM())).child(logic::GH_HELP)),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.busy {
@@ -590,12 +590,12 @@ impl AgentDialog {
                 .px_2()
                 .py(px(4.))
                 .rounded_md()
-                .bg(rgb(SURFACE))
+                .bg(rgb(SURFACE()))
                 .border_1()
-                .border_color(rgb(BORDER))
+                .border_color(rgb(BORDER()))
                 .cursor_pointer()
                 .child(div().flex_1().truncate().child(shown))
-                .child(icon("chevron-down", px(12.), rgb(DIM)))
+                .child(icon("chevron-down", px(12.), rgb(DIM())))
                 .children(crate::roster::hit_el(self.hits.as_ref(), "account-select".into()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
                     if !this.busy {
@@ -618,7 +618,7 @@ impl AgentDialog {
                             .on_click(cx.listener(|this, _, window, cx| this.create_account(window, cx))),
                     )
                     .child(
-                        button("account-add-cancel", "Cancel", DIM)
+                        button("account-add-cancel", "Cancel", DIM())
                             .children(crate::roster::hit_el(self.hits.as_ref(), "account-add-cancel".into()))
                             .on_click(cx.listener(|this, _, window, cx| this.close_add(window, cx))),
                     ),
@@ -631,9 +631,9 @@ impl AgentDialog {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().text_size(px(11.5)).text_color(rgb(if s.warn { ORANGE } else { DIM })).child(s.text))
+                    .child(div().flex_1().text_size(px(11.5)).text_color(rgb(if s.warn { ORANGE() } else { DIM() })).child(s.text))
                     .child(
-                        button("account-sign-in", s.button, if busy { FAINT } else { TEXT })
+                        button("account-sign-in", s.button, if busy { FAINT() } else { TEXT() })
                             .children(crate::roster::hit_el(self.hits.as_ref(), "account-sign-in".into()))
                             .on_click(cx.listener(|this, _, _, cx| this.sign_in(cx))),
                     ),
@@ -681,7 +681,7 @@ impl Render for AgentDialog {
                         .flex()
                         .gap_4()
                         .child(div().flex().flex_col().items_center().gap_2().child(ui::avatar::avatar(self.look, 72., f, false)).child(
-                            button("agent-shuffle", "Shuffle", DIM).on_click(cx.listener(|this, _, _, cx| {
+                            button("agent-shuffle", "Shuffle", DIM()).on_click(cx.listener(|this, _, _, cx| {
                                 if !this.busy {
                                     this.shuffle(cx)
                                 }
@@ -704,10 +704,10 @@ impl Render for AgentDialog {
                                         .px_2()
                                         .py(px(4.))
                                         .rounded_md()
-                                        .bg(rgb(SURFACE))
+                                        .bg(rgb(SURFACE()))
                                         .border_1()
-                                        .border_color(rgb(BORDER))
-                                        .text_color(rgb(DIM))
+                                        .border_color(rgb(BORDER()))
+                                        .text_color(rgb(DIM()))
                                         .child("This computer"),
                                 ),
                         ),
@@ -757,7 +757,7 @@ impl Render for AgentDialog {
                 .justify_end()
                 .gap_2()
                 .child(
-                    button("agent-cancel", "Cancel", if busy { FAINT } else { DIM })
+                    button("agent-cancel", "Cancel", if busy { FAINT() } else { DIM() })
                         .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                 )
                 .child(primary("agent-submit", &submit_label, can, false).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
@@ -772,7 +772,7 @@ impl Render for AgentDialog {
                     .mt_1()
                     .pt_3()
                     .border_t_1()
-                    .border_color(rgb(0x5a2a3a))
+                    .border_color(rgb(ERROR_BORDER()))
                     .child(
                         div()
                             .flex_1()
@@ -893,7 +893,7 @@ impl Render for DeleteAgentDialog {
             .on_action(cx.listener(|this, _: &crate::chrome::DialogCancel, _, cx| this.cancel(cx)))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(t.title.clone()));
         for l in &t.lines {
-            body = body.child(div().text_size(px(12.5)).text_color(rgb(QUOTE)).child(l.clone()));
+            body = body.child(div().text_size(px(12.5)).text_color(rgb(QUOTE())).child(l.clone()));
         }
         if let Some(m) = &t.missing {
             body = body.child(div().text_size(px(12.5)).child(m.clone()));
@@ -906,7 +906,7 @@ impl Render for DeleteAgentDialog {
                 .flex()
                 .justify_end()
                 .gap_2()
-                .child(button("delete-cancel", "Cancel", DIM).on_click(cx.listener(|this, _, _, cx| this.cancel(cx))))
+                .child(button("delete-cancel", "Cancel", DIM()).on_click(cx.listener(|this, _, _, cx| this.cancel(cx))))
                 .child(primary("delete-confirm", &confirm, ready, true).on_click(cx.listener(|this, _, _, cx| this.confirm(cx)))),
         )
     }
@@ -1091,8 +1091,8 @@ impl Render for CharactersDialog {
                 .py(px(4.))
                 .rounded_md()
                 .cursor_pointer()
-                .when(selected, |d| d.bg(rgb(SURFACE)))
-                .hover(|d| d.bg(rgb(0x262637)))
+                .when(selected, |d| d.bg(rgb(SURFACE())))
+                .hover(|d| d.bg(rgb(HOVER())))
                 .child(ui::avatar::still(c.animal(), 30.))
                 .child(
                     div()
@@ -1101,11 +1101,11 @@ impl Render for CharactersDialog {
                         .flex()
                         .flex_col()
                         .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(r.label.clone()))
-                        .child(div().truncate().text_size(px(11.)).text_color(rgb(DIM)).child(r.sub.clone())),
+                        .child(div().truncate().text_size(px(11.)).text_color(rgb(DIM())).child(r.sub.clone())),
                 )
                 .when(r.count > 0, |d| {
                     d.child(
-                        div().px(px(6.)).rounded(px(8.)).bg(rgb(BG)).text_size(px(10.5)).text_color(rgb(DIM)).child(r.count.to_string()),
+                        div().px(px(6.)).rounded(px(8.)).bg(rgb(BG())).text_size(px(10.5)).text_color(rgb(DIM())).child(r.count.to_string()),
                     )
                 })
                 .on_click(cx.listener(move |this, _, window, cx| this.select(id.clone(), window, cx)))
@@ -1113,16 +1113,16 @@ impl Render for CharactersDialog {
         let mut list = div().id("char-list").w(px(220.)).flex_none().flex().flex_col().gap_1().max_h(px(440.)).overflow_y_scroll();
         let generic_c = Character::generic();
         list = list.child(row(&v.rows[0], &generic_c, cx));
-        list = list.child(div().mt_2().px_2().text_size(px(11.)).text_color(rgb(FAINT)).child("Your characters"));
+        list = list.child(div().mt_2().px_2().text_size(px(11.)).text_color(rgb(FAINT())).child("Your characters"));
         if self.store.characters.is_empty() {
-            list = list.child(div().px_2().text_size(px(12.)).text_color(rgb(DIM)).child("None yet."));
+            list = list.child(div().px_2().text_size(px(12.)).text_color(rgb(DIM())).child("None yet."));
         }
         for (r, c) in v.rows.iter().skip(1).zip(self.store.characters.clone()) {
             list = list.child(row(r, &c, cx));
         }
         list =
             list.child(div().mt_2().child(
-                button("char-new", "+ New character", DIM).on_click(cx.listener(|this, _, window, cx| this.new_character(window, cx))),
+                button("char-new", "+ New character", DIM()).on_click(cx.listener(|this, _, window, cx| this.new_character(window, cx))),
             ));
         let mut editor = div()
             .flex_1()
@@ -1138,8 +1138,8 @@ impl Render for CharactersDialog {
                     .items_center()
                     .gap_2()
                     .text_size(px(12.5))
-                    .text_color(rgb(DIM))
-                    .child(icon("lock", px(13.), rgb(DIM)))
+                    .text_color(rgb(DIM()))
+                    .child(icon("lock", px(13.), rgb(DIM())))
                     .child("Shown for every session that has no character assigned."),
             );
         } else {
@@ -1153,8 +1153,8 @@ impl Render for CharactersDialog {
                         .rounded_md()
                         .cursor_pointer()
                         .border_1()
-                        .border_color(rgb(if on { ACCENT } else { PANEL }))
-                        .hover(|d| d.bg(rgb(SURFACE)))
+                        .border_color(rgb(if on { ACCENT() } else { PANEL() }))
+                        .hover(|d| d.bg(rgb(SURFACE())))
                         .tooltip(move |_, cx| cx.new(|_| crate::chrome::Tip(studio_core::characters::animal_label(a).into())).into())
                         .child(ui::avatar::still(a, 30.))
                         .on_click(cx.listener(move |this, _, _, cx| this.set_look(a, cx))),
@@ -1171,13 +1171,13 @@ impl Render for CharactersDialog {
                     div()
                         .flex()
                         .gap_2()
-                        .child(button("char-randomize", "Randomize", DIM).on_click(cx.listener(|this, _, _, cx| this.randomize(cx))))
+                        .child(button("char-randomize", "Randomize", DIM()).on_click(cx.listener(|this, _, _, cx| this.randomize(cx))))
                         .child(
-                            button("char-duplicate", "Duplicate", DIM)
+                            button("char-duplicate", "Duplicate", DIM())
                                 .on_click(cx.listener(|this, _, window, cx| this.duplicate(window, cx))),
                         )
                         .child(div().flex_1())
-                        .child(button("char-delete", "Delete", RED).on_click(cx.listener(|this, _, window, cx| this.delete(window, cx)))),
+                        .child(button("char-delete", "Delete", RED()).on_click(cx.listener(|this, _, window, cx| this.delete(window, cx)))),
                 )
                 .children(v.assigned.clone().map(help));
         }
@@ -1196,17 +1196,17 @@ impl Render for CharactersDialog {
                     .gap_2()
                     .text_size(px(15.))
                     .font_weight(FontWeight::BOLD)
-                    .child(icon("users", px(15.), rgb(TEXT)))
+                    .child(icon("users", px(15.), rgb(TEXT())))
                     .child("Characters"),
             )
             .child(help(
                 "Give sessions a face. Create a character here, then assign it from a session's right-click menu (Character). Characters are stored on this machine.",
             ))
-            .children(self.source.clone().map(|s| div().text_size(px(11.)).text_color(rgb(FAINT)).child(s)))
+            .children(self.source.clone().map(|s| div().text_size(px(11.)).text_color(rgb(FAINT())).child(s)))
             .child(div().flex().gap_4().child(list).child(editor))
             .child(
                 div().flex().justify_end().child(
-                    button("char-done", "Done", ACCENT).on_click(cx.listener(|_, _, _, cx| cx.emit(CharactersEvent::Close))),
+                    button("char-done", "Done", ACCENT()).on_click(cx.listener(|_, _, _, cx| cx.emit(CharactersEvent::Close))),
                 ),
             )
     }

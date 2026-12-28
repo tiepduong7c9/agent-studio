@@ -253,7 +253,8 @@ pub fn read_values(v: &Values) -> Imported {
 ///   two; roster visibility and width only when the Rust app had none.
 /// - bookmarks: per session, the Rust app's plus Electron's for other items.
 /// - recent commands: the Rust app's first, then Electron's others (max 12).
-/// - tags, captures, theme: Electron's (unused until their milestones).
+/// - tags, captures: Electron's (unused until P2-M7).
+/// - theme: Electron's only while the Rust app has none (P2-M6).
 pub fn merge(rust: &mut RustData, src: &Imported) -> Report {
     let mut r = Report::default();
     if let Some(c) = &src.characters {
@@ -330,15 +331,18 @@ pub fn merge(rust: &mut RustData, src: &Imported) -> Report {
             r.recent = true;
         }
     }
-    for (slot, value, flag) in [
-        (&mut rust.tags, &src.tags, &mut r.tags),
-        (&mut rust.captures, &src.captures, &mut r.captures),
-        (&mut rust.theme, &src.theme, &mut r.theme),
-    ] {
+    for (slot, value, flag) in [(&mut rust.tags, &src.tags, &mut r.tags), (&mut rust.captures, &src.captures, &mut r.captures)] {
         if value.is_some() && slot != value {
             *slot = value.clone();
             *flag = true;
         }
+    }
+    // THEME-002 (P2-M6): Electron's choice only while the Rust app has none of
+    // its own — a theme picked here must survive the next import, which any
+    // other Electron change (a pin, a draft …) triggers.
+    if src.theme.is_some() && rust.theme.is_none() {
+        rust.theme = src.theme.clone();
+        r.theme = true;
     }
     r
 }

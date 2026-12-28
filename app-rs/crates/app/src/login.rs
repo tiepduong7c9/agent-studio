@@ -311,13 +311,13 @@ impl LoginDialog {
             .px_2()
             .py(px(6.))
             .rounded_md()
-            .bg(rgb(0x111318))
+            .bg(rgb(TERMINAL_BG()))
             .border_1()
-            .border_color(rgb(if focused { ACCENT } else { BORDER }))
+            .border_color(rgb(if focused { ACCENT() } else { BORDER() }))
             .font_family(ui::markdown_view::MONO)
             .text_size(px(12.))
             .line_height(px(LINE_H))
-            .text_color(rgb(TEXT))
+            .text_color(rgb(TEXT()))
             .children(crate::roster::hit_el(self.hits.as_ref(), "login-terminal".into()));
         for (i, (text, link)) in rows.into_iter().enumerate() {
             let mut row = div().id(("term-row", i)).h(px(LINE_H)).flex().whitespace_nowrap().overflow_hidden();
@@ -328,12 +328,12 @@ impl LoginDialog {
                 let at = chars.get(cursor.1).map_or(" ".to_string(), |c| c.to_string());
                 let after: String = chars.iter().skip(cursor.1 + 1).collect();
                 row =
-                    row.child(format!("{before}{}", " ".repeat(pad))).child(div().bg(rgb(TEXT)).text_color(rgb(BG)).child(at)).child(after);
+                    row.child(format!("{before}{}", " ".repeat(pad))).child(div().bg(rgb(TEXT())).text_color(rgb(BG())).child(at)).child(after);
             } else {
                 row = row.child(if text.is_empty() { " ".to_string() } else { text });
             }
             if let Some(url) = link {
-                row = row.cursor_pointer().text_color(rgb(ACCENT)).on_click(cx.listener(move |this, _, _, cx| {
+                row = row.cursor_pointer().text_color(rgb(ACCENT())).on_click(cx.listener(move |this, _, _, cx| {
                     this.opened = Some(url.clone());
                     cx.open_url(&url);
                 }));
@@ -355,9 +355,9 @@ impl Render for LoginDialog {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(rgb(SURFACE))
+            .bg(rgb(SURFACE()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .when(!started, |d| d.opacity(0.6))
             .capture_action(cx.listener(|this, _: &Enter, window, cx| {
                 cx.stop_propagation();
@@ -376,9 +376,9 @@ impl Render for LoginDialog {
             .flex_col()
             .gap_3()
             .rounded_lg()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(13.))
             // Drawn over another dialog: clicks stay here; keys go to the focused
@@ -388,33 +388,33 @@ impl Render for LoginDialog {
             .on_action(|_: &crate::ToggleSwitcher, _, cx| cx.stop_propagation())
             .on_action(|_: &crate::ToggleBoard, _, cx| cx.stop_propagation())
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(t.title))
-            .child(div().text_size(px(12.)).text_color(rgb(DIM)).child(t.detail))
+            .child(div().text_size(px(12.)).text_color(rgb(DIM())).child(t.detail))
             .children(
                 self.error
                     .clone()
-                    .map(|e| div().px_2().py_1().rounded_md().bg(rgb(0x45273a)).text_size(px(12.)).text_color(rgb(RED)).child(e)),
+                    .map(|e| div().px_2().py_1().rounded_md().bg(rgb(ERROR_BG())).text_size(px(12.)).text_color(rgb(RED())).child(e)),
             )
             .child(self.terminal(window, cx))
             .child(
                 div().flex().items_center().gap_2().child(code_box).child(
-                    button("login-send", "Send code", if st.can_send { ACCENT } else { FAINT })
+                    button("login-send", "Send code", if st.can_send { ACCENT() } else { FAINT() })
                         .children(crate::roster::hit_el(self.hits.as_ref(), "login-send".into()))
                         .on_click(cx.listener(|this, _, window, cx| this.send_code(window, cx))),
                 ),
             )
-            .children(st.hint.map(|h| div().text_size(px(11.5)).text_color(rgb(DIM)).child(SharedString::from(h))))
+            .children(st.hint.map(|h| div().text_size(px(11.5)).text_color(rgb(DIM())).child(SharedString::from(h))))
             .child(
                 div()
                     .flex()
                     .justify_end()
                     .gap_2()
                     .child(
-                        button("login-restart", "Start again", if has_cmd { DIM } else { FAINT })
+                        button("login-restart", "Start again", if has_cmd { DIM() } else { FAINT() })
                             .children(crate::roster::hit_el(self.hits.as_ref(), "login-restart".into()))
                             .on_click(cx.listener(|this, _, window, cx| this.restart(window, cx))),
                     )
                     .child(
-                        button("login-done", "Done", ACCENT)
+                        button("login-done", "Done", ACCENT())
                             .children(crate::roster::hit_el(self.hits.as_ref(), "login-done".into()))
                             .on_click(cx.listener(|this, _, _, cx| this.done(cx))),
                     ),

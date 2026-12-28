@@ -21,6 +21,7 @@ mod images;
 mod import;
 mod load_trace;
 mod login;
+mod notifications;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
@@ -29,6 +30,7 @@ mod startup_error;
 mod switcher;
 mod tasks;
 mod team;
+mod theme_ctl;
 mod thread_view;
 mod titlebar;
 mod usage;
@@ -295,27 +297,6 @@ fn bind_nav_keys(cx: &mut App) {
     cx.bind_keys(keys);
 }
 
-/// gpui-component's theme in the app's palette (only the composer uses it so far).
-fn apply_theme(cx: &mut App) {
-    use gpui::rgb;
-    use gpui_component::{Theme, ThemeMode};
-    use ui::theme::*;
-    Theme::change(ThemeMode::Dark, None, cx);
-    Theme::update(cx, |t| {
-        t.font_size = px(13.5);
-        t.colors.background = rgb(SURFACE).into();
-        t.colors.input = rgb(SURFACE).into();
-        t.colors.foreground = rgb(TEXT).into();
-        t.colors.muted_foreground = rgb(DIM).into();
-        t.colors.caret = rgb(TEXT).into();
-        t.colors.selection = gpui::rgba(SELECTION).into();
-        t.colors.border = rgb(BORDER).into();
-        t.colors.ring = rgb(ACCENT).into();
-        t.colors.popover = rgb(PANEL).into();
-        t.colors.popover_foreground = rgb(TEXT).into();
-    });
-}
-
 /// Launched from Finder, stderr goes nowhere. Inside an `.app` bundle without a
 /// terminal, append it to `~/Library/Logs/Agent Studio GPUI/app.log` (one
 /// previous generation kept as `app.log.1` past 5 MB), for problem reports.
@@ -357,6 +338,9 @@ fn show_startup_error(screen: studio_core::engine_guard::Screen) {
     application().with_assets(ui::assets::Assets).with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        // THEME-002: the stored theme of the real profile (no sandbox here).
+        let choice = theme_ctl::read_choice(workspace::app_data_dir().as_deref());
+        ui::theme::set_theme(studio_core::theme::builtin().theme_for_choice(choice.as_deref(), theme_ctl::is_dark(cx.window_appearance())));
         let bounds = Bounds::centered(None, size(px(760.), px(520.)), cx);
         let mut screen = Some(screen);
         cx.open_window(
@@ -407,7 +391,8 @@ fn main() {
         gpui_component::init(cx);
         // Decompress the syntax definitions off the UI thread before the first code block.
         cx.background_executor().spawn(async { studio_core::highlight::warm_up() }).detach();
-        apply_theme(cx);
+        // The workspace applies the stored theme before its first frame.
+        theme_ctl::apply_component_theme(cx);
         thread_view::bind_keys(cx);
         ui::menu::bind_keys(cx);
         crate::chrome::bind_keys(cx);
@@ -444,7 +429,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         if matches!(
             std::env::var("AGENT_STUDIO_PROBE").as_deref(),
-            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board" | "accounts")
+            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board" | "accounts" | "theme")
         ) {
             probe::run(cx);
         }

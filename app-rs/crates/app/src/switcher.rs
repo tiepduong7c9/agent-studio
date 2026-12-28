@@ -87,11 +87,11 @@ impl Render for SessionSwitcher {
                 .px_3()
                 .py(px(5.))
                 .cursor_pointer()
-                .when(row == active, |d| d.bg(rgb(SURFACE)))
+                .when(row == active, |d| d.bg(rgb(SURFACE())))
                 .child(ui::avatar::still(c.animal(), 18.))
                 .when(!d.name.is_empty(), |el| {
                     el.child(
-                        div().flex_none().px(px(6.)).rounded_sm().bg(rgb(BG)).text_size(px(11.)).text_color(rgb(DIM)).child(d.name.clone()),
+                        div().flex_none().px(px(6.)).rounded_sm().bg(rgb(BG())).text_size(px(11.)).text_color(rgb(DIM())).child(d.name.clone()),
                     )
                 })
                 .child(highlighted(&d.title, &pos).flex_none().max_w(px(330.)).overflow_hidden())
@@ -101,14 +101,14 @@ impl Render for SessionSwitcher {
                         .px(px(5.))
                         .rounded_sm()
                         .border_1()
-                        .border_color(rgb(mix(GREEN, BG, 0.35)))
+                        .border_color(rgb(mix(GREEN(), BG(), 0.35)))
                         .font_family(ui::markdown_view::MONO)
                         .text_size(px(10.5))
-                        .text_color(rgb(GREEN))
+                        .text_color(rgb(GREEN()))
                         .child(h.clone())
                 }))
-                .child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(rgb(FAINT)).child(r.project.clone()))
-                .child(div().flex_none().px_1().rounded_sm().bg(rgb(BG)).text_size(px(10.5)).text_color(rgb(DIM)).child(r.host.clone()))
+                .child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(rgb(FAINT())).child(r.project.clone()))
+                .child(div().flex_none().px_1().rounded_sm().bg(rgb(BG())).text_size(px(10.5)).text_color(rgb(DIM())).child(r.host.clone()))
                 .on_mouse_move(cx.listener(move |this, _, _, cx| {
                     if this.active != row {
                         this.active = row;
@@ -151,16 +151,16 @@ impl Render for SessionSwitcher {
             .flex()
             .flex_col()
             .rounded_lg()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(13.))
             .child(
-                div().mx_2().mt_2().mb_1().px_2().py_1().rounded_md().bg(rgb(SURFACE)).child(Textarea::new(&self.input).appearance(false)),
+                div().mx_2().mt_2().mb_1().px_2().py_1().rounded_md().bg(rgb(SURFACE())).child(Textarea::new(&self.input).appearance(false)),
             )
             .child(match m.status {
-                Some(t) => div().px_3().py_2().text_color(rgb(DIM)).child(t).into_any_element(),
+                Some(t) => div().px_3().py_2().text_color(rgb(DIM())).child(t).into_any_element(),
                 None => div().id("switcher-list").flex().flex_col().max_h(px(400.)).overflow_y_scroll().children(rows).into_any_element(),
             })
             .child(div().h(px(6.)))

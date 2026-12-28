@@ -192,7 +192,7 @@ pub fn highlighted(label: &str, positions: &[usize]) -> gpui::Div {
             return row;
         }
         let t = std::mem::take(run);
-        row.child(div().when(hit, |d| d.text_color(rgb(ACCENT)).font_weight(FontWeight::SEMIBOLD)).child(t))
+        row.child(div().when(hit, |d| d.text_color(rgb(ACCENT())).font_weight(FontWeight::SEMIBOLD)).child(t))
     };
     for (i, ch) in label.chars().enumerate() {
         let hit = positions.contains(&i);
@@ -232,19 +232,19 @@ impl Render for Palette {
                     .px_3()
                     .py(px(5.))
                     .cursor_pointer()
-                    .when(row == active, |d| d.bg(rgb(SURFACE)))
-                    .child(icon(row_icon(t.icon), px(14.), rgb(DIM)))
+                    .when(row == active, |d| d.bg(rgb(SURFACE())))
+                    .child(icon(row_icon(t.icon), px(14.), rgb(DIM())))
                     .child(Self::label_el(&t.label, pos).flex_none())
-                    .child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(rgb(FAINT)).child(t.detail.clone()))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(11.5)).text_color(rgb(FAINT())).child(t.detail.clone()))
                     .when(!t.badge.is_empty(), |d| {
                         d.child(
                             div()
                                 .flex_none()
                                 .px_1()
                                 .rounded_sm()
-                                .bg(rgb(BG))
+                                .bg(rgb(BG()))
                                 .text_size(px(10.5))
-                                .text_color(rgb(DIM))
+                                .text_color(rgb(DIM()))
                                 .child(t.badge.clone()),
                         )
                     })
@@ -297,9 +297,9 @@ impl Render for Palette {
             .flex()
             .flex_col()
             .rounded_lg()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(13.))
             .when_some(crumb, |d, c| {
@@ -312,19 +312,19 @@ impl Render for Palette {
                         .px_3()
                         .pt_2()
                         .text_size(px(11.5))
-                        .text_color(rgb(DIM))
-                        .child(icon("plus", px(12.), rgb(DIM)))
+                        .text_color(rgb(DIM()))
+                        .child(icon("plus", px(12.), rgb(DIM())))
                         .child(c),
                 )
             })
-            .child(div().mx_2().my_1().px_2().py_1().rounded_md().bg(rgb(SURFACE)).child(Textarea::new(&self.input).appearance(false)))
+            .child(div().mx_2().my_1().px_2().py_1().rounded_md().bg(rgb(SURFACE())).child(Textarea::new(&self.input).appearance(false)))
             .child(if n == 0 {
-                div().px_3().py_2().text_color(rgb(DIM)).child("No matches").into_any_element()
+                div().px_3().py_2().text_color(rgb(DIM())).child("No matches").into_any_element()
             } else {
                 list.into_any_element()
             })
             .when(self.step == Step::Targets && self.projects.is_none(), |d| {
-                d.child(div().px_3().py_1().text_size(px(11.)).text_color(rgb(FAINT)).child("Loading projects…"))
+                d.child(div().px_3().py_1().text_size(px(11.)).text_color(rgb(FAINT())).child("Loading projects…"))
             })
             .child(div().h(px(6.)))
     }

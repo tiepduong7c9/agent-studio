@@ -123,20 +123,20 @@ impl ThreadView {
                         .py(px(6.))
                         .border_1()
                         .border_dashed()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(BORDER()))
                         .rounded(px(6.))
                         .text_size(px(12.))
-                        .text_color(rgb(DIM))
+                        .text_color(rgb(DIM()))
                         .when_some(tip, |d, t| {
                             d.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(t.clone()).build(window, cx))
                         })
-                        .child(div().pt(px(1.)).child(icon("image-off", px(14.), rgb(DIM))))
+                        .child(div().pt(px(1.)).child(icon("image-off", px(14.), rgb(DIM()))))
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
-                                .when_some(p.alt, |d, a| d.child(div().text_color(rgb(TEXT)).child(a)))
+                                .when_some(p.alt, |d, a| d.child(div().text_color(rgb(TEXT())).child(a)))
                                 .child(div().child(p.text)),
                         ),
                 )
@@ -157,12 +157,12 @@ impl ThreadView {
                 .my(px(if style == ImgStyle::Markdown { 6. } else { 0. }))
                 .rounded(px(6.))
                 .border_1()
-                .border_color(rgb(BORDER))
-                .bg(rgb(PANEL))
+                .border_color(rgb(BORDER()))
+                .bg(rgb(PANEL()))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon("loader-circle", px(14.), rgb(FAINT)))
+                .child(icon("loader-circle", px(14.), rgb(FAINT())))
                 .into_any_element();
         };
         let (w, h) = fit(d.w, d.h, max_w, max_h);
@@ -175,7 +175,7 @@ impl ThreadView {
             .my(px(if style == ImgStyle::Markdown { 6. } else { 0. }))
             .rounded(px(if style == ImgStyle::User { 8. } else { 6. }))
             .border_1()
-            .border_color(rgb(if style == ImgStyle::User { BORDER } else { SURFACE }))
+            .border_color(rgb(if style == ImgStyle::User { BORDER() } else { SURFACE() }))
             .overflow_hidden()
             .cursor_pointer()
             .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))

@@ -422,10 +422,10 @@ impl Workspace {
                     .gap_2()
                     .px_5()
                     .py_1()
-                    .bg(rgb(0x3d3420))
-                    .text_color(rgb(YELLOW))
+                    .bg(rgb(WARN_BG()))
+                    .text_color(rgb(YELLOW()))
                     .text_size(px(12.5))
-                    .child(icon("unplug", px(13.), rgb(YELLOW)))
+                    .child(icon("unplug", px(13.), rgb(YELLOW())))
                     .child(text)
                     .into_any_element(),
             );
@@ -439,11 +439,11 @@ impl Workspace {
                     .gap_2()
                     .px_5()
                     .py_1()
-                    .bg(rgb(0x45273a))
-                    .text_color(rgb(RED))
+                    .bg(rgb(ERROR_BG()))
+                    .text_color(rgb(RED()))
                     .text_size(px(12.5))
                     .child(div().flex_1().child(e))
-                    .child(div().id("error-dismiss").cursor_pointer().child(icon("x", px(13.), rgb(RED))).on_click(cx.listener(
+                    .child(div().id("error-dismiss").cursor_pointer().child(icon("x", px(13.), rgb(RED()))).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.status = None;
                             cx.notify();
@@ -467,9 +467,9 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(gpui::rgba((BG << 8) | 0xd9))
+                .bg(gpui::rgba((BG() << 8) | 0xd9))
                 .occlude()
-                .child(icon("loader-circle", px(28.), rgb(ACCENT)).with_animation(
+                .child(icon("loader-circle", px(28.), rgb(ACCENT())).with_animation(
                     "overlay-spin",
                     Animation::new(Duration::from_millis(900)).repeat(),
                     |svg, t| svg.with_transformation(Transformation::rotate(percentage(t))),
@@ -486,9 +486,9 @@ impl Workspace {
         let items = self.chrome.toasts.iter().map(|t| {
             let id = t.id;
             let color = match t.kind {
-                ToastKind::Info => ACCENT,
-                ToastKind::Warn => ORANGE,
-                ToastKind::Danger => RED,
+                ToastKind::Info => ACCENT(),
+                ToastKind::Warn => ORANGE(),
+                ToastKind::Danger => RED(),
             };
             let details = t.details.clone().map(|d| (t.text.clone(), d));
             div()
@@ -498,20 +498,20 @@ impl Workspace {
                 .gap_2()
                 .p_2()
                 .rounded_md()
-                .bg(rgb(PANEL))
+                .bg(rgb(PANEL()))
                 .border_1()
                 .border_color(rgb(color))
                 .shadow_lg()
                 .child(div().flex_1().min_w_0().text_size(px(12.5)).child(t.text.clone()))
                 .when_some(details, |d, (title, text)| {
-                    d.child(crate::workspace::button(SharedString::from(format!("toast-details-{id}")), "Details", TEXT).on_click(
+                    d.child(crate::workspace::button(SharedString::from(format!("toast-details-{id}")), "Details", TEXT()).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.chrome.dialog = Some(Dialog::Details { title: title.clone(), text: text.clone() });
                             cx.notify();
                         }),
                     ))
                 })
-                .child(div().id(("toast-x", id as usize)).cursor_pointer().child(icon("x", px(12.), rgb(DIM))).on_click(cx.listener(
+                .child(div().id(("toast-x", id as usize)).cursor_pointer().child(icon("x", px(12.), rgb(DIM()))).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.chrome.toasts.retain(|t| t.id != id);
                         cx.notify();
@@ -555,7 +555,7 @@ impl Workspace {
                 .flex_col()
                 .gap_2()
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(message.clone()))
-                .when_some(detail.clone(), |d, t| d.child(div().text_size(px(12.5)).text_color(rgb(DIM)).child(t)))
+                .when_some(detail.clone(), |d, t| d.child(div().text_size(px(12.5)).text_color(rgb(DIM())).child(t)))
                 .child(
                     div()
                         .flex()
@@ -563,11 +563,11 @@ impl Workspace {
                         .gap_2()
                         .pt_2()
                         .child(
-                            crate::workspace::button("dlg-cancel", "Cancel", DIM)
+                            crate::workspace::button("dlg-cancel", "Cancel", DIM())
                                 .on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                         )
                         .child(
-                            crate::workspace::button("dlg-confirm", confirm.clone(), if *danger { RED } else { ACCENT })
+                            crate::workspace::button("dlg-confirm", confirm.clone(), if *danger { RED() } else { ACCENT() })
                                 .on_click(cx.listener(|this, _, w, cx| this.dialog_confirm(w, cx))),
                         ),
                 )
@@ -576,10 +576,10 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(div().flex().items_center().gap_2().child(icon("circle-slash", px(15.), rgb(RED))).child("Operation failed"))
+                .child(div().flex().items_center().gap_2().child(icon("circle-slash", px(15.), rgb(RED()))).child("Operation failed"))
                 .child(div().text_size(px(12.5)).child(message.clone()))
                 .child(div().flex().justify_end().child(
-                    crate::workspace::button("dlg-ok", "OK", ACCENT).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
+                    crate::workspace::button("dlg-ok", "OK", ACCENT()).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                 ))
                 .into_any_element(),
             Dialog::About { source } => {
@@ -590,12 +590,12 @@ impl Workspace {
                     .flex_col()
                     .gap_2()
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(a.title))
-                    .child(div().text_size(px(12.5)).text_color(rgb(DIM)).child(format!("{} (Rust app)", a.version)))
+                    .child(div().text_size(px(12.5)).text_color(rgb(DIM())).child(format!("{} (Rust app)", a.version)))
                     .child(div().text_size(px(12.5)).child(a.detail))
-                    .child(div().text_size(px(11.5)).text_color(rgb(DIM)).child(a.credits))
-                    .when_some(source.clone(), |d, s| d.child(div().text_size(px(11.)).text_color(rgb(FAINT)).child(s)))
+                    .child(div().text_size(px(11.5)).text_color(rgb(DIM())).child(a.credits))
+                    .when_some(source.clone(), |d, s| d.child(div().text_size(px(11.)).text_color(rgb(FAINT())).child(s)))
                     .child(div().flex().justify_end().child(
-                        crate::workspace::button("dlg-ok", "OK", ACCENT).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
+                        crate::workspace::button("dlg-ok", "OK", ACCENT()).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                     ))
                     .into_any_element()
             }
@@ -611,14 +611,14 @@ impl Workspace {
                         .overflow_y_scroll()
                         .p_2()
                         .rounded_md()
-                        .bg(rgb(BG))
+                        .bg(rgb(BG()))
                         .font_family("Menlo")
                         .text_size(px(12.))
                         .child(text.clone()),
                 )
                 .child(
                     div().flex().justify_end().child(
-                        crate::workspace::button("dlg-close", "Close", ACCENT)
+                        crate::workspace::button("dlg-close", "Close", ACCENT())
                             .on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                     ),
                 )
@@ -644,7 +644,7 @@ impl Workspace {
                             .px_2()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(SURFACE))
+                            .bg(rgb(SURFACE()))
                             .child(Textarea::new(input).appearance(false)),
                     )
                     .child(
@@ -653,11 +653,11 @@ impl Workspace {
                             .justify_end()
                             .gap_2()
                             .child(
-                                crate::workspace::button("dlg-cancel", "Cancel", DIM)
+                                crate::workspace::button("dlg-cancel", "Cancel", DIM())
                                     .on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
                             )
                             .child(
-                                crate::workspace::button("dlg-submit", submit.clone(), if empty { FAINT } else { ACCENT })
+                                crate::workspace::button("dlg-submit", submit.clone(), if empty { FAINT() } else { ACCENT() })
                                     .on_click(cx.listener(|this, _, w, cx| this.dialog_confirm(w, cx))),
                             ),
                     )
@@ -688,9 +688,9 @@ impl Workspace {
                         .w(px(420.))
                         .p_4()
                         .rounded_lg()
-                        .bg(rgb(PANEL))
+                        .bg(rgb(PANEL()))
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(BORDER()))
                         .shadow_lg()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(body),
@@ -719,9 +719,9 @@ pub(crate) fn rename_field(r: &Rename, width: Pixels, cx: &mut Context<Workspace
         .w(width)
         .px_1()
         .rounded_sm()
-        .bg(rgb(BG))
+        .bg(rgb(BG()))
         .border_1()
-        .border_color(rgb(ACCENT))
+        .border_color(rgb(ACCENT()))
         .child(Textarea::new(&r.input).appearance(false))
         .into_any_element()
 }
@@ -735,11 +735,11 @@ impl Render for Tip {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .text_size(px(12.))
-            .text_color(rgb(TEXT))
+            .text_color(rgb(TEXT()))
             .child(self.0.clone())
     }
 }

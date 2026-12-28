@@ -207,6 +207,10 @@ fn import_keeps_rust_side_data() {
     assert_eq!(rust.prefs.roster_width, 300.0);
     assert_eq!(rust.prefs.last_viewed["s1"], 1_766_880_000_000 + 5);
     assert_eq!(rust.recent.recent, ["compact", "mine", "review"]);
+    // P2-M6: a theme chosen in the Rust app survives the next import.
+    let mut rust = RustData { theme: Some("light-modern".into()), ..RustData::default() };
+    let r = merge(&mut rust, &read_values(&exported(0)));
+    assert_eq!((rust.theme.as_deref(), r.theme), (Some("light-modern"), false));
 }
 
 #[test]

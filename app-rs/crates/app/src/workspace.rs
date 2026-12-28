@@ -122,6 +122,11 @@ pub struct Workspace {
     pub(crate) relay_log: crate::tasks::RelayLog,
     /// P2-M5: subscription usage per login, its warnings and the popover.
     pub(crate) usage: crate::usage::UsageCtl,
+    /// P2-M6: the colour theme (THEME-001…003).
+    pub(crate) theme: crate::theme_ctl::ThemeCtl,
+    _appearance: gpui::Subscription,
+    /// P2-M6: OS notifications and the dock badge (NOTIF-001…005).
+    pub(crate) notify: crate::notifications::NotifyCtl,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -296,6 +301,12 @@ impl Workspace {
             Some(sb) => Some(sb.root.join("agent-studio.bookmarks.json")),
             None => app_data_dir().map(|d| d.join("agent-studio.bookmarks.json")),
         };
+        // THEME-002: the stored theme (after the import) before the first frame.
+        let theme = crate::theme_ctl::ThemeCtl::load(data_dir.as_deref(), crate::theme_ctl::is_dark(window.appearance()));
+        theme.apply(cx);
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| this.theme_on_appearance(window.appearance(), cx));
+        let notify = crate::notifications::NotifyCtl::new(s.sandbox.is_some());
+        crate::notifications::register_click_handler(cx.entity().downgrade(), window.window_handle(), cx);
         let mut board = crate::board::Board::default();
         board.load_stores(data_dir.as_deref());
         let mut roster = crate::roster::Roster::new(data_dir);
@@ -342,9 +353,24 @@ impl Workspace {
             _studio_sub: studio_sub,
             relay_log,
             usage: Default::default(),
+            theme,
+            _appearance: appearance,
+            notify,
         };
         ws.start_import_poll(cx);
         ws
+    }
+
+    /// PREF-004: may state of sessions missing from this list be dropped? A
+    /// list in hand means the engine reported (Electron's `sessionsLoaded`);
+    /// there are no SSH hosts to wait for until Phase 3 (saved hosts resolved,
+    /// none remembered — pins on remote hosts are kept by `prune_sessions`);
+    /// the Rust app also wants its local connection up, so a list from a
+    /// half-dead transport never prunes.
+    pub(crate) fn may_prune(&self) -> bool {
+        let status = std::collections::HashMap::new();
+        let gate = studio_core::notify::PruneGate { sessions_loaded: true, saved_hosts_resolved: true, remote_hosts: &[], engine_status: &status };
+        studio_core::notify::may_prune(&gate) && self.engine_status == EngineStatus::Connected
     }
 
     /// Update the open's load trace, if one is running; redraw the thread when
@@ -842,9 +868,9 @@ impl Workspace {
             Msg::Sessions(list) => {
                 self.sessions = list;
                 let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
-                self.composer.update(cx, |c, _| c.prune_drafts(&live));
-                // SESS-013 (bookmarks part): only from a live engine list.
-                if self.engine_status == EngineStatus::Connected {
+                // SESS-013 / PREF-004: drafts and bookmarks behind the prune gate.
+                if self.may_prune() {
+                    self.composer.update(cx, |c, _| c.prune_drafts(&live));
                     let before = self.bookmarks.clone();
                     self.bookmarks.prune(&live);
                     if before != self.bookmarks {
@@ -1224,7 +1250,7 @@ pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color
         .text_color(c)
         .text_size(px(12.))
         .cursor_pointer()
-        .hover(|d| d.bg(rgb(SURFACE)))
+        .hover(|d| d.bg(rgb(SURFACE())))
         .child(label.into())
 }
 
@@ -1683,11 +1709,12 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.roster_begin_frame();
+        self.sync_badge();
         let items_empty = self.thread.thread_items().is_empty();
         let thread = if self.selected.is_none() {
             div().flex_1().into_any_element()
         } else if items_empty && (!self.thread.has_snapshot || self.thread.loading) && !self.overlay.is_shown() {
-            div().flex_1().p_5().text_color(rgb(DIM)).child("Loading…").into_any_element()
+            div().flex_1().p_5().text_color(rgb(DIM())).child("Loading…").into_any_element()
         } else if items_empty && !self.overlay.is_shown() {
             // CHAT-006
             div()
@@ -1701,7 +1728,7 @@ impl Render for Workspace {
                 .child(
                     div()
                         .text_size(px(12.))
-                        .text_color(rgb(DIM))
+                        .text_color(rgb(DIM()))
                         .child("Edits, commands, and explanations. Tool calls and permission requests appear inline."),
                 )
                 .into_any_element()
@@ -1732,8 +1759,8 @@ impl Render for Workspace {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(BG()))
+            .text_color(rgb(TEXT()))
             .text_size(px(13.5))
             .when(dragging, |d| d.cursor(gpui::CursorStyle::ResizeLeftRight))
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| this.sash_move(ev, window, cx)))

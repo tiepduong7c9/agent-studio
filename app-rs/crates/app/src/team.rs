@@ -416,6 +416,7 @@ impl Workspace {
             Outcome::Imported(report) => {
                 self.import.state = crate::import::load_state(&data);
                 self.reload_imported_stores(cx);
+                self.theme_reload(cx);
                 let text = format!("Imported from Agent Studio (Electron): {}", report.summary());
                 self.chrome.toast(crate::chrome::ToastKind::Info, text, None, cx);
             }

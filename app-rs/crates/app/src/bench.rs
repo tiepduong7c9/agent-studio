@@ -134,7 +134,7 @@ impl Bench {
 
 impl Render for Bench {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().size_full().bg(rgb(BG)).text_color(rgb(TEXT)).text_size(gpui::px(13.5)).child(self.view.clone())
+        div().flex().flex_col().size_full().bg(rgb(BG())).text_color(rgb(TEXT())).text_size(gpui::px(13.5)).child(self.view.clone())
     }
 }
 

@@ -28,7 +28,7 @@ fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
 }
 
 fn icon_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
-    div().id(id).relative().size(px(26.)).flex().items_center().justify_center().rounded_md().cursor_pointer().hover(|d| d.bg(rgb(SURFACE)))
+    div().id(id).relative().size(px(26.)).flex().items_center().justify_center().rounded_md().cursor_pointer().hover(|d| d.bg(rgb(SURFACE())))
 }
 
 impl Workspace {
@@ -39,7 +39,7 @@ impl Workspace {
             self.title_session(window, cx)
         } else {
             let toggle = self.render_roster_toggle(cx);
-            (None, div().text_color(rgb(DIM)).child("Agent Studio").into_any_element(), vec![toggle])
+            (None, div().text_color(rgb(DIM())).child("Agent Studio").into_any_element(), vec![toggle])
         };
         // The drag layer: below the content, so buttons get their own clicks;
         // an empty part of the bar drags the window, a double click zooms.
@@ -62,8 +62,8 @@ impl Workspace {
             .flex_none()
             .h(px(TITLE_H))
             .border_b_1()
-            .border_color(rgb(SURFACE))
-            .bg(rgb(PANEL))
+            .border_color(rgb(SURFACE()))
+            .bg(rgb(PANEL()))
             .child(drag)
             .child(
                 div()
@@ -90,10 +90,10 @@ impl Workspace {
             .items_center()
             .gap_1()
             .text_size(px(12.5))
-            .text_color(rgb(DIM))
+            .text_color(rgb(DIM()))
             .child("Agent Studio")
-            .child(div().text_color(rgb(FAINT)).child("›"))
-            .child(div().text_color(rgb(TEXT)).font_weight(FontWeight::SEMIBOLD).child("Sessions"))
+            .child(div().text_color(rgb(FAINT())).child("›"))
+            .child(div().text_color(rgb(TEXT())).font_weight(FontWeight::SEMIBOLD).child("Sessions"))
             .into_any_element();
         let search = self.render_board_search(cx);
         let filters = self.render_board_filters(cx);
@@ -107,12 +107,12 @@ impl Workspace {
             .px_2()
             .py(px(3.))
             .rounded_md()
-            .bg(rgb(ACCENT))
-            .text_color(rgb(BG))
+            .bg(rgb(ACCENT()))
+            .text_color(rgb(BG()))
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
-            .child(icon("plus", px(13.), rgb(BG)))
+            .child(icon("plus", px(13.), rgb(BG())))
             .child("New")
             .on_click(cx.listener(|this, _, window, cx| this.open_palette_targets(None, window, cx)))
             .into_any_element();
@@ -134,13 +134,13 @@ impl Workspace {
             Lane::Needs => LANE_NEEDS,
             Lane::Running => LANE_RUNNING,
             Lane::Scheduled => LANE_SCHEDULED,
-            Lane::Idle => FAINT,
+            Lane::Idle => FAINT(),
         };
         let status_color = match status.cls {
-            "needs" => mix(LANE_NEEDS, TEXT, 0.72),
-            "running" => mix(LANE_RUNNING, TEXT, 0.85),
-            "scheduled" => mix(LANE_SCHEDULED, TEXT, 0.8),
-            _ => DIM,
+            "needs" => mix(LANE_NEEDS, TEXT(), 0.72),
+            "running" => mix(LANE_RUNNING, TEXT(), 0.85),
+            "scheduled" => mix(LANE_SCHEDULED, TEXT(), 0.8),
+            _ => DIM(),
         };
         let character = self.roster.chars.session_character(&m.id);
         let shown = studio_core::characters::display_title(&character.name, &m.name);
@@ -154,8 +154,8 @@ impl Workspace {
                 .gap(px(6.))
                 .min_w_0()
                 .when(!shown.name.is_empty(), |d| {
-                    d.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(rgb(DIM)).child(shown.name.clone()))
-                        .child(div().flex_none().text_color(rgb(FAINT)).child("·"))
+                    d.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(rgb(DIM())).child(shown.name.clone()))
+                        .child(div().flex_none().text_color(rgb(FAINT())).child("·"))
                 })
                 .child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).truncate().child(crate::roster::title_text(&shown.title, window)))
                 .into_any_element(),
@@ -179,14 +179,14 @@ impl Workspace {
             .py_1()
             .min_w_0()
             .rounded_lg()
-            .bg(rgb(BG))
+            .bg(rgb(BG()))
             .border_1()
-            .border_color(rgb(SURFACE))
+            .border_color(rgb(SURFACE()))
             .cursor_pointer()
-            .hover(|d| d.border_color(rgb(BORDER)))
+            .hover(|d| d.border_color(rgb(BORDER())))
             .tooltip(tip(tip_text))
             .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
-            .child(div().flex_none().text_size(px(12.)).text_color(rgb(DIM)).child(format!(
+            .child(div().flex_none().text_size(px(12.)).text_color(rgb(DIM())).child(format!(
                 "{} › {} ›",
                 host_label(m.host.as_deref()),
                 project_label(&m.cwd)
@@ -204,11 +204,11 @@ impl Workspace {
                         .children(self.roster.hit("pill-unread".into()))
                         .flex_none()
                         .tooltip(tip("Marked unread".into()))
-                        .child(icon("mail", px(12.), rgb(ACCENT))),
+                        .child(icon("mail", px(12.), rgb(ACCENT()))),
                 )
             })
             .child(div().flex_none().text_size(px(11.5)).text_color(rgb(status_color)).child(status.text.clone()))
-            .child(icon("chevron-down", px(12.), rgb(FAINT)))
+            .child(icon("chevron-down", px(12.), rgb(FAINT())))
             // Click (not while renaming) opens the switcher (NAV-013).
             .on_click(cx.listener(|this, _, window, cx| {
                 if this.chrome.renaming.is_none() {
@@ -226,14 +226,14 @@ impl Workspace {
         // WIN-006 / BOARD-012: Pin (filled while pinned).
         let pin = icon_button("pin-toggle")
             .children(self.roster.hit("pin-toggle".into()))
-            .when(pinned, |d| d.bg(rgb(SURFACE)))
+            .when(pinned, |d| d.bg(rgb(SURFACE())))
             .tooltip(tip(if pinned { "Unpin".into() } else { "Pin".into() }))
-            .child(icon(if pinned { "pin-filled" } else { "pin" }, px(15.), rgb(if pinned { TEXT } else { DIM })))
+            .child(icon(if pinned { "pin-filled" } else { "pin" }, px(15.), rgb(if pinned { TEXT() } else { DIM() })))
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_pin(&sid3, cx)))
             .into_any_element();
         let more = icon_button("session-more")
             .tooltip(tip("More actions".into()))
-            .child(icon("ellipsis", px(15.), rgb(DIM)))
+            .child(icon("ellipsis", px(15.), rgb(DIM())))
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
                 // Below the button, like Electron's "…" (opens the same menu).
                 let p = ev.position();

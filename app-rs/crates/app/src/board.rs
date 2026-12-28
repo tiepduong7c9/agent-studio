@@ -89,12 +89,12 @@ fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
 
 fn status_color(cls: &str) -> u32 {
     match cls {
-        "needs" => mix(LANE_NEEDS, TEXT, 0.72),
-        "running" => mix(LANE_RUNNING, TEXT, 0.85),
-        "done" => mix(LANE_DONE, TEXT, 0.8),
-        "scheduled" => mix(LANE_SCHEDULED, TEXT, 0.8),
-        "snoozed" => mix(LANE_NEEDS, DIM, 0.35),
-        _ => DIM,
+        "needs" => mix(LANE_NEEDS, TEXT(), 0.72),
+        "running" => mix(LANE_RUNNING, TEXT(), 0.85),
+        "done" => mix(LANE_DONE, TEXT(), 0.8),
+        "scheduled" => mix(LANE_SCHEDULED, TEXT(), 0.8),
+        "snoozed" => mix(LANE_NEEDS, DIM(), 0.35),
+        _ => DIM(),
     }
 }
 
@@ -103,7 +103,7 @@ fn lane_color(l: Lane) -> u32 {
         Lane::Needs => LANE_NEEDS,
         Lane::Running => LANE_RUNNING,
         Lane::Scheduled => LANE_SCHEDULED,
-        Lane::Idle => FAINT,
+        Lane::Idle => FAINT(),
     }
 }
 
@@ -342,7 +342,7 @@ impl Workspace {
     // ── rendering ────────────────────────────────────────────────────────────
 
     /// NAV-002: the activity bar — board button with its badge, the theme
-    /// button (placeholder until P2-M6), the gear (NAV-004).
+    /// button (THEME-001), the gear (NAV-004).
     pub(crate) fn render_activity_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let n = self.needs_count();
         let open = self.board.open;
@@ -350,9 +350,9 @@ impl Workspace {
             |id: &'static str| div().id(id).relative().w(px(ACTIVITY_W)).h(px(44.)).flex().items_center().justify_center().cursor_pointer();
         let board = item("board-button")
             .children(self.roster.hit("board-button".into()))
-            .when(open, |d| d.border_l_2().border_color(rgb(TEXT)))
+            .when(open, |d| d.border_l_2().border_color(rgb(TEXT())))
             .tooltip(tip(board_button_title(open, n)))
-            .child(icon("square-kanban", px(22.), rgb(if open { TEXT } else { DIM })))
+            .child(icon("square-kanban", px(22.), rgb(if open { TEXT() } else { DIM() })))
             .when(n > 0, |d| {
                 d.child(
                     div()
@@ -364,7 +364,7 @@ impl Workspace {
                         .px(px(4.))
                         .rounded_full()
                         .bg(rgb(LANE_NEEDS))
-                        .text_color(rgb(0xffffff))
+                        .text_color(rgb(ON_ACCENT()))
                         .text_size(px(10.))
                         .font_weight(FontWeight::BOLD)
                         .flex()
@@ -375,15 +375,23 @@ impl Workspace {
             })
             .on_click(cx.listener(|this, _, window, cx| this.toggle_board(window, cx)));
         let gear_open = self.chrome.menu.as_ref().is_some_and(|m| m.tag == "gear");
-        let theme = item("theme-button").tooltip(tip("Select Color Theme — comes with P2-M6".into())).cursor_default().child(icon(
-            "sun-moon",
-            px(22.),
-            rgb(FAINT),
-        ));
+        // THEME-001: the theme menu opens beside the button.
+        let theme_open = self.chrome.menu.as_ref().is_some_and(|m| m.tag == "theme");
+        let theme = item("theme-button")
+            .children(self.roster.hit("theme-button".into()))
+            .tooltip(tip("Select Color Theme".into()))
+            .child(icon("sun-moon", px(22.), rgb(if theme_open { TEXT() } else { DIM() })))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_theme_menu(gpui::point(px(ACTIVITY_W + 4.), ev.position.y - px(16.)), window, cx);
+                }),
+            );
         let gear = item("gear")
             .children(self.roster.hit("gear".into()))
             .tooltip(tip("Manage".into()))
-            .child(icon("settings", px(22.), rgb(if gear_open { TEXT } else { DIM })))
+            .child(icon("settings", px(22.), rgb(if gear_open { TEXT() } else { DIM() })))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {
@@ -399,11 +407,11 @@ impl Workspace {
             .flex_none()
             .w(px(ACTIVITY_W))
             .h_full()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_r_1()
-            .border_color(rgb(SURFACE))
+            .border_color(rgb(SURFACE()))
             .child(board)
-            .child(div().mx_3().my_1().h(px(1.)).bg(rgb(SURFACE)))
+            .child(div().mx_3().my_1().h(px(1.)).bg(rgb(SURFACE())))
             .child(div().flex_1())
             .child(theme)
             .child(gear)
@@ -432,10 +440,10 @@ impl Workspace {
             .px_2()
             .py(px(3.))
             .rounded_md()
-            .bg(rgb(SURFACE))
+            .bg(rgb(SURFACE()))
             .border_1()
-            .border_color(rgb(BORDER))
-            .child(icon("search", px(13.), rgb(DIM)))
+            .border_color(rgb(BORDER()))
+            .child(icon("search", px(13.), rgb(DIM())))
             .child(div().flex_1().min_w_0().child(Textarea::new(&input).appearance(false)))
             .when(has, |d| {
                 d.child(
@@ -443,7 +451,7 @@ impl Workspace {
                         .id("board-search-clear")
                         .cursor_pointer()
                         .tooltip(tip("Clear".into()))
-                        .child(icon("x", px(12.), rgb(DIM)))
+                        .child(icon("x", px(12.), rgb(DIM())))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.board.query.clear();
                             if let Some(s) = this.board.search.clone() {
@@ -462,7 +470,7 @@ impl Workspace {
     /// BOARD-008: All / Active only / Needs me with live counts.
     pub(crate) fn render_board_filters(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tabs = board_filters(&self.sessions, &self.roster.attention);
-        let mut row = div().flex().items_center().gap(px(2.)).p(px(2.)).rounded_md().bg(rgb(SURFACE));
+        let mut row = div().flex().items_center().gap(px(2.)).p(px(2.)).rounded_md().bg(rgb(SURFACE()));
         for t in tabs {
             let on = t.key == self.board.filter;
             let key = match t.key {
@@ -484,8 +492,8 @@ impl Workspace {
                     .rounded_sm()
                     .cursor_pointer()
                     .text_size(px(12.))
-                    .when(on, |d| d.bg(rgb(BG)).text_color(rgb(TEXT)))
-                    .when(!on, |d| d.text_color(rgb(DIM)).hover(|d| d.text_color(rgb(TEXT))))
+                    .when(on, |d| d.bg(rgb(BG())).text_color(rgb(TEXT())))
+                    .when(!on, |d| d.text_color(rgb(DIM())).hover(|d| d.text_color(rgb(TEXT()))))
                     .child(t.label)
                     .when_some(t.count, |d, n| {
                         let c = if f == Filter::Needs { LANE_NEEDS } else { LANE_RUNNING };
@@ -495,7 +503,7 @@ impl Workspace {
                                 .rounded(px(8.))
                                 .text_size(px(10.5))
                                 .bg(rgba((c << 8) | 0x33))
-                                .text_color(rgb(mix(c, TEXT, 0.7)))
+                                .text_color(rgb(mix(c, TEXT(), 0.7)))
                                 .child(n.to_string()),
                         )
                     })
@@ -531,11 +539,11 @@ impl Workspace {
                 .py_2()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(SURFACE))
+                .border_color(rgb(SURFACE()))
                 .text_size(px(12.))
-                .text_color(rgb(FAINT))
+                .text_color(rgb(FAINT()))
                 .tooltip(tip("SSH hosts come with Phase 3".into()))
-                .child(icon("plus", px(12.), rgb(FAINT)))
+                .child(icon("plus", px(12.), rgb(FAINT())))
                 .child("Connect host…"),
         );
         self.board.last = Some(model);
@@ -548,7 +556,7 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(rgb(mix(0x000000, BG, 0.22)))
+            .bg(rgb(if ui::theme::palette().dark { mix(0x000000, BG(), 0.22) } else { PANEL() }))
             .children(pins)
             .child(cols)
             .into_any_element()
@@ -561,8 +569,8 @@ impl Workspace {
         let split = idle_split(active, idle, searching, self.board.show_all_idle.contains(&hk));
         let offline = col.state == "offline";
         let dot = match col.state {
-            "offline" => FAINT,
-            "reconnecting" => YELLOW,
+            "offline" => FAINT(),
+            "reconnecting" => YELLOW(),
             _ => LANE_DONE,
         };
         let col_menu = col.clone();
@@ -571,7 +579,7 @@ impl Workspace {
             .items_center()
             .gap(px(7.))
             .px_1()
-            .child(icon(if col.host.is_some() { "server" } else { "monitor" }, px(14.), rgb(DIM)))
+            .child(icon(if col.host.is_some() { "server" } else { "monitor" }, px(14.), rgb(DIM())))
             .child(
                 div()
                     .id(SharedString::from(format!("col-name-{hk}")))
@@ -589,7 +597,7 @@ impl Workspace {
                     .bg(rgb(dot))
                     .tooltip(tip(col.dot_title.to_string())),
             )
-            .child(div().text_size(px(11.5)).text_color(rgb(DIM)).child(col.total.to_string()))
+            .child(div().text_size(px(11.5)).text_color(rgb(DIM())).child(col.total.to_string()))
             .child(div().flex_1())
             .child(
                 div()
@@ -602,9 +610,9 @@ impl Workspace {
                     .justify_center()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(SURFACE)))
+                    .hover(|d| d.bg(rgb(SURFACE())))
                     .tooltip(tip("Host actions".into()))
-                    .child(icon("ellipsis", px(15.), rgb(DIM)))
+                    .child(icon("ellipsis", px(15.), rgb(DIM())))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -628,7 +636,7 @@ impl Workspace {
         }
         self.board.drawn.insert(hk.clone(), drawn);
         if let Some(t) = col.empty_text {
-            cards = cards.child(div().px_1().py_2().text_size(px(12.)).text_color(rgb(DIM)).child(t));
+            cards = cards.child(div().px_1().py_2().text_size(px(12.)).text_color(rgb(DIM())).child(t));
         }
         let more_btn = |id: String, text: String| {
             div()
@@ -638,9 +646,9 @@ impl Workspace {
                 .px_1()
                 .py(px(2.))
                 .text_size(px(12.))
-                .text_color(rgb(ACCENT))
+                .text_color(rgb(ACCENT()))
                 .cursor_pointer()
-                .hover(|d| d.text_color(rgb(TEXT)))
+                .hover(|d| d.text_color(rgb(TEXT())))
                 .child(text)
         };
         if split.hidden > 0 {
@@ -666,9 +674,9 @@ impl Workspace {
                 .py_1()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(SURFACE))
+                .border_color(rgb(SURFACE()))
                 .text_size(px(12.))
-                .text_color(rgb(FAINT))
+                .text_color(rgb(FAINT()))
                 .tooltip(tip("SSH hosts come with Phase 3".into()))
                 .child(col.footer.text.clone())
         } else {
@@ -682,10 +690,10 @@ impl Workspace {
                 .py_1()
                 .rounded_md()
                 .text_size(px(12.))
-                .text_color(rgb(if enabled { DIM } else { FAINT }))
+                .text_color(rgb(if enabled { DIM() } else { FAINT() }))
                 .when(enabled, |d| {
                     d.cursor_pointer()
-                        .hover(|d| d.bg(rgb(SURFACE)).text_color(rgb(TEXT)))
+                        .hover(|d| d.bg(rgb(SURFACE())).text_color(rgb(TEXT())))
                         .on_click(cx.listener(move |this, _, window, cx| this.new_session_on(h.clone(), window, cx)))
                 })
                 .child(col.footer.text.clone())
@@ -701,7 +709,7 @@ impl Workspace {
             .min_h_0()
             .when(offline, |d| d.opacity(0.7))
             .child(head)
-            .child(div().px_1().text_size(px(11.5)).text_color(rgb(DIM)).child(col.summary.clone()))
+            .child(div().px_1().text_size(px(11.5)).text_color(rgb(DIM())).child(col.summary.clone()))
             .child(cards)
             .child(footer)
             .into_any_element()
@@ -709,13 +717,13 @@ impl Workspace {
 
     fn render_board_card(&mut self, c: &CardView, col_w: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let character = self.roster.chars.session_character(&c.id);
-        let asking_bg = mix(LANE_NEEDS, BG, 0.1);
+        let asking_bg = mix(LANE_NEEDS, BG(), 0.1);
         let border = if c.current {
-            ACCENT
+            ACCENT()
         } else if c.asking {
-            mix(LANE_NEEDS, BG, 0.55)
+            mix(LANE_NEEDS, BG(), 0.55)
         } else {
-            mix(TEXT, BG, 0.13)
+            mix(TEXT(), BG(), 0.13)
         };
         let renaming = self.chrome.renaming.as_ref().filter(|r| r.sid == c.id && r.origin == RenameAt::Board);
         let title: AnyElement = match renaming {
@@ -739,14 +747,14 @@ impl Workspace {
                 d.child(div().id(SharedString::from(format!("bcard-unread-{}", c.id))).tooltip(tip("Marked unread".into())).child(icon(
                     "mail",
                     px(12.),
-                    rgb(ACCENT),
+                    rgb(ACCENT()),
                 )))
             })
             .when(c.pinned, |d| {
                 d.child(div().id(SharedString::from(format!("bcard-pin-{}", c.id))).tooltip(tip("Pinned".into())).child(icon(
                     "pin",
                     px(12.),
-                    rgb(DIM),
+                    rgb(DIM()),
                 )))
             })
             .child(title);
@@ -774,23 +782,23 @@ impl Workspace {
                         .flex_none()
                         .px(px(6.))
                         .rounded_sm()
-                        .bg(rgb(SURFACE))
+                        .bg(rgb(SURFACE()))
                         .text_size(px(11.))
-                        .text_color(rgb(DIM))
+                        .text_color(rgb(DIM()))
                         .child(c.chip.clone()),
                 );
             }
             let caps = self.board.captures.get(&c.id).cloned().unwrap_or_default();
             self.board.fit.insert(c.id.clone(), (k.min(caps.len()), caps.len()));
             for cap in caps.iter().take(k) {
-                let color = if cap.kind == "pr" { GREEN } else { ACCENT };
+                let color = if cap.kind == "pr" { GREEN() } else { ACCENT() };
                 row = row.child(
                     div()
                         .flex_none()
                         .px(px(5.))
                         .rounded_sm()
                         .border_1()
-                        .border_color(rgb(mix(color, BG, 0.35)))
+                        .border_color(rgb(mix(color, BG(), 0.35)))
                         .font_family(ui::markdown_view::MONO)
                         .text_size(px(10.5))
                         .text_color(rgb(color))
@@ -806,10 +814,10 @@ impl Workspace {
                         .px(px(5.))
                         .rounded_sm()
                         .border_1()
-                        .border_color(rgb(SURFACE))
+                        .border_color(rgb(SURFACE()))
                         .font_family(ui::markdown_view::MONO)
                         .text_size(px(10.5))
-                        .text_color(rgb(DIM))
+                        .text_color(rgb(DIM()))
                         .tooltip(tip(rest.join(", ")))
                         .child(format!("+{}", caps.len() - k)),
                 );
@@ -823,20 +831,20 @@ impl Workspace {
             .gap_1()
             .min_w_0()
             .tooltip(tip(c.cwd.clone()))
-            .child(icon("folder", px(12.), rgb(DIM)))
+            .child(icon("folder", px(12.), rgb(DIM())))
             .child(div().min_w_0().truncate().child(c.project.clone()));
         let pulse = (c.status.as_ref().is_some_and(|s| s.cls == "running")).then(|| self.roster_pulse()).flatten();
         let meta: Vec<AnyElement> = match (&c.status, &c.idle_text) {
             (Some(s), _) => vec![
-                div().flex().text_size(px(11.5)).text_color(rgb(DIM)).child(project).into_any_element(),
+                div().flex().text_size(px(11.5)).text_color(rgb(DIM())).child(project).into_any_element(),
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(11.5))
-                    .child(ui::avatar::status_dot(7., if s.cls == "busy" { DIM } else { status_color(s.cls) }, pulse, None))
+                    .child(ui::avatar::status_dot(7., if s.cls == "busy" { DIM() } else { status_color(s.cls) }, pulse, None))
                     .child(div().flex_1().min_w_0().truncate().text_color(rgb(status_color(s.cls))).child(s.text.clone()))
-                    .child(div().flex_none().text_color(rgb(FAINT)).child(c.time.clone()))
+                    .child(div().flex_none().text_color(rgb(FAINT())).child(c.time.clone()))
                     .into_any_element(),
             ],
             (None, Some(t)) => vec![div()
@@ -844,9 +852,9 @@ impl Workspace {
                 .items_center()
                 .gap_2()
                 .text_size(px(11.5))
-                .text_color(rgb(DIM))
+                .text_color(rgb(DIM()))
                 .child(div().flex_1().min_w_0().child(project))
-                .child(div().flex_none().text_color(rgb(FAINT)).child(t.clone()))
+                .child(div().flex_none().text_color(rgb(FAINT())).child(t.clone()))
                 .into_any_element()],
             _ => Vec::new(),
         };
@@ -864,8 +872,8 @@ impl Workspace {
                         .px_2()
                         .py(px(1.))
                         .rounded_md()
-                        .bg(rgb(ACCENT))
-                        .text_color(rgb(BG))
+                        .bg(rgb(ACCENT()))
+                        .text_color(rgb(BG()))
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .cursor_pointer()
@@ -884,7 +892,7 @@ impl Workspace {
                         .py(px(1.))
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(BORDER()))
                         .text_size(px(12.))
                         .cursor_pointer()
                         .tooltip(tip("Snooze — drop it from Needs me until it asks again".into()))
@@ -924,9 +932,9 @@ impl Workspace {
             .rounded(px(7.))
             .border_1()
             .border_color(rgb(border))
-            .bg(rgb(if c.asking { asking_bg } else { BG }))
+            .bg(rgb(if c.asking { asking_bg } else { BG() }))
             .when(c.suspended, |d| d.opacity(0.8))
-            .hover(|d| d.border_color(rgb(mix(TEXT, BG, 0.3))))
+            .hover(|d| d.border_color(rgb(mix(TEXT(), BG(), 0.3))))
             .child(body)
             .children(actions)
             .on_mouse_down(
@@ -974,11 +982,11 @@ impl Workspace {
                     .justify_center()
                     .rounded(px(7.))
                     .border_1()
-                    .border_color(rgb(SURFACE))
+                    .border_color(rgb(SURFACE()))
                     .text_size(px(12.))
-                    .text_color(rgb(DIM))
+                    .text_color(rgb(DIM()))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(TEXT)))
+                    .hover(|d| d.text_color(rgb(TEXT())))
                     .child(format!("+{} more", lim.hidden))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.board.pins_expanded = true;
@@ -987,7 +995,7 @@ impl Workspace {
             );
         }
         if count == 0 {
-            row = row.child(div().py_2().text_size(px(12.)).text_color(rgb(DIM)).child("No pinned sessions match"));
+            row = row.child(div().py_2().text_size(px(12.)).text_color(rgb(DIM())).child("No pinned sessions match"));
         }
         let width = self.board.pins_width.clone();
         div()
@@ -1005,8 +1013,8 @@ impl Workspace {
                     .gap(px(6.))
                     .mb_2()
                     .text_size(px(11.))
-                    .text_color(rgb(DIM))
-                    .child(icon("pin", px(12.), rgb(DIM)))
+                    .text_color(rgb(DIM()))
+                    .child(icon("pin", px(12.), rgb(DIM())))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("PINNED"))
                     .child(total.to_string())
                     .child(div().flex_1())
@@ -1016,7 +1024,7 @@ impl Workspace {
                                 .id("pins-toggle")
                                 .relative()
                                 .children(self.roster.hit("pins-toggle".into()))
-                                .text_color(rgb(ACCENT))
+                                .text_color(rgb(ACCENT()))
                                 .cursor_pointer()
                                 .child(if expanded { "Show less" } else { "Show all pinned" })
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1057,11 +1065,11 @@ impl Workspace {
         let title = p.title.clone().or_else(|| p.char_name.is_empty().then(|| p.tooltip.clone()));
         let (sid, sid_menu) = (p.id.clone(), p.id.clone());
         let border = if p.current {
-            ACCENT
+            ACCENT()
         } else if p.asking {
-            mix(LANE_NEEDS, BG, 0.55)
+            mix(LANE_NEEDS, BG(), 0.55)
         } else {
-            mix(TEXT, BG, 0.13)
+            mix(TEXT(), BG(), 0.13)
         };
         div()
             .id(SharedString::from(format!("pin-{}", p.id)))
@@ -1077,10 +1085,10 @@ impl Workspace {
             .rounded(px(7.))
             .border_1()
             .border_color(rgb(border))
-            .bg(rgb(if p.asking { mix(LANE_NEEDS, BG, 0.1) } else { BG }))
+            .bg(rgb(if p.asking { mix(LANE_NEEDS, BG(), 0.1) } else { BG() }))
             .cursor_pointer()
             .tooltip(tip(p.tooltip.clone()))
-            .hover(|d| d.border_color(rgb(mix(TEXT, BG, 0.3))))
+            .hover(|d| d.border_color(rgb(mix(TEXT(), BG(), 0.3))))
             .child(
                 div()
                     .flex()
@@ -1101,7 +1109,7 @@ impl Workspace {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(p.char_name.clone())
                                         .when(!p.char_role.is_empty(), |d| {
-                                            d.child(div().text_color(rgb(DIM)).child(format!(" · {}", p.char_role))).flex()
+                                            d.child(div().text_color(rgb(DIM())).child(format!(" · {}", p.char_role))).flex()
                                         }),
                                 )
                             })
@@ -1118,10 +1126,10 @@ impl Workspace {
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(11.))
-                    .child(div().text_color(rgb(DIM)).child(p.host.clone()))
+                    .child(div().text_color(rgb(DIM())).child(p.host.clone()))
                     .child(div().text_color(rgb(status_color(p.status.cls))).child(p.status.text.clone()))
                     .child(div().flex_1())
-                    .child(div().text_color(rgb(FAINT)).child(p.time.clone())),
+                    .child(div().text_color(rgb(FAINT())).child(p.time.clone())),
             )
             .on_click(cx.listener(move |this, _, window, cx| this.select(sid.clone(), window, cx)))
             .on_mouse_down(
@@ -1149,7 +1157,7 @@ impl Workspace {
             .py(px(8.))
             .rounded(px(7.))
             .border_1()
-            .border_color(rgb(SURFACE))
+            .border_color(rgb(SURFACE()))
             .opacity(0.6)
             .cursor_pointer()
             .tooltip(tip("Host disconnected — click to reconnect".into()))
@@ -1158,7 +1166,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(7.))
-                    .child(div().size(px(7.)).rounded_full().bg(rgb(FAINT)))
+                    .child(div().size(px(7.)).rounded_full().bg(rgb(FAINT())))
                     .child(div().truncate().text_size(px(12.)).child(o.name.clone())),
             )
             .child(
@@ -1166,8 +1174,8 @@ impl Workspace {
                     .flex()
                     .gap(px(6.))
                     .text_size(px(11.))
-                    .child(div().text_color(rgb(DIM)).child(o.host_label.clone()))
-                    .child(div().text_color(rgb(DIM)).child("Offline")),
+                    .child(div().text_color(rgb(DIM())).child(o.host_label.clone()))
+                    .child(div().text_color(rgb(DIM())).child("Offline")),
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.chrome.toast(crate::chrome::ToastKind::Info, "Reconnecting SSH hosts comes with Phase 3.".into(), None, cx);
