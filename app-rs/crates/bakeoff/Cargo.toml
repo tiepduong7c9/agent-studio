@@ -1,0 +1,14 @@
+[package]
+name = "bakeoff"
+description = "M1 bake-off: the same 5 000-item thread, streaming and selection probe rendered with gpui-component's TextView (see docs/m1-bakeoff.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ui = { path = "../ui" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
+# Pins gpui = "=0.3.0" (same as ours).
+gpui-component = "=1.1.0"

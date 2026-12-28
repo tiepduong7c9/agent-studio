@@ -20,6 +20,18 @@ import { parseGitStatus } from '../../src/main/git/parseStatus.ts';
 import { parseGitLog } from '../../src/main/git/parseLog.ts';
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../../src/renderer/src/session-format.ts';
 import { displayTitle } from '../../src/renderer/src/characters/display-title.ts';
+import './memory-storage.mjs';
+import { useDrafts } from '../../src/renderer/src/acp/drafts-store.ts';
+import { useCommandHistory } from '../../src/renderer/src/acp/command-history.ts';
+import * as composer from './composer.mjs';
+import * as cards from './tool-cards.mjs';
+import * as chatImage from './chat-image.mjs';
+import { useAcpStore } from '../../src/renderer/src/acp/store.ts';
+import { useBookmarksStore } from '../../src/renderer/src/acp/bookmarks-store.ts';
+import * as pickers from './pickers.mjs';
+import * as bookmarks from './bookmarks.mjs';
+import * as newSession from './new-session.mjs';
+import * as titleBar from './title-bar.mjs';
 
 export const SUBJECTS = {
   'needs-you.json': {
@@ -79,6 +91,9 @@ export const SUBJECTS = {
     htmlDocument: ([code]) => htmlDocument(code),
     toolImageUrls: ([content]) => toolImageUrls(content),
     textKey: ([t]) => textKey(t),
+    chatImageView: ([src, alt, title, opts, hasWs, failed, failReason]) =>
+      chatImage.chatImageView(src, alt, title, classifyImageSrc(src, opts), hasWs, failed, failReason),
+    lightboxStep: ([index, count, forward]) => chatImage.lightboxStep(index, count, forward),
   },
   'file-refs.json': {
     normalizePosix: ([p]) => normalizePosix(p),
@@ -129,6 +144,112 @@ export const SUBJECTS = {
   },
   'display-title.json': {
     displayTitle: ([c, title]) => displayTitle(c, title),
+  },
+  'tool-cards.json': {
+    toolMeta: ([kinds]) => kinds.map((k) => cards.toolMeta(k)),
+    displayTitle: ([kind, title]) => cards.displayTitle(kind, title),
+    diffLines: ([a, b]) => cards.diffLines(a, b),
+    diffStat: ([content]) => cards.diffStat(content),
+    hasContent: ([content]) => cards.hasContent(content),
+    toolSections: ([content]) => cards.toolSections(content),
+    toolStatus: ([statuses]) => statuses.map(cards.toolStatus),
+    toolOutput: ([t]) => cards.toolOutput(t),
+    thoughtLabel: ([live, a, b]) => cards.thoughtLabel(live, a, b),
+    workingRow: ([items, working]) => cards.workingRow(items, working),
+    planEntries: ([entries]) => cards.planEntries(entries),
+    planText: ([req]) => cards.planText(req),
+    permissionActions: ([req]) => cards.permissionActions(req),
+    permissionResolved: ([req, r]) => cards.permissionResolved(req, r),
+    optionDescription: ([o]) => cards.optionDescription(o) ?? null,
+    formFields: ([req]) => cards.formFields(req),
+    formValues: ([steps]) => cards.formValues(steps),
+    elicitationResolved: ([actions]) => actions.map((action) => cards.elicitationResolved({ action })),
+  },
+  'composer.json': {
+    // ops: ['set', sid, text] | ['prune', [liveSid]] on a fresh store; returns the drafts after each op.
+    drafts: ([ops]) => {
+      useDrafts.setState({ drafts: {} });
+      return ops.map(([op, a, b]) => {
+        if (op === 'set') useDrafts.getState().set(a, b);
+        else useDrafts.getState().prune(new Set(a));
+        return { ...useDrafts.getState().drafts };
+      });
+    },
+    // names recorded in order on an empty history; returns the final list.
+    recordCommands: ([names]) => {
+      useCommandHistory.setState({ recent: [] });
+      for (const n of names) useCommandHistory.getState().record(n);
+      return useCommandHistory.getState().recent;
+    },
+    cmdQuery: ([d]) => composer.cmdQuery(d),
+    cmdSuggestions: ([d, agent, recent]) => composer.cmdSuggestions(d, agent, recent).map((c) => c.name),
+    mentionQuery: ([d]) => composer.mentionQuery(d),
+    mentionSuggestions: ([d, skills]) => composer.mentionSuggestions(d, skills).map((s) => s.name),
+    applyMention: ([d, name]) => composer.applyMention(d, name),
+    quoteSelection: ([d, sel]) => composer.quoteSelection(d, sel),
+    promptHistory: ([items]) => composer.promptHistory(items),
+    caretOnFirstLine: ([v, s, e]) => composer.caretOnFirstLine(v, s, e),
+    caretOnLastLine: ([v, s, e]) => composer.caretOnLastLine(v, s, e),
+    historyWalk: ([hist, steps]) => composer.historyWalk(hist, steps),
+    submitAction: ([raw, n]) => composer.submitAction(raw, n),
+    applyCommand: ([c]) => composer.applyCommand(c),
+    completeCommand: ([c]) => composer.completeCommand(c),
+    keyAction: ([key, ctx]) => composer.keyAction(key, ctx),
+  },
+  'pickers.json': {
+    isLegacyModel: ([ids]) => ids.map(pickers.isLegacyModel),
+    toolbar: ([state]) => pickers.toolbar(state),
+    // steps fed to the real acp/store.ts for one session, in order:
+    // { snapshot } → setHistory, { event } → appendEvent,
+    // { local: ['mode'|'model'|'effort', id] } → setModeLocal / setModelLocal / setEffortLocal.
+    // Returns the picker fields after each step.
+    pickerState: ([steps]) => {
+      useAcpStore.setState({ threads: new Map() });
+      const s = useAcpStore.getState();
+      return steps.map((st) => {
+        if (st.snapshot) s.setHistory('s', st.snapshot);
+        else if (st.event) s.appendEvent('s', st.event);
+        else if (st.local[0] === 'mode') s.setModeLocal('s', st.local[1]);
+        else if (st.local[0] === 'model') s.setModelLocal('s', st.local[1]);
+        else s.setEffortLocal('s', st.local[1]);
+        const t = useAcpStore.getState().threads.get('s') ?? {};
+        return {
+          modeState: t.modeState ?? null, model: t.model ?? null, modelState: t.modelState ?? null,
+          effortState: t.effortState ?? null, pendingModelId: t.pendingModelId ?? null, pendingEffortId: t.pendingEffortId ?? null,
+        };
+      });
+    },
+  },
+  'bookmarks.json': {
+    bookmarkLabel: ([items]) => items.map(bookmarks.bookmarkLabel),
+    visibleBookmarks: ([stored, items]) => bookmarks.visibleBookmarks(stored, items),
+    readingSpot: ([rows, top]) => bookmarks.readingSpot(rows, top),
+    previousBookmark: ([marks, ids, spot]) => bookmarks.previousBookmark(marks, ids, spot),
+    // ops on the real bookmarks-store.ts, fresh: ['add', sid, bookmark, [itemId order]] |
+    // ['remove', sid, itemId] | ['prune', [liveSid]]; returns bySession after each op.
+    store: ([ops]) => {
+      useBookmarksStore.setState({ bySession: {} });
+      return ops.map(([op, a, b, c]) => {
+        const st = useBookmarksStore.getState();
+        if (op === 'add') st.add(a, b, new Map(c.map((id, i) => [id, i])));
+        else if (op === 'remove') st.remove(a, b);
+        else st.prune(new Set(a));
+        return useBookmarksStore.getState().bySession;
+      });
+    },
+  },
+  'new-session.json': {
+    newSessionTargets: ([input]) => newSession.newSessionTargets(input),
+    rankTargets: ([q, input]) => newSession.rankTargets(q, newSession.newSessionTargets(input)),
+    keepsPaletteOpen: ([keys]) => keys.map(newSession.keepsPaletteOpen),
+  },
+  'title-bar.json': {
+    sessionStatus: ([s, done]) => titleBar.sessionStatus(s, done),
+    pillStatus: ([s, done, busy]) => titleBar.pillStatus(s, done, busy),
+    laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
+    engineStatus: ([pushes]) => pushes.map(titleBar.engineStatus),
+    connectionBanner: ([statuses]) => statuses.map(titleBar.connectionBanner),
+    reconnectPlan: () => titleBar.reconnectPlan(),
   },
 };
 

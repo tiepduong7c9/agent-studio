@@ -9,6 +9,7 @@ Companion documents:
 - [ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md) — the app ↔ engine contract the Rust client must implement.
 - [ACCEPTANCE.md](ACCEPTANCE.md) — manual test per feature ID (same IDs as here).
 - [fixtures/](fixtures/) — language-neutral test tables for the pure logic (see "Automated coverage").
+- [PLAN.md](PLAN.md) — phased rewrite plan; its §7 maps every ID here to a phase.
 
 ## Conventions
 
@@ -73,10 +74,16 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `fixtures/session-format.json` | activity, relative times, host/project/schedule labels | ROSTER-004, ROSTER-010, BOARD-005, BOARD-006 |
 | `fixtures/display-title.json` | name-stripped titles | CHAR-006 |
 | `fixtures/resume-command.json` | /resume parsing, filtering, details | CMD-005, CMD-006 |
+| `fixtures/composer.json` | drafts store, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, key handling (inline logic of `AcpThread.tsx` transcribed in `tests/unit/composer.mjs`) | COMP-001, COMP-003, COMP-005…COMP-007, CMD-001…CMD-004, CHAT-021 |
+| `fixtures/tool-cards.json` | tool card header/status/sections, LCS line diff and "+N −M" badge, tool output unfencing and system reminders, thinking label and the "Working…" row, plan entries, permission plan text/buttons/answered line, question form fields/values/answered line (inline logic of `AcpThread.tsx` transcribed in `tests/unit/tool-cards.mjs`) | CHAT-013, CHAT-014, TOOL-001…TOOL-006, PERM-001, PERM-002, PERM-003, PERM-005 |
 | `fixtures/login-code.json` | sign-in code field | ACCT-003 |
+| `fixtures/pickers.json` | mode / model / effort toolbar: legacy models under "More models", labels, placeholders, the read-only model pill, and the store's `acp_mode`/`acp_model`/`acp_effort`/optimistic updates (inline logic of `AcpThread.tsx` transcribed in `tests/unit/pickers.mjs`; `acp/store.ts` driven directly) | MODEL-001…MODEL-005 |
+| `fixtures/bookmarks.json` | bookmark labels, which stored bookmarks still show, the reading spot, "previous bookmark" stepping, and the persisted store (`tests/unit/bookmarks.mjs`; `acp/bookmarks-store.ts` driven directly) | CHAT-020 |
+| `fixtures/new-session.json` | New Session picker targets (open folders, projects, live-session folders, Browse rows, host scope) and their fuzzy ranking (`tests/unit/new-session.mjs`, from `CommandPalette.tsx`) | SESS-001, SESS-002 |
+| `fixtures/title-bar.json` | session pill status and lane, engine-status → connection banner, reconnect backoff (`tests/unit/title-bar.mjs`, from `TitleBar.tsx`, `App.tsx`, `AcpThread.tsx`, `acp-ipc.ts`) | WIN-005, CHAT-005 |
 | `fixtures/build-thread.json` | thread model from events | CHAT-002, CHAT-007, CHAT-013, CHAT-015, CHAT-016, CHAT-017, TOOL-001, TOOL-002, TOOL-006, PERM-002, PERM-005 |
 | `fixtures/app-messages.json` | app system messages and task-update cards | CHAT-022, CHAT-023 |
-| `fixtures/chat-media.json` | image source rules, html fences, tool images | MEDIA-001…MEDIA-004, MEDIA-007 |
+| `fixtures/chat-media.json` | image source rules, placeholder text and caption (`ChatImage` inline logic transcribed in `tests/unit/chat-image.mjs`), lightbox paging, html fences, tool images | MEDIA-001…MEDIA-005, MEDIA-007 |
 | `fixtures/file-refs.json` | file-path links in chat | CHAT-011, CHAT-012 |
 | `fixtures/preview-links.json` | link rules inside HTML previews | MEDIA-009, EDIT-016 |
 | `fixtures/media-url.json` | studio-media: URLs | EDIT-011…EDIT-015 |
@@ -186,7 +193,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** main process only (`shell.openExternal`)
 
 ### WIN-014 Native link context menu
-- **What:** Right-clicking an actual hyperlink anywhere in the app shows a native menu: "Open in System Browser", "Open in New Window", "Copy Link". Right-clicks that aren't on a link fall through to the app's own menus.
+- **What:** Right-clicking an actual hyperlink anywhere in the app shows a native menu: "Open in System Browser", "Open in New Window", "Copy Link". Right-clicks that aren't on a link fall through to the app's own menus. **Rust app (decided 2026-12-27, D9):** the menu is drawn by the app (same items), not a native menu; this is the intended behaviour, and the same holds for the app's other context menus.
 - **Where:** `src/main/index.ts` (`context-menu` handler)
 - **Uses:** main process only (`Menu.popup`, `clipboard`)
 
@@ -511,7 +518,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `acp:create` → engine `create({cwd,name})`; `window.studio.acp.resumeConversation` → `acp:resumeConversation` → engine `resumeConversation`
 
 ### SESS-006 Session context menu
-- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath.
+- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27.)
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`useSessionMenu`), `src/renderer/src/components/SessionRoster.tsx`, `src/renderer/src/components/SessionsBoard.tsx`, `src/renderer/src/components/TitleBar.tsx`
 - **Uses:** renderer only (items call the IPCs in SESS-007..011, BOARD-012, BOARD-013, TAG-001, CHAR-003, AGENT-004/005)
 
@@ -521,7 +528,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `window.studio.acp.rename` → `acp:rename` → engine `rename`
 
 ### SESS-008 Regenerate a session title
-- **What:** "Regenerate title" asks the engine to produce a new title from the conversation; while pending the row/card status reads "generating title…" and the item is disabled.
+- **What:** "Regenerate title" asks the engine to produce a new title from the conversation; while pending the row/card status reads "generating title…" and the item is disabled. **Rust app (decided 2026-12-27, D9):** when the engine returns no title, a warning toast "Couldn't generate a title" shows (Electron is silent); intended behaviour.
 - **Where:** `src/renderer/src/components/session-actions.tsx`
 - **Uses:** `window.studio.acp.regenerateTitle` → `acp:regenerateTitle` → engine `regenerateTitle`
 
@@ -914,7 +921,7 @@ Conventions used below:
 - **Uses:** push `acp:resync {sid, snapshot}` ← engine `snapshot`; `acp:restart` → `restart`
 
 ### CHAT-004 Loading overlay while history streams in
-- **What:** When a snapshot reports `loading` (resumed / reconnected conversation replaying), a spinner overlay covers the thread; it lifts after the item count has been stable for 500 ms, or after a 12 s hard cap.
+- **What:** When a snapshot reports `loading` (resumed / reconnected conversation replaying), a spinner overlay covers the thread; it lifts after the item count has been stable for 500 ms, or after a 12 s hard cap. **Rust app (decided 2026-12-27, D9):** the overlay also covers a `/resume` replay, and the 12 s cap counts from when the overlay appeared (Electron restarts it with every change); both are the intended behaviour.
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`resuming` state, `.acp-overlay`)
 - **Uses:** renderer only (snapshot `loading` flag)
 
@@ -942,7 +949,7 @@ Conventions used below:
 - **GPUI:** hard in GPUI — rich markdown rendering via react-markdown + remark-gfm (tables, nested lists, selectable rich text) needs a native markdown renderer.
 
 ### CHAT-009 Fenced code blocks with Copy
-- **What:** Fenced code blocks render as monospace `<pre>` with a Copy button (copies the block text; icon flips to a check for 1.2 s). There is no syntax highlighting in the chat. ```` ```mermaid ```` and ```` ```html ```` fences are special-cased (MEDIA-007, MEDIA-010).
+- **What:** Fenced code blocks render as monospace `<pre>` with a Copy button (copies the block text; icon flips to a check for 1.2 s). There is no syntax highlighting in the chat. **Rust app (decided 2026-12-27):** code blocks are syntax-highlighted (syntect); this deliberate improvement is the intended behaviour. ```` ```mermaid ```` and ```` ```html ```` fences are special-cased (MEDIA-007, MEDIA-010).
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`CodeBlock`), `src/renderer/src/components/ChatMedia.tsx` (`CopyButton`)
 - **Uses:** renderer only (clipboard)
 
@@ -1008,7 +1015,7 @@ Conventions used below:
 - **Uses:** renderer only
 
 ### CHAT-022 App system messages
-- **What:** A user-role prompt whose text starts with `[Agent Studio]` (and isn't a task update) renders as a quiet system line "ⓘ Agent Studio <text>" instead of a user bubble, and is excluded from prompt history.
+- **What:** A user-role prompt whose text starts with `[Agent Studio]` (and isn't a task update) renders as a quiet system line "ⓘ Agent Studio <text>" instead of a user bubble, and is excluded from prompt history (intended behaviour, agreed 2026-12-26: the Electron app's `promptHistory` only skipped `<…` texts until its fix; the `composer.json` fixture pins the exclusion).
 - **Where:** `src/renderer/src/acp/app-messages.ts` (`parseAppMessage`), `src/renderer/src/components/AppMessageCard.tsx`
 - **Uses:** renderer only
 
@@ -1166,7 +1173,7 @@ Conventions used below:
 - **Uses:** renderer only
 
 ### COMP-006 Prompt history with Up / Down
-- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<` or `[Agent Studio]`); at the oldest entry Up is swallowed; typing resets the position.
+- **What:** Up on the first line (collapsed caret) recalls older prompts sent in this thread; Down on the last line steps newer and finally restores the in-progress draft. History is the thread's user messages (excluding ones starting with `<` or `[Agent Studio]` — the latter is intended behaviour agreed 2026-12-26, see CHAT-022); at the oldest entry Up is swallowed; typing resets the position.
 - **Where:** `src/renderer/src/components/AcpThread.tsx` (`promptHistory`, `recallHistory`, `caretOnFirstLine`, `caretOnLastLine`)
 - **Uses:** renderer only
 

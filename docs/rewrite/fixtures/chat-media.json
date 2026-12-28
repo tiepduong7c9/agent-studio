@@ -1,5 +1,5 @@
 {
-  "description": "Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason.",
+  "description": "Chat images and html blocks (src/renderer/src/acp/chat-media.ts). classifyImageSrc → data | remote (https only) | file (inside the project root or an extra root; longest root wins) | blocked with a reason. chatImageView / lightboxStep are ChatMedia.tsx inline logic transcribed in tests/unit/chat-image.mjs: args [src, alt, title, classify options, hasWs (a provider can read the file root), failed, failReason]; the subject classifies src with the options first.",
   "generatedBy": "tests/unit/gen-fixtures.mjs",
   "cases": [
     {
@@ -363,6 +363,544 @@
         "data:image/png;base64,AAA",
         "data:image/jpeg;base64,BBB"
       ]
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "file URL with a host",
+      "args": [
+        "file://server/home/u/proj/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Unsupported file URL"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "FILE URL upper-case, query stripped",
+      "args": [
+        "FILE:///home/u/proj/a.png?v=2",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "svg data URI with params",
+      "args": [
+        "data:image/svg+xml;charset=utf-8,%3Csvg%3E",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "data",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%3E"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "HTTPS upper-case scheme",
+      "args": [
+        "HTTPS://example.com/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "remote",
+        "url": "HTTPS://example.com/a.png"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "stray percent kept as written",
+      "args": [
+        "100%.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/100%.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "cwd outside the root, relative",
+      "args": [
+        "a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/tmp/x"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Outside the project folder"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "no cwd: relative to the root",
+      "args": [
+        "img/a.png",
+        {
+          "root": "/home/u/proj/",
+          "cwd": null
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/img/a.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "extra root outside the project",
+      "args": [
+        "/srv/shared/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": null,
+          "extraRoots": [
+            "",
+            "/srv/shared"
+          ]
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/srv/shared/a.png",
+        "root": "/srv/shared"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "root \"/\" allows any absolute path",
+      "args": [
+        "/etc/x.png",
+        {
+          "root": "/",
+          "cwd": null
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/etc/x.png",
+        "root": "/"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "sibling folder with the root as prefix",
+      "args": [
+        "/home/u/project2/a.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Outside the project folder"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "windows drive is a scheme",
+      "args": [
+        "C:/x.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Unsupported image source (c:)"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII right after \"file:/\"",
+      "args": [
+        "file:/ảnh.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Unsupported file URL"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "file URL with a non-ASCII path",
+      "args": [
+        "file:///home/u/proj/ảnh – ⌘.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/ảnh – ⌘.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII relative path",
+      "args": [
+        "hình/Tiếng Việt 👩‍💻.png?x=é",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/hình/Tiếng Việt 👩‍💻.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII before \":\" is not a scheme",
+      "args": [
+        "é:x.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/é:x.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "file, loading",
+      "args": [
+        "docs/shot.png",
+        "shot",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "/home/u/proj/sub/docs/shot.png",
+        "caption": "shot",
+        "placeholder": null
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "file, failed with the protocol answer",
+      "args": [
+        "docs/missing.png",
+        "d",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        true,
+        "404 ENOENT: no such file or directory"
+      ],
+      "expected": {
+        "shownSrc": "/home/u/proj/sub/docs/missing.png",
+        "caption": "d",
+        "placeholder": {
+          "alt": "d",
+          "text": "Couldn't load the image (404 ENOENT: no such file or directory): /home/u/proj/sub/docs/missing.png",
+          "tooltip": "/home/u/proj/sub/docs/missing.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "file, failed without a reason",
+      "args": [
+        "a.png",
+        "",
+        "T",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        true,
+        null
+      ],
+      "expected": {
+        "shownSrc": "/home/u/proj/sub/a.png",
+        "caption": "T",
+        "placeholder": {
+          "alt": null,
+          "text": "Couldn't load the image: /home/u/proj/sub/a.png",
+          "tooltip": "/home/u/proj/sub/a.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "file, no workspace for its root",
+      "args": [
+        "a.png",
+        "a",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        false,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "/home/u/proj/sub/a.png",
+        "caption": "a",
+        "placeholder": {
+          "alt": "a",
+          "text": "No project folder is open: /home/u/proj/sub/a.png",
+          "tooltip": "/home/u/proj/sub/a.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "blocked http",
+      "args": [
+        "http://example.com/x.png",
+        "a",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "http://example.com/x.png",
+        "caption": "a",
+        "placeholder": {
+          "alt": "a",
+          "text": "Only https images can load: http://example.com/x.png",
+          "tooltip": "http://example.com/x.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "blocked outside the project",
+      "args": [
+        "/etc/hosts.png",
+        "b",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "/etc/hosts.png",
+        "caption": "b",
+        "placeholder": {
+          "alt": "b",
+          "text": "Outside the project folder: /etc/hosts.png",
+          "tooltip": "/etc/hosts.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "blocked home-relative",
+      "args": [
+        "~/x.png",
+        "c",
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "~/x.png",
+        "caption": "c",
+        "placeholder": {
+          "alt": "c",
+          "text": "Home-relative paths are not supported: ~/x.png",
+          "tooltip": "~/x.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "no project open",
+      "args": [
+        "a.png",
+        "a",
+        null,
+        {
+          "root": null,
+          "cwd": null
+        },
+        false,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "a.png",
+        "caption": "a",
+        "placeholder": {
+          "alt": "a",
+          "text": "No project folder is open: a.png",
+          "tooltip": "a.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "data URI is never echoed",
+      "args": [
+        "data:image/png;base64,AAAA",
+        "",
+        "",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        true,
+        null
+      ],
+      "expected": {
+        "shownSrc": "",
+        "caption": "Image",
+        "placeholder": {
+          "alt": null,
+          "text": "Couldn't load the image",
+          "tooltip": null
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "https failed, caption from title",
+      "args": [
+        "https://example.com/a.png",
+        null,
+        "Remote",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        true,
+        null
+      ],
+      "expected": {
+        "shownSrc": "https://example.com/a.png",
+        "caption": "Remote",
+        "placeholder": {
+          "alt": null,
+          "text": "Couldn't load the image: https://example.com/a.png",
+          "tooltip": "https://example.com/a.png"
+        }
+      }
+    },
+    {
+      "fn": "chatImageView",
+      "name": "empty src",
+      "args": [
+        "",
+        null,
+        null,
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        },
+        true,
+        false,
+        null
+      ],
+      "expected": {
+        "shownSrc": "",
+        "caption": "Image",
+        "placeholder": {
+          "alt": null,
+          "text": "No image source",
+          "tooltip": null
+        }
+      }
+    },
+    {
+      "fn": "lightboxStep",
+      "name": "next wraps to the first",
+      "args": [
+        2,
+        3,
+        true
+      ],
+      "expected": 0
+    },
+    {
+      "fn": "lightboxStep",
+      "name": "previous wraps to the last",
+      "args": [
+        0,
+        3,
+        false
+      ],
+      "expected": 2
+    },
+    {
+      "fn": "lightboxStep",
+      "name": "middle forward",
+      "args": [
+        1,
+        3,
+        true
+      ],
+      "expected": 2
     },
     {
       "fn": "textKey",

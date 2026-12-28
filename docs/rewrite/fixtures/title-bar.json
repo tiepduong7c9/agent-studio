@@ -1,0 +1,434 @@
+{
+  "description": "Title-bar session pill status (WIN-005; TitleBar.tsx sessionStatus, inline) with laneOf (needs-you.ts) for its dot, and the connection banner (CHAT-005; acp-ipc.ts backoff, App.tsx onEngineStatus, AcpThread.tsx banner). Transcribed in tests/unit/title-bar.mjs. Cases with `now` pin the clock.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "sessionStatus",
+      "name": "exited",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        false
+      ],
+      "expected": {
+        "cls": "needs",
+        "text": "exited"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "needs you",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        true
+      ],
+      "expected": {
+        "cls": "needs",
+        "text": "needs you"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "running",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        true
+      ],
+      "expected": {
+        "cls": "running",
+        "text": "running"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "done",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle"
+        },
+        true
+      ],
+      "expected": {
+        "cls": "needs",
+        "text": "done"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "scheduled",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle",
+          "schedule": {
+            "crons": [
+              {
+                "id": "c1",
+                "schedule": "*/5 * * * *",
+                "recurring": true
+              }
+            ]
+          }
+        },
+        false
+      ],
+      "expected": {
+        "cls": "scheduled",
+        "text": "scheduled"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "idle · rel time",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle",
+          "lastAttachedAt": "2026-12-25T11:53:00.000Z"
+        },
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "idle · 7m"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "suspended · rel time",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "suspended",
+          "cwd": "/w",
+          "createdAt": "2026-12-22T12:00:00.000Z"
+        },
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "suspended · 3d"
+      }
+    },
+    {
+      "fn": "sessionStatus",
+      "name": "idle, unparseable time",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "nope"
+        },
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "idle"
+      }
+    },
+    {
+      "fn": "pillStatus",
+      "name": "a running session action wins",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        false,
+        "restarting"
+      ],
+      "expected": {
+        "cls": "idle",
+        "text": "restarting…"
+      }
+    },
+    {
+      "fn": "pillStatus",
+      "name": "no action",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        false,
+        null
+      ],
+      "expected": {
+        "cls": "running",
+        "text": "running"
+      }
+    },
+    {
+      "fn": "laneOf",
+      "name": "waiting",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        false,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "done",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle"
+        },
+        true,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "exited, not seen",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        false
+      ],
+      "expected": "needs"
+    },
+    {
+      "fn": "laneOf",
+      "name": "exited, seen",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        true
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "laneOf",
+      "name": "agent task done is not needs-you",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "agentId": "x",
+          "agentTask": "t1",
+          "claudeStatus": "idle"
+        },
+        true,
+        false
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "laneOf",
+      "name": "working",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        false,
+        false
+      ],
+      "expected": "running"
+    },
+    {
+      "fn": "laneOf",
+      "name": "scheduled",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "schedule": {
+            "crons": [
+              {
+                "id": "c1",
+                "schedule": "*/5 * * * *",
+                "recurring": true
+              }
+            ]
+          }
+        },
+        false,
+        false
+      ],
+      "expected": "scheduled"
+    },
+    {
+      "fn": "laneOf",
+      "name": "idle",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        false
+      ],
+      "expected": "idle"
+    },
+    {
+      "fn": "engineStatus",
+      "name": "pushes → status",
+      "args": [
+        [
+          {
+            "connected": true
+          },
+          {
+            "connected": false
+          },
+          {
+            "connected": false,
+            "permanent": true
+          },
+          {
+            "connected": true,
+            "permanent": true
+          }
+        ]
+      ],
+      "expected": [
+        "connected",
+        "reconnecting",
+        "lost",
+        "connected"
+      ]
+    },
+    {
+      "fn": "connectionBanner",
+      "name": "status → banner",
+      "args": [
+        [
+          "connected",
+          "reconnecting",
+          "lost"
+        ]
+      ],
+      "expected": [
+        null,
+        "Connection lost — reconnecting…",
+        "Connection lost."
+      ]
+    },
+    {
+      "fn": "reconnectPlan",
+      "name": "backoff before each of the 10 attempts",
+      "args": [],
+      "expected": {
+        "delays": [
+          500,
+          1000,
+          2000,
+          4000,
+          8000,
+          8000,
+          8000,
+          8000,
+          8000,
+          8000
+        ],
+        "jitterMs": 400
+      }
+    }
+  ]
+}

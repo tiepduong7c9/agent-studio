@@ -1,0 +1,700 @@
+{
+  "description": "Reading bookmarks (CHAT-020): bookmarkLabel / visibleBookmarks / readingSpot / previousBookmark are inline in AcpThread.tsx (tests/unit/bookmarks.mjs); store drives the real acp/bookmarks-store.ts (persisted as agent-studio.bookmarks).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "bookmarkLabel",
+      "name": "every item kind",
+      "args": [
+        [
+          {
+            "kind": "user",
+            "id": "u1",
+            "text": "## Please **fix** the `login` bug\n\nand   add tests"
+          },
+          {
+            "kind": "assistant",
+            "id": "a1",
+            "text": ""
+          },
+          {
+            "kind": "assistant",
+            "id": "a2",
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          {
+            "kind": "thought",
+            "id": "t1",
+            "text": "hmm"
+          },
+          {
+            "kind": "tool",
+            "id": "k1",
+            "title": "Read `src/main.rs`"
+          },
+          {
+            "kind": "tool",
+            "id": "k2",
+            "title": ""
+          },
+          {
+            "kind": "plan",
+            "id": "p1"
+          },
+          {
+            "kind": "permission",
+            "id": "q1"
+          },
+          {
+            "kind": "elicitation",
+            "id": "e1"
+          },
+          {
+            "kind": "notice",
+            "id": "n1",
+            "text": "Switched to Opus"
+          },
+          {
+            "kind": "interrupted",
+            "id": "i1"
+          },
+          {
+            "kind": "error",
+            "id": "r1",
+            "message": ""
+          },
+          {
+            "kind": "user",
+            "id": "u2",
+            "text": "   "
+          },
+          {
+            "kind": "error",
+            "id": "r2",
+            "message": "Failed to set model: *boom*"
+          }
+        ]
+      ],
+      "expected": [
+        "Please fix the login bug and add tests",
+        "Claude",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…",
+        "Thinking",
+        "Read src/main.rs",
+        "Tool call",
+        "Plan",
+        "Permission request",
+        "Question",
+        "Switched to Opus",
+        "Interrupted",
+        "Error",
+        "Your message",
+        "Failed to set model: boom"
+      ]
+    },
+    {
+      "fn": "visibleBookmarks",
+      "name": "missing items and changed labels are hidden; clipped labels match by prefix",
+      "args": [
+        [
+          {
+            "itemId": "u1",
+            "offset": 0,
+            "label": "Please fix the login bug and add tests",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "gone",
+            "offset": 0,
+            "label": "whatever",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "a2",
+            "offset": 0,
+            "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "k1",
+            "offset": 0,
+            "label": "Read something else",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "n1",
+            "offset": 0,
+            "label": "Switched",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          {
+            "kind": "user",
+            "id": "u1",
+            "text": "## Please **fix** the `login` bug\n\nand   add tests"
+          },
+          {
+            "kind": "assistant",
+            "id": "a1",
+            "text": ""
+          },
+          {
+            "kind": "assistant",
+            "id": "a2",
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          {
+            "kind": "thought",
+            "id": "t1",
+            "text": "hmm"
+          },
+          {
+            "kind": "tool",
+            "id": "k1",
+            "title": "Read `src/main.rs`"
+          },
+          {
+            "kind": "tool",
+            "id": "k2",
+            "title": ""
+          },
+          {
+            "kind": "plan",
+            "id": "p1"
+          },
+          {
+            "kind": "permission",
+            "id": "q1"
+          },
+          {
+            "kind": "elicitation",
+            "id": "e1"
+          },
+          {
+            "kind": "notice",
+            "id": "n1",
+            "text": "Switched to Opus"
+          },
+          {
+            "kind": "interrupted",
+            "id": "i1"
+          },
+          {
+            "kind": "error",
+            "id": "r1",
+            "message": ""
+          },
+          {
+            "kind": "user",
+            "id": "u2",
+            "text": "   "
+          },
+          {
+            "kind": "error",
+            "id": "r2",
+            "message": "Failed to set model: *boom*"
+          }
+        ]
+      ],
+      "expected": [
+        "u1",
+        "a2",
+        "n1"
+      ]
+    },
+    {
+      "fn": "readingSpot",
+      "name": "first row reaching 24 px below the top",
+      "args": [
+        [
+          {
+            "id": "a",
+            "top": -300,
+            "bottom": -10
+          },
+          {
+            "id": "b",
+            "top": -10,
+            "bottom": 20
+          },
+          {
+            "id": "c",
+            "top": 20,
+            "bottom": 400
+          }
+        ],
+        0
+      ],
+      "expected": {
+        "itemId": "c",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "readingSpot",
+      "name": "offset into a tall row",
+      "args": [
+        [
+          {
+            "id": "a",
+            "top": -120.4,
+            "bottom": 300
+          }
+        ],
+        0
+      ],
+      "expected": {
+        "itemId": "a",
+        "offset": 120
+      }
+    },
+    {
+      "fn": "readingSpot",
+      "name": "row starting below the top: offset 0",
+      "args": [
+        [
+          {
+            "id": "a",
+            "top": 30,
+            "bottom": 90
+          }
+        ],
+        0
+      ],
+      "expected": {
+        "itemId": "a",
+        "offset": 0
+      }
+    },
+    {
+      "fn": "readingSpot",
+      "name": "nothing",
+      "args": [
+        [],
+        0
+      ],
+      "expected": null
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "nearest above the reading spot",
+      "args": [
+        [
+          {
+            "itemId": "u1",
+            "offset": 0,
+            "label": "a",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "k1",
+            "offset": 0,
+            "label": "b",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "r2",
+            "offset": 0,
+            "label": "c",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        {
+          "itemId": "n1",
+          "offset": 0
+        }
+      ],
+      "expected": "k1"
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "same item, more than 4 px above",
+      "args": [
+        [
+          {
+            "itemId": "u1",
+            "offset": 0,
+            "label": "a",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "k1",
+            "offset": 10,
+            "label": "b",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        {
+          "itemId": "k1",
+          "offset": 20
+        }
+      ],
+      "expected": "k1"
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "same item within 4 px is not \"above\"",
+      "args": [
+        [
+          {
+            "itemId": "u1",
+            "offset": 0,
+            "label": "a",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "k1",
+            "offset": 10,
+            "label": "b",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        {
+          "itemId": "k1",
+          "offset": 13
+        }
+      ],
+      "expected": "u1"
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "above the first: wrap to the last",
+      "args": [
+        [
+          {
+            "itemId": "k1",
+            "offset": 0,
+            "label": "b",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "r2",
+            "offset": 0,
+            "label": "c",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        {
+          "itemId": "u1",
+          "offset": 0
+        }
+      ],
+      "expected": "r2"
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "no spot: the last",
+      "args": [
+        [
+          {
+            "itemId": "u1",
+            "offset": 0,
+            "label": "a",
+            "createdAt": 1798200000000
+          },
+          {
+            "itemId": "k1",
+            "offset": 0,
+            "label": "b",
+            "createdAt": 1798200000000
+          }
+        ],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        null
+      ],
+      "expected": "k1"
+    },
+    {
+      "fn": "previousBookmark",
+      "name": "none",
+      "args": [
+        [],
+        [
+          "u1",
+          "a2",
+          "k1",
+          "n1",
+          "r2"
+        ],
+        null
+      ],
+      "expected": null
+    },
+    {
+      "fn": "store",
+      "name": "add keeps thread order, re-add moves, remove, prune",
+      "args": [
+        [
+          [
+            "add",
+            "s1",
+            {
+              "itemId": "k1",
+              "offset": 5,
+              "label": "b",
+              "createdAt": 1798200000000
+            },
+            [
+              "u1",
+              "a2",
+              "k1",
+              "n1",
+              "r2"
+            ]
+          ],
+          [
+            "add",
+            "s1",
+            {
+              "itemId": "u1",
+              "offset": 0,
+              "label": "a",
+              "createdAt": 1798200000001
+            },
+            [
+              "u1",
+              "a2",
+              "k1",
+              "n1",
+              "r2"
+            ]
+          ],
+          [
+            "add",
+            "s2",
+            {
+              "itemId": "r2",
+              "offset": 0,
+              "label": "c",
+              "createdAt": 1798200000002
+            },
+            [
+              "u1",
+              "a2",
+              "k1",
+              "n1",
+              "r2"
+            ]
+          ],
+          [
+            "add",
+            "s1",
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            },
+            [
+              "u1",
+              "a2",
+              "k1",
+              "n1",
+              "r2"
+            ]
+          ],
+          [
+            "remove",
+            "s1",
+            "u1"
+          ],
+          [
+            "remove",
+            "s2",
+            "r2"
+          ],
+          [
+            "add",
+            "s3",
+            {
+              "itemId": "n1",
+              "offset": 0,
+              "label": "d",
+              "createdAt": 1798200000004
+            },
+            [
+              "u1",
+              "a2",
+              "k1",
+              "n1",
+              "r2"
+            ]
+          ],
+          [
+            "prune",
+            [
+              "s1"
+            ]
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "s1": [
+            {
+              "itemId": "k1",
+              "offset": 5,
+              "label": "b",
+              "createdAt": 1798200000000
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "u1",
+              "offset": 0,
+              "label": "a",
+              "createdAt": 1798200000001
+            },
+            {
+              "itemId": "k1",
+              "offset": 5,
+              "label": "b",
+              "createdAt": 1798200000000
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "u1",
+              "offset": 0,
+              "label": "a",
+              "createdAt": 1798200000001
+            },
+            {
+              "itemId": "k1",
+              "offset": 5,
+              "label": "b",
+              "createdAt": 1798200000000
+            }
+          ],
+          "s2": [
+            {
+              "itemId": "r2",
+              "offset": 0,
+              "label": "c",
+              "createdAt": 1798200000002
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "u1",
+              "offset": 0,
+              "label": "a",
+              "createdAt": 1798200000001
+            },
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            }
+          ],
+          "s2": [
+            {
+              "itemId": "r2",
+              "offset": 0,
+              "label": "c",
+              "createdAt": 1798200000002
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            }
+          ],
+          "s2": [
+            {
+              "itemId": "r2",
+              "offset": 0,
+              "label": "c",
+              "createdAt": 1798200000002
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            }
+          ],
+          "s3": [
+            {
+              "itemId": "n1",
+              "offset": 0,
+              "label": "d",
+              "createdAt": 1798200000004
+            }
+          ]
+        },
+        {
+          "s1": [
+            {
+              "itemId": "k1",
+              "offset": 40,
+              "label": "b",
+              "createdAt": 1798200000003
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

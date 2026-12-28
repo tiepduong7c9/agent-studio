@@ -144,7 +144,7 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
 
 ### WIN-014 Native link context menu
 1. Right-click a hyperlink in a chat message.
-   - **Expect:** A native menu shows "Open in System Browser", "Open in New Window" and "Copy Link".
+   - **Expect:** A native menu shows "Open in System Browser", "Open in New Window" and "Copy Link". Rust app: the same items in a menu drawn by the app (not native) — intended behaviour (D9, decided 2026-12-27).
 2. Choose Copy Link, then paste somewhere.
    - **Expect:** The URL is pasted.
 3. Right-click plain text (not a link).
@@ -655,6 +655,8 @@ connected. "Session menu" = right-click on a roster row or board card.
 ### SESS-008 Regenerate a session title
 1. Session menu → Regenerate title.
    - **Expect:** status shows "generating title…", the menu item is disabled meanwhile, then a new title appears.
+2. Rust app only: Regenerate title on a session where the engine returns no title (e.g. an empty conversation).
+   - **Expect:** a warning toast "Couldn't generate a title"; the title is unchanged (Electron shows nothing — the toast is intended, D9, decided 2026-12-27).
 
 ### SESS-009 Restart a session
 1. Session menu → Restart session on an idle session.
@@ -1165,7 +1167,7 @@ against the Electron app or a native rewrite.
 
 ### CHAT-004 Loading overlay while history streams in
 1. Use `/resume` to resume a long past conversation (see CMD-005).
-   - **Expect:** a spinner overlay covers the thread while history loads, then lifts showing the conversation scrolled to the bottom; it never stays longer than ~12 s.
+   - **Expect:** a spinner overlay covers the thread while history loads, then lifts showing the conversation scrolled to the bottom; it never stays longer than ~12 s. Rust app (intended, D9, decided 2026-12-27): the overlay also shows for this `/resume` replay (Electron shows it only for a `loading` snapshot), and the ~12 s limit counts from when the overlay appeared, even if items keep arriving.
 
 ### CHAT-005 Connection-lost banner
 1. Open a chat on an SSH host, then drop the SSH connection (e.g. disable network).
@@ -1195,7 +1197,7 @@ against the Electron app or a native rewrite.
 
 ### CHAT-009 Fenced code blocks with Copy
 1. Ask the agent: 'reply with a python code block printing hello'.
-   - **Expect:** a monospace block with a Copy button (no colour highlighting).
+   - **Expect:** a monospace block with a Copy button. Electron: no colour highlighting. Rust app: the code is syntax-highlighted (decided by the user 2026-12-27 — highlighting is the intended behaviour there).
 2. Click Copy, paste into the composer.
    - **Expect:** the exact code is pasted; the Copy icon briefly shows a check.
 
@@ -1282,7 +1284,7 @@ against the Electron app or a native rewrite.
 
 ### CHAT-022 App system messages
 1. Trigger an app-sent notice into a chat (e.g. a session receiving an "[Agent Studio] …" message from the app, such as a scheduled wake-up note).
-   - **Expect:** it renders as a single muted line "ⓘ Agent Studio <text>", not as your bubble; Up-arrow history does not recall it.
+   - **Expect:** it renders as a single muted line "ⓘ Agent Studio <text>", not as your bubble; Up-arrow history does not recall it (intended behaviour, agreed 2026-12-26; pinned by `composer.json` case "promptHistory: user items only…").
 
 ### CHAT-023 Task-update cards
 1. In an agent's front chat, ask the agent to start a task (e.g. 'start a task to list the files in this repo and report back').
