@@ -283,6 +283,13 @@ old, reconnect to update it" (§9).
 | `rotateAgent` | id | boolean | ask the front chat to flush memory, then start a fresh conversation; false if busy/closed |
 | `listAgentTasks` | id | `AgentTask[]` | from the agent's `tasks.json` |
 | `agentRequest` | `{callerSid, tool, args}` | `StudioResult` | the agent's task tools (§8); called by the engine's own MCP server, not the app |
+| `exportAgent` | `{id, options?: {includeHistory? (default true), sourceLabel?, app?}}` | `{token, size, fileName, manifest, skipped: string[]}` | writes the agent's archive (gzipped tar, see `engine/src/acp/agent-transfer.ts`) to `~/.agent-studio/transfers/<token>.tgz`; commits the home first when history is included. `app` = opaque JSON ≤ 16 KB kept in the manifest (the character). Errors: `<name> is busy. Wait until its chat and tasks are idle, then try again.` (a session of the agent working/waiting), `Unknown agent <id>`, home too big (> 512 MB) |
+| `readTransfer` | `{token, offset, length}` | string | up to `min(length, 4 MB)` bytes from `offset`, base64; `''` at the end. `This transfer has expired or was closed. Start again.` |
+| `closeTransfer` | token | boolean | deletes the transfer file; false if already gone. Files older than 6 h are swept when a new transfer starts |
+| `beginImport` | — | token | an empty transfer file to write an archive into |
+| `writeImport` | `{token, data}` | number | appends base64 `data`; returns the size so far. Refuses past 512 MB |
+| `inspectImport` | token | `{manifest, suggestedName, nameTaken, folders: {path, exists}[], accountMatch, files, bytes}` | checks the archive (see AGENT-009 for what is refused) and previews the import on this host: `suggestedName` = name or `<name> (2)`… if taken (case-insensitive), `accountMatch` = id of this host's account named like the source's |
+| `importAgent` | `{token, options?: {name?, accountId?, allowedFolders?, allowGh?}}` | `AgentInfo` | new agent from the archive: new id, never overwrites; no front chat yet (`openAgent` starts one). Errors: `An agent named "<n>" already exists on this host. Pick another name.`, folder errors as updateAgent, `That Claude account does not exist on this host.`, archive errors as inspectImport |
 | `listAccounts` | — | `ClaudeAccount[]` | |
 | `createAccount` | name | `ClaudeAccount` | `~/.agent-studio/accounts/<slug>-<4>/`, symlinks the user's `~/.claude/{skills,settings.json,CLAUDE.md,agents,commands,plugins}`. `An account needs a name.` |
 | `removeAccount` | id | boolean | moves it to `accounts/.trash`. Refuses while used: `Still used by A, B. Move them to another account first.` |
@@ -491,6 +498,8 @@ turn or needs the user, the engine prompts the front chat with a
   agents/<id>/             agent home: agent.json, ROLE.md, MEMORY.md, CLAUDE.md, tasks.json,
                            .claude/settings.json, state/, repos/, work/ (git repo, committed after turns)
   agents/.trash/           deleted agents
+  agents/.import-<id>/     an import being built (renamed to agents/<id> when done)
+  transfers/<token>.tgz    agent archives being exported or imported (swept after 6 h)
   agent-plugins/<id>/      per-agent skills plugin for task sessions
   accounts/<id>/           Claude config dir per account (account.json + Claude's own files)
 ~/.agent-studio-server/<ENGINE_ID>/   remote installs (+ natives/ cache)

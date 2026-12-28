@@ -23,6 +23,7 @@ import { getUsageDetail } from './usage.cjs';
 import { generateTitle } from './title.cjs';
 import { AgentStore, isWithin, kickoffMessage, type AgentInfo, type AgentSettings, type CreateAgentOptions } from './agents.js';
 import { AgentRuntime } from './agent-tasks.js';
+import { AgentTransfers, type ExportOptions, type ExportResult, type ImportOptions, type ImportPreview } from './agent-transfer.js';
 import { AccountStore, configDirOf, copyTranscripts, type ClaudeAccount } from './accounts.js';
 import type { AcpConversation, AcpEvent, AcpSnapshot, AcpUsageDetail, ClaudeStatus, CreateSessionOptions, ProjectConversations, SessionMeta, SessionSchedule, SkillFiles, SkillRef, StudioRequest, StudioResult } from './types.js';
 
@@ -81,10 +82,12 @@ export class SessionManager {
   readonly agents: AgentStore;
   readonly accounts = new AccountStore();
   private readonly _agentRuntime: AgentRuntime;
+  private readonly _transfers: AgentTransfers;
 
   constructor() {
     fs.mkdirSync(STATE_DIR, { recursive: true });
     this.agents = new AgentStore();
+    this._transfers = new AgentTransfers(this.agents);
     this._agentRuntime = new AgentRuntime({
       agents: this.agents,
       create: (opts) => this.create(opts),
@@ -584,6 +587,44 @@ export class SessionManager {
           });
       })));
     return true;
+  }
+
+  // ── moving agents between hosts (agent-transfer.ts) ─────────────────────────
+
+  /** True while one of the agent's sessions (front chat or a task) is mid-turn
+   *  or waiting on the user. */
+  agentBusy(id: string): boolean {
+    for (const rec of this._sessions.values()) {
+      if (rec.meta.agentId !== id || rec.meta.status !== 'running') continue;
+      if (rec.acp._promptInFlight || rec.meta.claudeStatus === 'working' || rec.meta.claudeStatus === 'waiting') return true;
+    }
+    return false;
+  }
+
+  /** Writes the agent's archive on this host; the app reads it out with
+   *  readTransfer, then closeTransfer. Refused while the agent is busy (its
+   *  home may be mid-change). With history, the home is committed first. */
+  async exportAgent(id: string, opts: ExportOptions = {}): Promise<ExportResult> {
+    const agent = this.agents.get(id);
+    if (!agent) throw new Error(`Unknown agent ${id}`);
+    if (this.agentBusy(id)) throw new Error(`${agent.name} is busy. Wait until its chat and tasks are idle, then try again.`);
+    if (opts.includeHistory !== false) await this.agents.commit(id, 'Before export');
+    const accountName = agent.accountId ? this.accounts.get(agent.accountId)?.name ?? null : null;
+    return this._transfers.exportAgent(id, { ...opts, accountName });
+  }
+
+  readTransfer(token: string, offset: number, length: number): string { return this._transfers.read(token, offset, length); }
+  closeTransfer(token: string): boolean { return this._transfers.close(token); }
+  beginImport(): string { return this._transfers.beginImport(); }
+  writeImport(token: string, data: string): number { return this._transfers.write(token, data); }
+  inspectImport(token: string): ImportPreview { return this._transfers.inspect(token, this.accounts.list()); }
+
+  /** Imports a received archive as a new agent (no front chat yet: openAgent
+   *  starts one). */
+  async importAgent(token: string, opts: ImportOptions = {}): Promise<AgentInfo> {
+    if (opts.accountId && !this.accounts.get(opts.accountId)) throw new Error('That Claude account does not exist on this host.');
+    const agent = await this._transfers.importAgent(token, opts);
+    return { ...agent, openTasks: 0 };
   }
 
   private _startFrontChat(agent: AgentInfo): SessionMeta {
