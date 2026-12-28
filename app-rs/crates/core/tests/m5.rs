@@ -237,7 +237,7 @@ fn fuzzy_fixture() {
             other => panic!("unknown fn {other}"),
         })
     });
-    assert_eq!(ran, 6);
+    assert_eq!(ran, 7);
 }
 
 /// The session-format helpers the pill and bookmark list use (schedule labels come in Phase 2).

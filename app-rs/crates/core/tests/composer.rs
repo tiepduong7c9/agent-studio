@@ -211,5 +211,5 @@ fn composer_fixture() {
         let got = run(s(&c["fn"]), c["args"].as_array().unwrap());
         assert_eq!(got, c["expected"], "{}: {}", s(&c["fn"]), s(&c["name"]));
     }
-    assert_eq!(cases.len(), 78);
+    assert_eq!(cases.len(), 81);
 }

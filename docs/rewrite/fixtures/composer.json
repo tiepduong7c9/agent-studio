@@ -680,6 +680,22 @@
       "expected": null
     },
     {
+      "fn": "mentionQuery",
+      "name": "non-ASCII token",
+      "args": [
+        "hỏi “⌘” – @Kỹ-Năng"
+      ],
+      "expected": "kỹ-năng"
+    },
+    {
+      "fn": "mentionQuery",
+      "name": "after a multi-byte char: no",
+      "args": [
+        "👩‍💻@x"
+      ],
+      "expected": null
+    },
+    {
       "fn": "mentionSuggestions",
       "name": "bare @: project first, then by name, max 8",
       "args": [
@@ -1032,6 +1048,15 @@
         "deploy"
       ],
       "expected": "@deploy "
+    },
+    {
+      "fn": "applyMention",
+      "name": "non-ASCII draft and token",
+      "args": [
+        "Tiếng Việt – @kỹ",
+        "kỹ-năng"
+      ],
+      "expected": "Tiếng Việt – @kỹ-năng "
     },
     {
       "fn": "quoteSelection",

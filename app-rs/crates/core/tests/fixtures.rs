@@ -92,8 +92,10 @@ fn file_refs_fixture() {
         match c["fn"].as_str().unwrap() {
             "normalizePosix" => assert_eq!(json!(normalize_posix(args[0].as_str().unwrap())), *exp, "{name}"),
             "pathTokens" => {
+                // Rust indexes bytes, JS UTF-16 units: compare in UTF-16 units.
+                let s = args[0].as_str().unwrap();
                 let got: Vec<Value> =
-                    path_tokens(args[0].as_str().unwrap()).into_iter().map(|t| json!({"index": t.index, "text": t.text})).collect();
+                    path_tokens(s).into_iter().map(|t| json!({"index": s[..t.index].encode_utf16().count(), "text": t.text})).collect();
                 assert_eq!(json!(got), *exp, "{name}");
             }
             "isFileShaped" => assert_eq!(json!(is_file_shaped(args[0].as_str().unwrap())), *exp, "{name}"),

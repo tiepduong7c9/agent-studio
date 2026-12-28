@@ -112,7 +112,8 @@ pub fn is_file_shaped(p: &str) -> bool {
 fn strip_line_ref(t: &str) -> &str {
     let digits_before = |s: &str| -> Option<usize> {
         let n = s.len() - s.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-        (n > 0 && s[..s.len() - n].ends_with(':')).then_some(s.len() - n - 1)
+        // Lazy: for an all-digit `s` the cut would underflow.
+        (n > 0 && s[..s.len() - n].ends_with(':')).then(|| s.len() - n - 1)
     };
     match digits_before(t) {
         Some(cut) => {

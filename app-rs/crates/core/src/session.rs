@@ -93,9 +93,10 @@ pub fn parse_iso_ms(s: &str) -> Option<f64> {
     }
     let offset_min = match s.get(i..) {
         Some("Z" | "z") => 0,
-        Some(rest) if rest.len() == 6 && (rest.starts_with('+') || rest.starts_with('-')) && &rest[3..4] == ":" => {
+        // Bytes, not str slices: a non-ASCII char in the offset must not panic.
+        Some(rest) if rest.len() == 6 && (rest.starts_with('+') || rest.starts_with('-')) && rest.as_bytes()[3] == b':' => {
             let sign = if rest.starts_with('-') { -1 } else { 1 };
-            sign * (rest[1..3].parse::<i64>().ok()? * 60 + rest[4..6].parse::<i64>().ok()?)
+            sign * (rest.get(1..3)?.parse::<i64>().ok()? * 60 + rest.get(4..6)?.parse::<i64>().ok()?)
         }
         _ => return None,
     };

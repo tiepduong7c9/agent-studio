@@ -57,6 +57,35 @@
       ]
     },
     {
+      "fn": "pathTokens",
+      "name": "non-ASCII text around paths (index in UTF-16 units)",
+      "args": [
+        "Xem src/main.ts:12 – rồi “README.md” và ⌘K 👩‍💻 docs/README.md. Tiếng/Việt.md"
+      ],
+      "expected": [
+        {
+          "index": 4,
+          "text": "src/main.ts"
+        },
+        {
+          "index": 26,
+          "text": "README.md"
+        },
+        {
+          "index": 49,
+          "text": "docs/README.md"
+        },
+        {
+          "index": 68,
+          "text": "ng/Vi"
+        },
+        {
+          "index": 74,
+          "text": "t.md"
+        }
+      ]
+    },
+    {
       "fn": "isFileShaped",
       "name": "relative file",
       "args": [
@@ -201,6 +230,75 @@
             "/p/src/gen/new.ts",
             "/p/gen/new.ts"
           ]
+        },
+        {
+          "match": null,
+          "probed": []
+        },
+        {
+          "match": null,
+          "probed": []
+        }
+      ]
+    },
+    {
+      "fn": "makeMatcher",
+      "name": "non-ASCII names, digit-only tokens",
+      "args": [
+        {
+          "files": [
+            "src/tệp.ts",
+            "ảnh/a – b.png",
+            "README.md"
+          ],
+          "root": "/p",
+          "cwd": "/p",
+          "existing": []
+        },
+        [
+          "tệp.ts",
+          "src/tệp.ts:3:4",
+          "ảnh/a – b.png",
+          "12",
+          ":12",
+          "12:3",
+          "⌘",
+          "README.md:⌘"
+        ]
+      ],
+      "expected": [
+        {
+          "match": {
+            "rel": "src/tệp.ts",
+            "abs": "/p/src/tệp.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "src/tệp.ts",
+            "abs": "/p/src/tệp.ts"
+          },
+          "probed": []
+        },
+        {
+          "match": {
+            "rel": "ảnh/a – b.png",
+            "abs": "/p/ảnh/a – b.png"
+          },
+          "probed": []
+        },
+        {
+          "match": null,
+          "probed": []
+        },
+        {
+          "match": null,
+          "probed": []
+        },
+        {
+          "match": null,
+          "probed": []
         },
         {
           "match": null,

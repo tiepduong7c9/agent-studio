@@ -7,6 +7,7 @@
 //! while a reply streams in.
 
 use crate::file_refs::{path_tokens, FileMatch, FileMatcher};
+use crate::text::starts_with_ignore_ascii_case;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
@@ -602,6 +603,15 @@ pub fn parse(md: &str) -> Vec<Block> {
     parse_at(md, 0)
 }
 
+/// The fallback for a text whose parse failed: one plain paragraph, no
+/// markdown, no links (see [`crate::safe`]).
+pub fn plain_blocks(md: &str) -> Vec<Block> {
+    if md.trim().is_empty() {
+        return Vec::new();
+    }
+    vec![Block { body: Body::Text { kind: BlockKind::Paragraph, inline: Inline::plain(md) }, quote: 0, indent: 0, top: 0 }]
+}
+
 /// Re-parse `md` (which extends the text `prev` was parsed from) from the
 /// start of the second-to-last top-level block only: appended text can
 /// change the last block and extend the one before it (a table row that
@@ -634,8 +644,10 @@ pub fn find_urls(text: &str) -> Vec<Range<usize>> {
     let b = text.as_bytes();
     let mut i = 0;
     while i < b.len() {
+        // `i` is always a char boundary (it advances by whole chars or to a URL's end).
         let rest = &text[i..];
-        let scheme = ["https://", "http://", "www."].iter().find(|p| rest.len() >= p.len() && rest[..p.len()].eq_ignore_ascii_case(p));
+        // Byte comparison: slicing `rest` at the prefix length could cut a char.
+        let scheme = ["https://", "http://", "www."].iter().find(|p| starts_with_ignore_ascii_case(rest, p));
         let at_word_start = i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'/' || b[i - 1] == b'.');
         if let (Some(p), true) = (scheme, at_word_start) {
             let mut end = i;
@@ -680,7 +692,7 @@ fn autolink_inline(inl: &mut Inline) {
     }
     for range in found {
         let s = &inl.text[range.clone()];
-        let url = if s.to_ascii_lowercase().starts_with("www.") { format!("http://{s}") } else { s.to_string() };
+        let url = if starts_with_ignore_ascii_case(s, "www.") { format!("http://{s}") } else { s.to_string() };
         inl.set_link(range, Link::Url(url));
     }
 }
@@ -853,6 +865,91 @@ mod tests {
         assert_eq!(inline.text, "Example and https://x.org");
         assert_eq!(inline.link_at(0), Some(&Link::Url("https://example.com".into())));
         assert_eq!(inline.link_at(13), Some(&Link::Url("https://x.org".into())));
+    }
+
+    #[test]
+    fn autolinks_next_to_multibyte_chars() {
+        let urls = |s: &str| find_urls(s).into_iter().map(|r| s[r].to_string()).collect::<Vec<_>>();
+        // The crash: a multi-byte char straddling the prefix length ("www." = 4,
+        // "http://" = 7, "https://" = 8 bytes from the cut).
+        assert_eq!(urls("Press ⌘K"), Vec::<String>::new());
+        assert_eq!(urls("Ctrl–C or ⌘⇧P — and “quotes”"), Vec::<String>::new());
+        assert_eq!(urls("abcd⌘efgh"), Vec::<String>::new());
+        assert_eq!(urls("ww⌘"), Vec::<String>::new());
+        assert_eq!(urls("http⌘//x"), Vec::<String>::new());
+        assert_eq!(urls("https:/⌘"), Vec::<String>::new());
+        assert_eq!(urls("www.⌘"), Vec::<String>::new());
+        assert_eq!(urls("www.é.com"), ["www.é.com"]);
+        assert_eq!(urls("https://⌘"), Vec::<String>::new());
+        // A URL right after a multi-byte char, and multi-byte chars inside/after it.
+        assert_eq!(urls("⌘https://a.com/x"), ["https://a.com/x"]);
+        assert_eq!(urls("–www.b.org–"), ["www.b.org–"]);
+        assert_eq!(urls("see “https://a.com/ü”."), ["https://a.com/ü”"]);
+        assert_eq!(urls("Tiếng Việt: https://vi.wikipedia.org/wiki/Tiếng_Việt, ok"), ["https://vi.wikipedia.org/wiki/Tiếng_Việt"]);
+        assert_eq!(urls("中文https://例え.jp/パス。"), ["https://例え.jp/パス。"]);
+        assert_eq!(urls("👩‍💻 https://x.dev 👍🏽"), ["https://x.dev"]);
+        assert_eq!(urls("HTTPS://A.COM and WwW.b.org"), ["HTTPS://A.COM", "WwW.b.org"]);
+    }
+
+    #[test]
+    fn non_ascii_messages_parse() {
+        let md = "Press **⌘K** – then `⌘⇧P` — see “https://a.com/ü” and www.ví-dụ.vn.\n\n- Tiếng Việt 👩‍💻\n- 中文 src/Ứng.rs:3";
+        let b = parse(md);
+        let Body::Text { inline, .. } = &b[0].body else { panic!() };
+        assert_eq!(inline.text, "Press ⌘K – then ⌘⇧P — see “https://a.com/ü” and www.ví-dụ.vn.");
+        let links: Vec<&str> = inline.runs.iter().filter(|r| r.link.is_some()).map(|r| &inline.text[r.range.clone()]).collect();
+        assert_eq!(links, ["https://a.com/ü”", "www.ví-dụ.vn"]);
+        assert_eq!(text_of(&b[1]), "Tiếng Việt 👩‍💻");
+        let files: HashSet<String> = ["src/Ứng.rs"].iter().map(|s| s.to_string()).collect();
+        let mut b = parse(md);
+        link_files(&mut b, &FileMatcher::new(&files, "/p", Some("/p")));
+        let Body::Text { inline, .. } = &b[2].body else { panic!() };
+        assert!(inline.runs.iter().all(|r| inline.text.is_char_boundary(r.range.start) && inline.text.is_char_boundary(r.range.end)));
+    }
+
+    /// Property-style: every char-boundary prefix of tricky texts, parsed
+    /// whole and incrementally, linked, copied — and every split point
+    /// parsed as two halves — never panics, and runs stay on char boundaries.
+    #[test]
+    fn tricky_texts_never_panic() {
+        use crate::text::{prefixes, TRICKY};
+        let files: HashSet<String> = ["src/Ứng/app.rs", "README.md", "tệp.txt", "ảnh.png"].iter().map(|s| s.to_string()).collect();
+        let m = FileMatcher::new(&files, "/p", Some("/p"));
+        let check = |blocks: &[Block]| {
+            for f in fragments(blocks) {
+                if let Some(i) = f.inline {
+                    for r in &i.runs {
+                        assert!(i.text.is_char_boundary(r.range.start) && i.text.is_char_boundary(r.range.end), "{i:?}");
+                    }
+                }
+            }
+            let _ = plain_text(blocks);
+        };
+        let joined = TRICKY.join("\n\n");
+        for s in TRICKY.iter().copied().chain([joined.as_str()]) {
+            let mut prev: Vec<Block> = Vec::new();
+            for p in prefixes(s) {
+                for r in find_urls(p) {
+                    assert!(p.is_char_boundary(r.start) && p.is_char_boundary(r.end));
+                }
+                let mut full = parse(p);
+                link_files(&mut full, &m);
+                check(&full);
+                let inc = reparse_tail(&prev, p);
+                assert_eq!(inc, parse(p), "prefix {p:?}");
+                prev = inc;
+                let rest = &s[p.len()..];
+                check(&parse(rest));
+                let _ = find_urls(rest);
+            }
+        }
+    }
+
+    #[test]
+    fn plain_fallback() {
+        assert!(plain_blocks("  \n").is_empty());
+        let b = plain_blocks("**not** parsed ⌘");
+        assert_eq!(plain_text(&b), "**not** parsed ⌘");
     }
 
     #[test]

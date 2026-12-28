@@ -8,6 +8,7 @@
 //! Text offsets are byte offsets into UTF-8 (JS uses UTF-16 units; the
 //! fixture cases are ASCII so both agree).
 
+use crate::text::floor_boundary;
 use crate::thread::ThreadItem;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
@@ -261,14 +262,15 @@ pub fn prompt_history(items: &[ThreadItem]) -> Vec<String> {
         .collect()
 }
 
-/// A collapsed caret with no newline before it.
+/// A collapsed caret with no newline before it. The caret comes from the
+/// text field: it is snapped to a char boundary rather than trusted.
 pub fn caret_on_first_line(text: &str, start: usize, end: usize) -> bool {
-    start == end && !text[..start.min(text.len())].contains('\n')
+    start == end && !text[..floor_boundary(text, start)].contains('\n')
 }
 
 /// A collapsed caret with no newline after it.
 pub fn caret_on_last_line(text: &str, start: usize, end: usize) -> bool {
-    start == end && !text[end.min(text.len())..].contains('\n')
+    start == end && !text[floor_boundary(text, end)..].contains('\n')
 }
 
 /// Up/Down through sent prompts. `pos` counts steps back from the live

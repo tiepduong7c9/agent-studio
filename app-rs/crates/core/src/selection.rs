@@ -87,13 +87,7 @@ impl Selection {
     }
 }
 
-fn clamp(text: &str, mut ix: usize) -> usize {
-    ix = ix.min(text.len());
-    while !text.is_char_boundary(ix) {
-        ix -= 1;
-    }
-    ix
-}
+use crate::text::floor_boundary as clamp;
 
 #[cfg(test)]
 mod tests {

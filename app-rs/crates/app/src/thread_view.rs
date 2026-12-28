@@ -30,7 +30,9 @@ use studio_core::cards::{plan_text, working_row, CardSection, ToolCard, WorkingR
 use studio_core::file_refs::{FileMatch, FileMatcher};
 use studio_core::markdown::{self, Block, Fragment, Link};
 use studio_core::media::ImageSrcOptions;
+use studio_core::safe;
 use studio_core::selection::{SelPos, Selection};
+use studio_core::text::floor_boundary;
 use studio_core::thread::{Delta, ThreadItem};
 use ui::assets::icon;
 use ui::code::HighlightCache;
@@ -368,7 +370,19 @@ impl ThreadView {
         let matcher = matcher_for(&index, self.cwd.as_deref());
         for row in self.rows.iter_mut() {
             if let Some(b) = row.blocks.as_mut() {
-                markdown::link_files(Rc::make_mut(b).as_mut_slice(), &matcher);
+                // Linked on a copy: a panic leaves the row's blocks as they were.
+                let linked = safe::or_fallback(
+                    "file links of a reply",
+                    || {
+                        let mut v = (**b).clone();
+                        markdown::link_files(&mut v, &matcher);
+                        Some(v)
+                    },
+                    || None,
+                );
+                if let Some(v) = linked {
+                    *b = Rc::new(v);
+                }
             }
         }
         self.list.remeasure();
@@ -411,14 +425,23 @@ impl ThreadView {
                 let blocks = match item {
                     ThreadItem::Assistant { id, text } => {
                         let prev = old.get(k).filter(|r| r.item.id() == id).and_then(|r| r.blocks.clone());
-                        let mut b = match prev {
-                            Some(p) => markdown::reparse_tail(&p, text),
-                            None => markdown::parse(text),
-                        };
                         reparsed += 1;
-                        if let Some(m) = &matcher {
-                            markdown::link_files(&mut b, m);
-                        }
+                        // One bad message must not take the app down: a panic in
+                        // parsing/linking falls back to the plain text.
+                        let b = safe::or_fallback(
+                            "markdown of a reply",
+                            || {
+                                let mut b = match prev {
+                                    Some(p) => markdown::reparse_tail(&p, text),
+                                    None => markdown::parse(text),
+                                };
+                                if let Some(m) = &matcher {
+                                    markdown::link_files(&mut b, m);
+                                }
+                                b
+                            },
+                            || markdown::plain_blocks(text),
+                        );
                         Some(Rc::new(b))
                     }
                     // PERM-003: a plan in the permission request, as markdown.
@@ -427,16 +450,28 @@ impl ThreadView {
                         prev.or_else(|| {
                             let t = plan_text(request);
                             (!t.is_empty()).then(|| {
-                                let mut b = markdown::parse(&t);
-                                if let Some(m) = &matcher {
-                                    markdown::link_files(&mut b, m);
-                                }
+                                let b = safe::or_fallback(
+                                    "markdown of a plan",
+                                    || {
+                                        let mut b = markdown::parse(&t);
+                                        if let Some(m) = &matcher {
+                                            markdown::link_files(&mut b, m);
+                                        }
+                                        b
+                                    },
+                                    || markdown::plain_blocks(&t),
+                                );
                                 Rc::new(b)
                             })
                         })
                     }
                     ThreadItem::Tool { title, status, tool_kind, content, .. } => {
-                        card = Some(Rc::new(ToolCard::new(tool_kind.as_deref(), title, status, content)));
+                        let c = safe::or_fallback(
+                            "a tool card",
+                            || ToolCard::new(tool_kind.as_deref(), title, status, content),
+                            || ToolCard::plain(title, status),
+                        );
+                        card = Some(Rc::new(c));
                         None
                     }
                     _ => None,
@@ -841,7 +876,8 @@ impl ThreadView {
 /// Word boundaries around `ix` (double-click).
 fn word_at(text: &str, ix: usize) -> (usize, usize) {
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let ix = ix.min(text.len());
+    // A hit-test index: snap it to a char boundary before slicing.
+    let ix = floor_boundary(text, ix);
     let a = text[..ix].char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map_or(ix, |(i, _)| i);
     let b = text[ix..].char_indices().find(|(_, c)| !is_word(*c)).map_or(text.len(), |(i, _)| ix + i);
     (a, b)
@@ -951,5 +987,30 @@ impl Render for ThreadView {
             .children(popover)
             .children(lightbox)
             .children(link_menu)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_at;
+    use studio_core::text::TRICKY;
+
+    #[test]
+    fn word_at_snaps_hit_test_offsets() {
+        let t = "xin chào ⌘K Tiếng";
+        let w = |ix| {
+            let (a, b) = word_at(t, ix);
+            &t[a..b]
+        };
+        assert_eq!(w(5), "chào");
+        // Byte 12 is inside "⌘" (10..13): snapped to 10, which is not a word char.
+        assert_eq!(w(12), "");
+        assert_eq!(w(t.len() - 1), "Tiếng");
+        for s in TRICKY {
+            for ix in 0..=s.len() + 1 {
+                let (a, b) = word_at(s, ix);
+                assert!(a <= b && s.is_char_boundary(a) && s.is_char_boundary(b));
+            }
+        }
     }
 }

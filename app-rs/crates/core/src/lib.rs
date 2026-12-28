@@ -17,6 +17,8 @@ pub mod models;
 pub mod new_session;
 pub mod overlay;
 pub mod resume;
+pub mod safe;
 pub mod selection;
 pub mod session;
+pub mod text;
 pub mod thread;

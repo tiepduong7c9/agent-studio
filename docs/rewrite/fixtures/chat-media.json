@@ -539,6 +539,69 @@
       }
     },
     {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII right after \"file:/\"",
+      "args": [
+        "file:/ảnh.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "blocked",
+        "reason": "Unsupported file URL"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "file URL with a non-ASCII path",
+      "args": [
+        "file:///home/u/proj/ảnh – ⌘.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/ảnh – ⌘.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII relative path",
+      "args": [
+        "hình/Tiếng Việt 👩‍💻.png?x=é",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/hình/Tiếng Việt 👩‍💻.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
+      "fn": "classifyImageSrc",
+      "name": "non-ASCII before \":\" is not a scheme",
+      "args": [
+        "é:x.png",
+        {
+          "root": "/home/u/proj",
+          "cwd": "/home/u/proj/sub"
+        }
+      ],
+      "expected": {
+        "kind": "file",
+        "abs": "/home/u/proj/sub/é:x.png",
+        "root": "/home/u/proj"
+      }
+    },
+    {
       "fn": "chatImageView",
       "name": "file, loading",
       "args": [

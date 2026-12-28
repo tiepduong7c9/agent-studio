@@ -344,6 +344,20 @@ impl ToolCard {
             sections,
         }
     }
+
+    /// The fallback when building a card failed (see [`crate::safe`]): the
+    /// raw title, no content.
+    pub fn plain(title: &str, status: &str) -> ToolCard {
+        ToolCard {
+            meta: tool_meta(None),
+            title: title.to_string(),
+            full_title: title.to_string(),
+            status: tool_status(status),
+            stat: None,
+            has_content: false,
+            sections: Vec::new(),
+        }
+    }
 }
 
 // ── thinking (CHAT-013/014) ─────────────────────────────────────────────────

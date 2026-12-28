@@ -6,6 +6,7 @@
 //! TS side in `tests/unit/chat-image.mjs`); checked against
 //! `docs/rewrite/fixtures/chat-media.json`.
 
+use crate::text::starts_with_ignore_ascii_case;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -163,8 +164,8 @@ pub fn classify_image_src(src: Option<&str>, opts: &ImageSrcOptions<'_>) -> Imag
         Some("http") => return blocked("Only https images can load"),
         Some("file") => {
             // file:///abs/path (an empty or "localhost" host only).
-            let rest = &s[7.min(s.len())..];
-            let rest = if s.len() >= 7 && s[..7].eq_ignore_ascii_case("file://") { Some(rest) } else { None };
+            // Byte compare first: "file:/ä…" has no char boundary at 7.
+            let rest = if starts_with_ignore_ascii_case(s, "file://") { Some(&s[7..]) } else { None };
             let p = rest.and_then(|r| {
                 if r.starts_with('/') {
                     Some(r)
