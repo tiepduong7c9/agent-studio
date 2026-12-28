@@ -512,7 +512,7 @@ other badges (captures, links). Export / import is last, as asked.
   both themes embedded from `app-rs/crates/core/data/themes.json`), applied at runtime through
   `ui::theme`'s accessors; the activity bar's sun/moon menu adds a Rust-only "System". New
   fixtures `theme.json` and `notifications.json` (`tests/unit/theme.mjs`, `notify.mjs`); one
-  prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (41 checks;
+  prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (40 checks;
   notifications are recorded, never sent, in the sandbox). The Linux launcher badge needs a
   D-Bus crate (not added); remote hosts in the prune gate wait for Phase 3.
 

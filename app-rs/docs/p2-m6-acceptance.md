@@ -36,7 +36,18 @@ P2-M6](../../docs/rewrite/PLAN.md). **No engine change, no new crate.**
   Vietnamese with ⌘ and an emoji), whatever the focus; a click on it is
   logged (`[notify] clicked …`).
 
-REAL_CHECK
+**Real check (2026-12-29).** The packaged, ad-hoc-signed `Agent Studio GPUI.app`
+was started from its bundle in `--sandbox --demo` with
+`AGENT_STUDIO_SYSTEM_NOTIFICATIONS=1` and the self-test: gpui enabled
+notifications (no "not running from an app bundle" line), and the app handed
+21 notifications to UNUserNotificationCenter (the self-test plus the demo
+seed's sessions finishing — the window was not focused, so Electron's rule
+sent them all; a bigger burst than intended) with **no authorisation error and
+no delivery failure logged** within ~10 s. Whether they appeared on screen
+depends on the answer to macOS's permission prompt, which a test can't see —
+**so the on-screen result, a real click and the dock badge are for the hand
+test below.** UNUserNotificationCenter needs a bundle id (the .app has one);
+nothing in this check needed more than the ad-hoc signature (D4 unchanged).
 
 ## Theme
 
@@ -95,7 +106,7 @@ Screenshots (probe, `AGENT_STUDIO_PROBE_SHOTS`), Light Modern then Dark Modern:
      (snoozed excluded, agent tasks only while waiting), the prune gate.
    - `electron_data.rs`: the import takes Electron's theme only while the
      Rust app has none (unit test).
-2. **Window probe** `AGENT_STUDIO_PROBE=theme` (THEME_CHECKS checks): the demo's
+2. **Window probe** `AGENT_STUDIO_PROBE=theme` (40 checks): the demo's
    Electron export brings Dark Modern; a real click on the sun/moon button;
    the menu's items and ✓; Light Modern re-themes live (palette,
    gpui-component's mode, token colours, the saved file); System follows a
@@ -183,4 +194,8 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 
 ## Numbers
 
-NUMBERS
+| | |
+|---|---|
+| release binary | 36.21 MB (P2-M5: 36.01 MB; +0.20 MB — the theme port, the embedded registry + themes JSON (54 KB), notifications, badge) · `Agent Studio GPUI.app` 36 MB at `app-rs/target/macos/Agent Studio GPUI.app` |
+| probes | **theme 40** (3/3 runs), composer 47, cards 32, media 15, m5 55, roster 43, agents 68, tasks 28, board 75, accounts 57, load 23 (release, two runs: replay app 41 / 41 ms of 250, settled 117 / 118 ms after the last byte of 300, UI behind ≤ 20 ms of 250) — all pass. stress 19: passed 9 of 11 runs; the two failures were different timing checks ("live turn over" once, "drag past the edge selects" once), not reproduced in 3 alternating runs against the P2-M5 build (base 3/3, this branch 3/3) nor after palette reads were made lock-free (2/2). No cause found in P2-M6 code; to watch. |
+| tests | `cargo test --workspace` (195), clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 788 + engine 59), `tsc -p tsconfig.web.json`, `electron-vite build` — all pass. Linux: not compiled here; the new code's only platform split is `host::badge` (a no-op off macOS), notifications go through gpui's cross-platform API. |
