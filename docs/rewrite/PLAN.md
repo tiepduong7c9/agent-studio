@@ -444,6 +444,14 @@ other badges (captures, links). Export / import is last, as asked.
 - *Risks:* the relay must not answer twice when both apps run (ENGINE-PROTOCOL §8: who answers
   when two clients are attached).
 - *Exit:* relay contract tests (`list_sessions` … `cancel_turn`) from `engine_client`.
+- **Done 2026-12-28** (`feat/app-rs-p2-m3`; `app-rs/docs/p2-m3-acceptance.md`): task-update
+  cards and the "[Agent Studio]" system line (`studio_core::app_messages`; `app-messages.json`
+  grew card texts and `taskSession`), "Open task", the controller item and badge, the studio
+  relay answered by the Rust app (`studio_core::studio` + `engine_client::studio`, new fixture
+  `studio-tools.json` running `createStudioTools` against a fake world; claims first, so two
+  attached apps answer once — contract test), CHAT-018's rail. No engine change, no new crate.
+  Probe `AGENT_STUDIO_PROBE=tasks` (28 checks). NAV-017's notification click is P2-M6, its
+  HTML-preview link Phase 4/5; the relay sees the local host only until Phase 3.
 
 **P2-M4 — Board, pins, unread, navigation** (7–8 d)
 - *IDs:* BOARD-001…BOARD-013, ROSTER-002, WIN-004, WIN-008, NAV-002, NAV-009,

@@ -259,9 +259,11 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         r.as_ref().is_some_and(|r| !r.is_error && r.text.contains(&format!("\"{AGENT}\" (this session, the controller) — id: {front}"))),
         &format!("{r:?}"),
     );
-    p.expect(cx, "STUDIO-001 the app claimed and answered it", move |p, cx| {
+    // The relay logs right after it answers: poll.
+    p.until(cx, "STUDIO-001 the app claimed and answered it", move |p, cx| {
         p.ws.read(cx).relay_log.lock().unwrap().iter().any(|(t, c, e)| t == "list_sessions" && *c == f4 && !e)
-    });
+    })
+    .await;
     let r = p.studio(cx, &target, "list_sessions", json!({})).await;
     p.check(
         "STUDIO-001 a session that isn't the controller is refused",
