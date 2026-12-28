@@ -387,8 +387,12 @@ other badges (captures, links). Export / import is last, as asked.
   CHAR-005, CHAR-006, CHAR-007 (part: the store and its migration; importing Electron's
   characters is M2), SESS-013 (part: what exists by then — attention, last viewed, characters,
   drafts, bookmarks; pins/tags/captures prune with their milestones).
-- *Also:* Phase 1 partials WIN-005 (avatar and character name in the pill), CHAT-018
-  (timeline rail).
+- *Also:* Phase 1 partial WIN-005 (avatar and character name in the pill).
+- **Done 2026-12-28** (`feat/app-rs-p2-m1`; `app-rs/docs/p2-m1-acceptance.md`): 19 ✅, 7 ◐
+  (the parts named above as later milestones), probe `AGENT_STUDIO_PROBE=roster` (43 checks),
+  new fixtures `roster.json` and `characters.json`, `agents_contract.rs`; no new crate (+1.4 MB
+  faces). Interim agent faces until D10; avatar motion at 15 fps costs ~8 % CPU while something
+  runs (see the acceptance doc's Differences). CHAT-018's rail moved to P2-M3.
 - *Scope:* `studio_core::{attention, roster, recent, characters, display_title}` + the schedule
   labels of `session-format` (fixtures `needs-you`, `roster-groups`, `recent-sessions`,
   `display-title`, `session-format`; new `roster.json` from a transcription of the inline
@@ -422,6 +426,7 @@ other badges (captures, links). Export / import is last, as asked.
 
 **P2-M3 — Agent tasks, task-update cards, controller, studio relay** (5 d)
 - *IDs:* AGENT-007, CHAT-023, NAV-017, SESS-010, STUDIO-001…STUDIO-008.
+- *Also:* the Phase 1 partial CHAT-018 (the timeline's connecting rail).
 - *Scope:* task sessions under their agent with the done marker (logic from M1), task-update
   cards with "Open task", the controller role (session menu item, badge on pill/rows), the
   studio MCP relay answered by the Rust app (`onStudioRequest`) so a controller session works
