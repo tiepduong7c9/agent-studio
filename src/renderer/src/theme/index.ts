@@ -2,6 +2,7 @@ import * as monaco from 'monaco-editor'
 import { resolveThemeVariables } from './resolve'
 import { toMonacoRules } from './tokens'
 import type { ThemeManifest } from './types'
+import { scheduleElectronExport } from '../electron-export-sync'
 import lightModern from './themes/light-modern.json'
 import darkModern from './themes/dark-modern.json'
 
@@ -54,6 +55,7 @@ export function applyTheme(id: string): void {
   monaco.editor.setTheme(monacoName)
 
   localStorage.setItem(STORAGE_KEY, manifest.id)
+  scheduleElectronExport()
 }
 
 export function initTheme(): void {

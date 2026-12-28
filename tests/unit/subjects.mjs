@@ -33,6 +33,7 @@ import * as pickers from './pickers.mjs';
 import * as bookmarks from './bookmarks.mjs';
 import * as newSession from './new-session.mjs';
 import * as titleBar from './title-bar.mjs';
+import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
   'agent-transfer.json': {
@@ -259,6 +260,12 @@ export const SUBJECTS = {
     engineStatus: ([pushes]) => pushes.map(titleBar.engineStatus),
     connectionBanner: ([statuses]) => statuses.map(titleBar.connectionBanner),
     reconnectPlan: () => titleBar.reconnectPlan(),
+  },
+  // electron-export.ts: the snapshot from a localStorage map (missing keys →
+  // null) and what decides a rewrite.
+  'electron-export.json': {
+    buildElectronExport: ([storage, appVersion, now]) => buildElectronExport((k) => (k in storage ? storage[k] : null), appVersion, now),
+    exportKey: ([storage]) => exportKey(buildElectronExport((k) => (k in storage ? storage[k] : null), '', 0)),
   },
 };
 

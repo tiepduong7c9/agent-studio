@@ -7,6 +7,10 @@ import './styles.css'
 // Sets up monaco workers and applies the stored color theme (injecting the
 // --vscode-* variables on :root) before first paint.
 import './monaco'
+import { startElectronExport } from './electron-export-sync'
+
+// Keep <userData>/electron-export.json current for the Rust app (PLAN D10).
+startElectronExport()
 
 // Files dropped anywhere but a registered drop zone (the Files tree) would
 // otherwise make Electron navigate to / open the dropped file. Swallow those so

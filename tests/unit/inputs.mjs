@@ -837,7 +837,27 @@ const titleBarCases = {
   ],
 };
 
+const electronExportCases = {
+  description: 'The Electron app\'s export for the Rust app (src/renderer/src/electron-export.ts; docs/rewrite/ELECTRON-DATA.md): buildElectronExport(getItem, appVersion, now) over a localStorage map (a key not in the map is null), and exportKey (what decides a rewrite). The Rust import (app-rs/crates/core/src/electron_data.rs) reads every `expected` export.',
+  cases: [
+    ['buildElectronExport', 'every key set', [{
+      'studio.colorTheme': 'dark-modern',
+      'agent-studio.view-prefs': JSON.stringify({ state: { pinnedSessions: { s1: true }, unreadSessions: {}, sessionTag: { s1: 'bug' }, activeBarVisible: false, rosterWidth: 260, lastViewed: { s1: 1766880000000 } }, version: 2 }),
+      'agent-studio.tags': JSON.stringify({ state: { tags: [{ id: 'bug', label: 'Bug', color: 'red' }] }, version: 1 }),
+      'agent-studio.characters': JSON.stringify({ state: { characters: [{ id: 'c1', name: 'Mia', role: 'Release', look: 'panda', agent: { id: 'mia-x1', host: null } }, { id: 'c2', name: 'Bo', role: '', look: { body: 'character-a', head: 'head-b' } }], assignments: { s1: 'c1', s2: 'c2' } }, version: 2 }),
+      'agent-studio.captures': JSON.stringify({ state: { patterns: [], captures: {} }, version: 0 }),
+      'agent-studio.recent-commands': JSON.stringify({ state: { recent: ['review', 'compact'] }, version: 0 }),
+      'agent-studio.bookmarks': JSON.stringify({ state: { bySession: { s1: [{ itemId: 'm-3', offset: 120, label: 'Here', createdAt: 1766870000000 }] } }, version: 1 }),
+      'unrelated.key': 'not exported',
+    }, '0.6.6', 1766880000000]],
+    ['buildElectronExport', 'fresh profile: only the theme', [{ 'studio.colorTheme': 'light-modern' }, '', 0]],
+    ['buildElectronExport', 'non-ASCII values kept as stored', [{ 'agent-studio.characters': JSON.stringify({ state: { characters: [{ id: 'c1', name: 'Tiếng Việt ⌘ 日本', role: '🚀', look: 'owl' }], assignments: {} }, version: 3 }) }, '0.6.6', 1766880000000]],
+    ['exportKey', 'only the values count', [{ 'studio.colorTheme': 'dark-modern' }]],
+  ],
+};
+
 export const INPUTS = {
+  'electron-export.json': electronExportCases,
   'agent-transfer.json': transfer,
   'pickers.json': pickerCases,
   'bookmarks.json': bookmarkCases,
