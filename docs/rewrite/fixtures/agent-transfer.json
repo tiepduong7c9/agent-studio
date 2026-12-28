@@ -1,0 +1,438 @@
+{
+  "description": "Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "folderRows",
+      "name": "same path, kept",
+      "args": [
+        [
+          {
+            "path": "/home/u/app",
+            "exists": true
+          },
+          {
+            "path": "/Users/me/site",
+            "exists": false
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "source": "/home/u/app",
+          "target": "/home/u/app",
+          "exists": true,
+          "removed": false
+        },
+        {
+          "source": "/Users/me/site",
+          "target": "/Users/me/site",
+          "exists": false,
+          "removed": false
+        }
+      ]
+    },
+    {
+      "fn": "folderRows",
+      "name": "none",
+      "args": [
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "exists on target",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/a",
+          "exists": true,
+          "removed": false
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "missing, unchanged",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/a",
+          "exists": false,
+          "removed": false
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "missing, edited",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/b",
+          "exists": false,
+          "removed": false
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "missing, removed",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/a",
+          "exists": false,
+          "removed": true
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "empty target",
+      "args": [
+        {
+          "source": "/a",
+          "target": "  ",
+          "exists": true,
+          "removed": false
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "importBlockers",
+      "name": "ready",
+      "args": [
+        "Mover",
+        [
+          "Other"
+        ],
+        [
+          {
+            "source": "/a",
+            "target": "/a",
+            "exists": true,
+            "removed": false
+          }
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "fn": "importBlockers",
+      "name": "empty name",
+      "args": [
+        "  ",
+        [],
+        []
+      ],
+      "expected": [
+        "Give the agent a name."
+      ]
+    },
+    {
+      "fn": "importBlockers",
+      "name": "name taken, other case",
+      "args": [
+        "mover ",
+        [
+          "Mover"
+        ],
+        []
+      ],
+      "expected": [
+        "An agent named “mover” already exists there."
+      ]
+    },
+    {
+      "fn": "importBlockers",
+      "name": "one missing folder",
+      "args": [
+        "Mover",
+        [],
+        [
+          {
+            "source": "/a",
+            "target": "/a",
+            "exists": false,
+            "removed": false
+          },
+          {
+            "source": "/b",
+            "target": "/b",
+            "exists": true,
+            "removed": false
+          }
+        ]
+      ],
+      "expected": [
+        "A folder doesn’t exist on the target host: change its path or remove it."
+      ]
+    },
+    {
+      "fn": "importBlockers",
+      "name": "two missing folders",
+      "args": [
+        "Mover",
+        [],
+        [
+          {
+            "source": "/a",
+            "target": "/a",
+            "exists": false,
+            "removed": false
+          },
+          {
+            "source": "/b",
+            "target": "",
+            "exists": true,
+            "removed": false
+          }
+        ]
+      ],
+      "expected": [
+        "2 folders don’t exist on the target host: change their paths or remove them."
+      ]
+    },
+    {
+      "fn": "importOptions",
+      "name": "kept targets, trimmed, deduped",
+      "args": [
+        " Mover ",
+        "acct-1",
+        true,
+        [
+          {
+            "source": "/a",
+            "target": " /x/ ",
+            "exists": false,
+            "removed": false
+          },
+          {
+            "source": "/b",
+            "target": "/b",
+            "exists": true,
+            "removed": true
+          },
+          {
+            "source": "/c",
+            "target": "/x",
+            "exists": true,
+            "removed": false
+          }
+        ]
+      ],
+      "expected": {
+        "name": "Mover",
+        "accountId": "acct-1",
+        "allowGh": true,
+        "allowedFolders": [
+          "/x"
+        ]
+      }
+    },
+    {
+      "fn": "importOptions",
+      "name": "own login, no folders",
+      "args": [
+        "Mover",
+        null,
+        false,
+        []
+      ],
+      "expected": {
+        "name": "Mover",
+        "accountId": null,
+        "allowGh": false,
+        "allowedFolders": []
+      }
+    },
+    {
+      "fn": "copyTargets",
+      "name": "from this computer",
+      "args": [
+        null,
+        [
+          "me@vm1",
+          "me@vm2"
+        ]
+      ],
+      "expected": [
+        "me@vm1",
+        "me@vm2"
+      ]
+    },
+    {
+      "fn": "copyTargets",
+      "name": "from a remote",
+      "args": [
+        "me@vm1",
+        [
+          "me@vm1",
+          "me@vm2"
+        ]
+      ],
+      "expected": [
+        null,
+        "me@vm2"
+      ]
+    },
+    {
+      "fn": "busyReason",
+      "name": "idle",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "host": null,
+            "status": "running",
+            "claudeStatus": "idle"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "busyReason",
+      "name": "front chat working",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "host": null,
+            "status": "running",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": "Mover is busy (its chat is running). Wait until it is idle, then try again."
+    },
+    {
+      "fn": "busyReason",
+      "name": "a task waiting",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "agentTask": "t1",
+            "host": null,
+            "status": "running",
+            "claudeStatus": "waiting"
+          }
+        ]
+      ],
+      "expected": "Mover is busy (a task is running). Wait until it is idle, then try again."
+    },
+    {
+      "fn": "busyReason",
+      "name": "two tasks",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "agentTask": "t1",
+            "status": "running",
+            "claudeStatus": "working"
+          },
+          {
+            "agentId": "a1",
+            "agentTask": "t2",
+            "status": "running",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": "Mover is busy (2 tasks are running). Wait until it is idle, then try again."
+    },
+    {
+      "fn": "busyReason",
+      "name": "chat and a task",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "status": "running",
+            "claudeStatus": "working"
+          },
+          {
+            "agentId": "a1",
+            "agentTask": "t2",
+            "status": "running",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": "Mover is busy (its chat and tasks are running). Wait until it is idle, then try again."
+    },
+    {
+      "fn": "busyReason",
+      "name": "same id on another host",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": "me@vm1"
+        },
+        [
+          {
+            "agentId": "a1",
+            "host": null,
+            "status": "running",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "busyReason",
+      "name": "suspended session",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Mover",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "status": "suspended",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": null
+    }
+  ]
+}

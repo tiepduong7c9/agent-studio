@@ -992,6 +992,38 @@ connected. "Session menu" = right-click on a roster row or board card.
 3. When the task finishes.
    - **Expect:** it does not count as needing you.
 
+### AGENT-008 Export an agent
+1. Right-click a not-running agent in Team → Export….
+   - **Expect:** "Export “<name>”" with the what-moves note and "Include history" ticked.
+2. Click Export…, save to a folder.
+   - **Expect:** "Saved to <path> (<size>)"; the file exists; "Left out" lists e.g. `repos` and `work` when the agent has them.
+3. Start a turn in the agent's chat, then open Export again.
+   - **Expect:** "<name> is busy (its chat is running)…" and Export… disabled.
+4. Export a remote agent (SSH host).
+   - **Expect:** the file is saved on this computer.
+
+### AGENT-009 Import an agent
+1. Team "…" → Import agent…, pick a file exported in AGENT-008, Import to another host.
+   - **Expect:** face, source and export time shown; name pre-filled; folders listed source → target, missing ones flagged; account pre-selected if the host has one with the same name.
+2. Leave a flagged folder unchanged.
+   - **Expect:** Import disabled with "A folder doesn’t exist on the target host…"; remove it or type an existing path → Import enabled.
+3. Import.
+   - **Expect:** "Imported", the agent appears in Team with its face; Open its chat starts its front chat without a setup interview (it has a ROLE.md); ROLE.md/MEMORY.md/state are there, repos/ and work/ are not; `.claude/settings.json` has the self-edit and credential deny rules.
+4. Import the same file to the same host again.
+   - **Expect:** name "<name> (2)" pre-filled with a note; the first agent is untouched.
+5. Pick a file that isn't an agent archive (rename any file to `.agent-studio-agent`).
+   - **Expect:** an error ("Not an Agent Studio agent file…"); nothing is created.
+
+### AGENT-010 Copy an agent to another host
+1. Right-click an agent → Copy to host….
+   - **Expect:** "Exporting <name>…", then the dialog with "Copy to" listing only other hosts.
+2. Copy.
+   - **Expect:** "Copied" with "Delete the original on <host>" unticked; Done leaves the original in place.
+3. Copy again with "Delete the original" ticked, then Done.
+   - **Expect:** the usual "Delete agent “<name>”?" confirmation for the original.
+4. While the agent's chat is running a turn, choose Copy to host….
+   - **Expect:** "<name> is busy (…)"; nothing is exported.
+
 ### CHAR-001 Character avatar
 1. Hover a session avatar without a character.
    - **Expect:** tooltip "No character assigned"; owl face on white disc.

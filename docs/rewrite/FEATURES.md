@@ -33,10 +33,10 @@ Companion documents:
 | Area | Prefixes | Features |
 |---|---|---|
 | 1. App shell, layout, global UI | WIN 19, NAV 18, UI 9, THEME 4, PREF 5, NOTIF 5, STATUS 7 | 67 |
-| 2. Sessions, roster, board, agents, accounts | SESS 14, ROSTER 16, BOARD 13, TAG 6, AGENT 7, CHAR 7, ACCT 7, LINK 5 | 75 |
+| 2. Sessions, roster, board, agents, accounts | SESS 14, ROSTER 16, BOARD 13, TAG 6, AGENT 10, CHAR 7, ACCT 7, LINK 5 | 78 |
 | 3. Chat thread and composer | CHAT 23, MEDIA 10, TOOL 6, PERM 6, COMP 9, CMD 7, MODEL 5, MCP 8, STUDIO 8 | 82 |
 | 4. Projects, files, editors, git, terminal, browser, SSH, skills | PROJ 7, FILE 15, EDIT 18, GIT 12, TERM 8, BROW 3, SSH 12, SKILL 13 | 88 |
-| **Total** | | **312** (307 to port, 5 dropped) |
+| **Total** | | **315** (310 to port, 5 dropped) |
 
 ## Hard in GPUI (29)
 
@@ -67,6 +67,8 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `tests/engine/wire.test.mjs` + `fixtures/wire-values.json` | byte-exact wire encoding/framing | (protocol §2) |
 | `tests/engine/sessions.contract.test.mjs` | daemon start/handshake, create/list/snapshot/events/seq, prompt, permission, cancel, error, usage, mode/model/effort, titles, rename, regenerate, conversations (/new, /resume), restart, controller, persistence across daemon restart, kill | SESS-001, SESS-004, SESS-007…SESS-012, CHAT-001, CHAT-003, CHAT-004, PERM-001, PERM-002, COMP-002, COMP-003, COMP-009, CMD-004…CMD-006, MODEL-001, MODEL-002, MODEL-004, CHAT-017, SSH-005 (connect-info) |
 | `tests/engine/agents.contract.test.mjs` | agents (create/open/update/delete, auto mode, homes), agent tasks + git worktrees, accounts, usage, studio MCP relay, projects, skills | AGENT-001…AGENT-007, PERM-006, ACCT-002, ACCT-003 (login command), ACCT-004 (getUsage), STUDIO-001, engine `listProjects` (its UI, SESS-005, is dropped), SKILL-003, SKILL-005, MCP-005 |
+| `tests/engine/transfer.contract.test.mjs` | agent export → import between two sandboxed hosts: archive contents and exclusions, manifest, history on/off, new id, name clash, folder remap, fresh permissions, refused archives (`..`, absolute paths, links, bad manifest), refused while busy | AGENT-008, AGENT-009, AGENT-010 (engine half) |
+| `fixtures/agent-transfer.json` | import/copy dialog logic: folder remap rows, blockers, import options, copy targets, busy check | AGENT-009, AGENT-010 |
 | `fixtures/needs-you.json` | needs-you lanes / attention model | ROSTER-003, ROSTER-011, ROSTER-012, ROSTER-014, WIN-007, WIN-010, NAV-018, BOARD-007 |
 | `fixtures/roster-groups.json` | Team grouping | ROSTER-005, ROSTER-006, ROSTER-007 |
 | `fixtures/recent-sessions.json` | recent sessions | ROSTER-008, ROSTER-013, PREF-003 |
@@ -588,7 +590,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** renderer only
 
 ### ROSTER-007 Not-running agent row
-- **What:** An agent with no front chat on this machine shows its avatar and name with "Not running · click to start"; clicking (or Enter) opens/starts its front chat (AGENT-006). Right-click offers "Agent settings…" and "Delete agent…".
+- **What:** An agent with no front chat on this machine shows its avatar and name with "Not running · click to start"; clicking (or Enter) opens/starts its front chat (AGENT-006). Right-click offers "Agent settings…", "Export…" (AGENT-008), "Copy to host…" (AGENT-010) and "Delete agent…".
 - **Where:** `src/renderer/src/components/SessionRoster.tsx` (`AgentRow`), `src/renderer/src/App.tsx` (`openAgentChat`)
 - **Uses:** `window.studio.agents.open` → `agents:open` → engine `openAgent`
 
@@ -776,6 +778,21 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **What:** Sessions an agent starts itself carry `agentId` (and `agentTask` for tasks); any such session without a character is automatically given the agent's character (matched by agent id and host). Tasks appear nested under the agent (ROSTER-006), need you only while waiting, and on the board an exited task reads "Exited" without needing you. "Open task" on a task-update card in the agent's chat opens the task's session.
 - **Where:** `src/renderer/src/characters-store.ts` (`adoptAgentSessions`), `src/renderer/src/needs-you.ts` (`isAgentTask`), `src/renderer/src/App.tsx`, `src/renderer/src/components/AppMessageCard.tsx`
 - **Uses:** renderer only (session meta from `acp:sessions`)
+
+### AGENT-008 Export an agent
+- **What:** "Export…" (not-running agent row menu, the Agent settings dialog's "Move to another host" row, or "Export agent…" on an agent front chat's session menu) opens "Export “<name>”": what moves (role, memory, state/, skills, CLAUDE.md) and what stays (repos/ — cloned again on the first task —, task worktrees, open tasks, caches, credentials, chat history), and "Include history" (ticked: the home's git history goes along; unticked: the import starts a fresh history). Disabled with "<name> is busy (…)" while one of its sessions is working or waiting. "Export…" asks where to save (`<name>.agent-studio-agent`), then the agent's host writes the archive and it streams to the file; shows "Saved to <path> (<size>)" and a collapsible "Left out (N)" list (`<path> — <why>`). The archive is a gzipped tar: `manifest.json` (format version 1, source hostname/label/home, export time, engine id, the agent's name, role, allowed folders, allowGh, account id + name, setupDone, its own ask/deny rules, and the app's character {name, role, look}) and `home/…` without repos/, work/, agent.json, tasks.json, the settings files, node_modules/caches, credential files (.env, *.pem, *.key, .netrc, …), symlinks, and in .git: hooks, config, worktrees, locks. The home is committed first when history is included. Refused by the engine while the agent is busy.
+- **Where:** `src/renderer/src/components/AgentTransferDialog.tsx` (`ExportDialog`, `useAgentTransferStore`), `src/main/acp-ipc.ts` (`agents:export`), `engine/src/acp/agent-transfer.ts`, `engine/src/acp/agent-archive.ts`, `engine/src/acp/tar.ts`
+- **Uses:** `window.studio.agents.transfer.exportToFile` → `agents:export` (Electron `dialog.showSaveDialog`) → engine `exportAgent` + `readTransfer` (1 MB base64 chunks) + `closeTransfer`; localStorage `agent-studio.characters` (read)
+
+### AGENT-009 Import an agent
+- **What:** Team header "…" → "Import agent…" (or the gear menu "Import Agent…") picks a `.agent-studio-agent` file, then a dialog: face from the archive, "<file> · from <source> · exported <time> · with/without history · N files", "Import to" (This computer or an SSH host; changing it re-checks on that host), Name (pre-filled with the archive's name, or "<name> (2)", "(3)"… when taken there, with a note that the existing agent is left alone), Claude account on that host (pre-selected when it has an account with the source account's name; otherwise a note), each allowed folder as "source path → editable target path" with remove/keep (pre-filled with the same path; flagged "Not a folder on <host>." when it doesn't exist there), Allow GitHub CLI (from the archive), and the what-moves note plus "Its permission files are made fresh … keeping its own deny and ask rules". "Import" is disabled with a reason while the name is empty or taken, or a kept folder is flagged. Import creates a new agent id (never overwrites), re-creates the character linked to it, then shows "Imported" with "Open its chat" / "Done". The engine refuses archives with `..`/absolute/out-of-`home/` paths, links, special files, duplicate entries, no manifest, a newer format version, or over 512 MB / 200k entries; it ignores .git hooks/config and settings files inside the archive, regenerates `.claude/settings.json` as for a new agent (write block, self-edit and credential denies) plus the archive's ask/deny rules, runs `git init` and commits "Import from <source>".
+- **Where:** `src/renderer/src/components/AgentTransferDialog.tsx` (`ImportDialog`), `src/renderer/src/agent-transfer.ts`, `src/renderer/src/components/SessionRoster.tsx` (Team menu), `src/renderer/src/components/ActivityBar.tsx`, `src/main/acp-ipc.ts`, `engine/src/acp/agent-transfer.ts`
+- **Uses:** `window.studio.agents.transfer.pickFile` → `agents:importPick` (Electron `dialog.showOpenDialog`); `.stage` → `agents:stageImport` → engine `beginImport` + `writeImport` (1 MB chunks) + `inspectImport` + `listAgents`; `.commit` → `agents:importCommit` → engine `importAgent`; `.discard` → `agents:discardSource` → engine `closeTransfer`; `agents:open` (Open its chat); localStorage `agent-studio.characters`
+
+### AGENT-010 Copy an agent to another host
+- **What:** "Copy to host…" (not-running agent row menu, Agent settings, or "Copy agent to host…" on its front chat's menu) is export + import in one step through the engine connections: refused up front with "<name> is busy (…)" while its chat or a task is working/waiting, or "There is no other host…" when none is configured; otherwise "Exporting <name>…" (history always included, to a temp file deleted when the dialog closes), then the import dialog (AGENT-009) titled "Copy “<name>” to another host" with "Copy to" listing every host but the agent's own, and a "Copy" button. After success: "Copied", and an unticked "Delete the original on <host>" checkbox; with it ticked, Done/Open opens the usual delete confirmation (AGENT-005) for the original. Session history is not copied.
+- **Where:** `src/renderer/src/components/AgentTransferDialog.tsx` (`ImportDialog` with `copyFrom`), `src/renderer/src/agent-transfer.ts` (`copyTargets`, `busyReason`), `src/main/acp-ipc.ts` (`agents:copySource`)
+- **Uses:** `window.studio.agents.transfer.fromAgent` → `agents:copySource` → engine `exportAgent` + `readTransfer` + `closeTransfer` on the source host; then as AGENT-009 on the target host
 
 ## Characters
 

@@ -5,6 +5,7 @@ import type { AgentInfo } from '../../../shared/acp'
 import { hostLabel } from '../session-format'
 import { useCharactersStore } from '../characters-store'
 import { AccountPicker } from './AccountPicker'
+import { useAgentTransferStore } from './AgentTransferDialog'
 
 // An agent's allowed folders: the only places on its host its sessions may
 // use besides its home. Claude Code's file tools can't edit other paths; the
@@ -237,6 +238,34 @@ export function AgentSettingsDialog() {
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
+        {agent && (
+          <div className="agent-move-zone">
+            <div className="agent-danger-text">
+              <div className="agent-settings-label">Move to another host</div>
+              <div className="agent-settings-help">Save it to a file, or copy it straight to another connected host.</div>
+            </div>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                close()
+                useAgentTransferStore.getState().openExport(target.id, target.host)
+              }}
+            >
+              Export…
+            </button>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                close()
+                useAgentTransferStore.getState().openCopy(target.id, target.host)
+              }}
+            >
+              Copy to host…
+            </button>
+          </div>
+        )}
         {agent && (
           <div className="agent-danger-zone">
             <div className="agent-danger-text">

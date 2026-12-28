@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUp, ChevronRight, Plus, SquareKanban } from 'lucide-react'
+import { ArrowUp, ChevronRight, MoreHorizontal, Plus, SquareKanban } from 'lucide-react'
 import type { SessionMeta } from '../../../shared/acp'
 import { useAttention, useSessionsStore } from '../acp/sessions-store'
 import { useCharactersStore, useSessionCharacter, type Character } from '../characters-store'
@@ -10,6 +10,7 @@ import { CharacterAvatar, displayTitle, type AvatarMotion } from './CharacterAva
 import { renderTitle } from './SessionsPanel'
 import { useSessionMenu } from './session-actions'
 import { useAgentSettingsStore } from './AgentSettingsDialog'
+import { useAgentTransferStore } from './AgentTransferDialog'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import './SessionRoster.css'
 
@@ -137,6 +138,8 @@ function AgentRow({ character, onOpen }: { character: Character; onOpen: () => v
   const items: MenuItem[] = agent
     ? [
         { label: 'Agent settings…', run: () => useAgentSettingsStore.getState().open(agent.id, agent.host ?? null) },
+        { label: 'Export…', run: () => useAgentTransferStore.getState().openExport(agent.id, agent.host ?? null) },
+        { label: 'Copy to host…', run: () => useAgentTransferStore.getState().openCopy(agent.id, agent.host ?? null) },
         { separator: true },
         { label: 'Delete agent…', run: () => useAgentSettingsStore.getState().askDelete(agent.id, agent.host ?? null) }
       ]
@@ -245,6 +248,7 @@ export function SessionRoster({
   // Running sessions have their own strip under the title bar (RunningBar), so
   // here they stay in their usual place in Team / Recent, marked as running.
   const { needs, running, scheduled } = useActiveSessions(sessions, null)
+  const [teamMenu, setTeamMenu] = useState<{ x: number; y: number } | null>(null)
   const runningIds = new Set(running.map((s) => s.id))
   const characters = useCharactersStore((st) => st.characters)
   const assignments = useCharactersStore((st) => st.assignments)
@@ -311,10 +315,31 @@ export function SessionRoster({
         {!needs.length && !scheduled.length && <div className="roster-empty">Nothing waiting on you.</div>}
         <div className="roster-group recent roster-group-team">
           Team {count > 0 && <span className="roster-count">{count}</span>}
+          <button
+            className="roster-group-add"
+            title="More…"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setTeamMenu({ x: r.left, y: r.bottom + 2 })
+            }}
+          >
+            <MoreHorizontal size={14} />
+          </button>
           <button className="roster-group-add" title="New agent" onClick={onNewAgent}>
             <Plus size={14} />
           </button>
         </div>
+        {teamMenu && (
+          <ContextMenu
+            x={teamMenu.x}
+            y={teamMenu.y}
+            items={[
+              { label: 'New agent…', run: onNewAgent },
+              { label: 'Import agent…', run: () => useAgentTransferStore.getState().openImport() }
+            ]}
+            onClose={() => setTeamMenu(null)}
+          />
+        )}
         {groups.map((g) => {
           const c = byId.get(g.characterId)!
           const h = g.head

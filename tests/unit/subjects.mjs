@@ -20,8 +20,17 @@ import { parseGitStatus } from '../../src/main/git/parseStatus.ts';
 import { parseGitLog } from '../../src/main/git/parseLog.ts';
 import { hostLabel, projectLabel, relTime, scheduleLabel, scheduleShort, sessionActivity } from '../../src/renderer/src/session-format.ts';
 import { displayTitle } from '../../src/renderer/src/characters/display-title.ts';
+import { busyReason, copyTargets, folderRows, importBlockers, importOptions, rowFlagged } from '../../src/renderer/src/agent-transfer.ts';
 
 export const SUBJECTS = {
+  'agent-transfer.json': {
+    folderRows: ([folders]) => folderRows(folders),
+    rowFlagged: ([r]) => rowFlagged(r),
+    importBlockers: ([name, taken, rows]) => importBlockers(name, taken, rows),
+    importOptions: ([name, accountId, allowGh, rows]) => importOptions(name, accountId, allowGh, rows),
+    copyTargets: ([source, hosts]) => copyTargets(source, hosts),
+    busyReason: ([agent, sessions]) => busyReason(agent, sessions),
+  },
   'needs-you.json': {
     laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
     needsYouList: ([sessions, a]) => needsYouList(sessions, a).map((s) => s.id),
