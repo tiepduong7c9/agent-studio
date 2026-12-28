@@ -3,7 +3,7 @@
 Status: agreed 2026-12-26 (decisions D1–D9 in §5). Decision already taken: the desktop app is rewritten in
 Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
 
-Inputs: [FEATURES.md](FEATURES.md) (312 feature IDs, 307 to port, 5 dropped),
+Inputs: [FEATURES.md](FEATURES.md) (315 feature IDs, 310 to port, 5 dropped; AGENT-008…AGENT-010 added 2026-12-28),
 [ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md), [ACCEPTANCE.md](ACCEPTANCE.md),
 [fixtures/](fixtures/), and the spike in [`app-rs/`](../../app-rs/README.md) (verdict: GO —
 12.5 MB binary, ~41 MB idle, engine contract tests pass from Rust).
@@ -324,7 +324,7 @@ local sessions.
   NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001, THEME-004; PREF-002…PREF-004;
   NOTIF-001…NOTIF-005; STATUS-001, STATUS-004…STATUS-006; SESS-006, SESS-010, SESS-013,
   SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-001…TAG-006;
-  AGENT-001…AGENT-007; CHAR-001…CHAR-007; ACCT-001…ACCT-007; LINK-001…LINK-005;
+  AGENT-001…AGENT-010; CHAR-001…CHAR-007; ACCT-001…ACCT-007; LINK-001…LINK-005;
   CHAT-023; PERM-006; STUDIO-001…STUDIO-008; GIT-011, GIT-012.
 - **Key work:** port `needs-you`, `roster-groups`, `recent-sessions`, `session-format`,
   `display-title`, `login-code` logic to `core` against their fixtures; roster, RunningBar
@@ -724,7 +724,7 @@ recorded in FEATURES.md when chosen).
 | ROSTER | | | ROSTER-001…ROSTER-014 | | | | ROSTER-015, ROSTER-016 |
 | BOARD | | | BOARD-001…BOARD-013 | | | | |
 | TAG | | | TAG-001…TAG-006 | | | | |
-| AGENT | | | AGENT-001…AGENT-007 | | | | |
+| AGENT | | | AGENT-001…AGENT-010 | | | | |
 | CHAR | | | CHAR-001…CHAR-007 | | | | |
 | ACCT | | | ACCT-001…ACCT-007 | | | | |
 | LINK | | | LINK-001…LINK-005 | | | | |
@@ -748,7 +748,10 @@ recorded in FEATURES.md when chosen).
 
 Phase 6 owns no feature IDs (cut-over work only).
 
-Counts: P0 13 · P1 78 · P2 106 · P3 12 · P4 88 · P5 10 · Dropped 5 → 307 + 5 = 312.
+Counts: P0 13 · P1 78 · P2 109 · P3 12 · P4 88 · P5 10 · Dropped 5 → 310 + 5 = 315.
+
+AGENT-008…AGENT-010 (agent export / import / copy to host) belong to Phase 2 milestone
+P2-M8 (export/import).
 
 Interim behaviour of features whose full version comes later: LINK-003 "Open in app" →
 system browser until P5; PERM-003 "Open in tab" uses the native markdown view from P1;

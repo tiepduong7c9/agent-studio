@@ -17,6 +17,7 @@ import { RunningBar } from './components/RunningBar'
 import { Banner } from './components/Banner'
 import { NewAgentDialog } from './components/NewAgentDialog'
 import { AgentSettingsDialog, DeleteAgentDialog } from './components/AgentSettingsDialog'
+import { AgentTransferDialogs } from './components/AgentTransferDialog'
 import { ActivityBar } from './components/ActivityBar'
 import { Sash } from './components/Sash'
 import { SessionsPanel } from './components/SessionsPanel'
@@ -930,6 +931,7 @@ export function App() {
         />
       )}
       <AgentSettingsDialog />
+      <AgentTransferDialogs remoteHosts={remoteHosts} onOpenAgent={(c) => void openAgentChat(c)} />
       <DeleteAgentDialog />
       {error && (
         <Banner tone="error" onDismiss={() => setError(null)}>

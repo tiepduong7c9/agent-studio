@@ -408,6 +408,38 @@ const display = {
   ],
 };
 
+// ── agent import / copy dialog ───────────────────────────────────────────────
+const rowsIn = [{ path: '/home/u/app', exists: true }, { path: '/Users/me/site', exists: false }];
+const row = (source, target, exists, removed = false) => ({ source, target, exists, removed });
+const transfer = {
+  description: 'Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting.',
+  cases: [
+    ['folderRows', 'same path, kept', [rowsIn]],
+    ['folderRows', 'none', [[]]],
+    ['rowFlagged', 'exists on target', [row('/a', '/a', true)]],
+    ['rowFlagged', 'missing, unchanged', [row('/a', '/a', false)]],
+    ['rowFlagged', 'missing, edited', [row('/a', '/b', false)]],
+    ['rowFlagged', 'missing, removed', [row('/a', '/a', false, true)]],
+    ['rowFlagged', 'empty target', [row('/a', '  ', true)]],
+    ['importBlockers', 'ready', ['Mover', ['Other'], [row('/a', '/a', true)]]],
+    ['importBlockers', 'empty name', ['  ', [], []]],
+    ['importBlockers', 'name taken, other case', ['mover ', ['Mover'], []]],
+    ['importBlockers', 'one missing folder', ['Mover', [], [row('/a', '/a', false), row('/b', '/b', true)]]],
+    ['importBlockers', 'two missing folders', ['Mover', [], [row('/a', '/a', false), row('/b', '', true)]]],
+    ['importOptions', 'kept targets, trimmed, deduped', [' Mover ', 'acct-1', true, [row('/a', ' /x/ ', false), row('/b', '/b', true, true), row('/c', '/x', true)]]],
+    ['importOptions', 'own login, no folders', ['Mover', null, false, []]],
+    ['copyTargets', 'from this computer', [null, ['me@vm1', 'me@vm2']]],
+    ['copyTargets', 'from a remote', ['me@vm1', ['me@vm1', 'me@vm2']]],
+    ['busyReason', 'idle', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', host: null, status: 'running', claudeStatus: 'idle' }]]],
+    ['busyReason', 'front chat working', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', host: null, status: 'running', claudeStatus: 'working' }]]],
+    ['busyReason', 'a task waiting', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', agentTask: 't1', host: null, status: 'running', claudeStatus: 'waiting' }]]],
+    ['busyReason', 'two tasks', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', agentTask: 't1', status: 'running', claudeStatus: 'working' }, { agentId: 'a1', agentTask: 't2', status: 'running', claudeStatus: 'working' }]]],
+    ['busyReason', 'chat and a task', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', status: 'running', claudeStatus: 'working' }, { agentId: 'a1', agentTask: 't2', status: 'running', claudeStatus: 'working' }]]],
+    ['busyReason', 'same id on another host', [{ id: 'a1', name: 'Mover', host: 'me@vm1' }, [{ agentId: 'a1', host: null, status: 'running', claudeStatus: 'working' }]]],
+    ['busyReason', 'suspended session', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', status: 'suspended', claudeStatus: 'working' }]]],
+  ],
+};
+
 // ── composer ─────────────────────────────────────────────────────────────────
 const agentCmds = [
   { name: 'compact', description: 'Compact the conversation' },
@@ -806,6 +838,7 @@ const titleBarCases = {
 };
 
 export const INPUTS = {
+  'agent-transfer.json': transfer,
   'pickers.json': pickerCases,
   'bookmarks.json': bookmarkCases,
   'new-session.json': newSessionCases,

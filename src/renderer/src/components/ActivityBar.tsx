@@ -9,6 +9,7 @@ import { SkillsManager } from './SkillsManager'
 import { TagsDialog } from './TagsDialog'
 import { CharactersDialog } from './CharactersDialog'
 import { ThemePicker } from './ThemePicker'
+import { useAgentTransferStore } from './AgentTransferDialog'
 
 // VS Code's activity bar: a thin icon strip on the far left that picks what
 // the side panel shows. Clicking the active view's icon hides the panel, as in
@@ -77,6 +78,7 @@ export function ActivityBar({
   }
   const items: MenuItem[] = [
     { label: 'New Agent…', run: onNewAgent },
+    { label: 'Import Agent…', run: () => useAgentTransferStore.getState().openImport() },
     { separator: true },
     { label: 'Skills', run: () => setDialog('skills') },
     { label: 'Tags', run: () => setDialog('tags') },

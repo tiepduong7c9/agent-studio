@@ -10,6 +10,7 @@ import { GENERIC_CHARACTER, characterLabel, useCharactersStore, type Character }
 import { CharacterAvatar } from './CharacterAvatar'
 import { CharactersDialog } from './CharactersDialog'
 import { useAgentSettingsStore } from './AgentSettingsDialog'
+import { useAgentTransferStore } from './AgentTransferDialog'
 
 // Session actions shared by the board's cards and the title bar — the same
 // menu the old sessions sidebar row had.
@@ -135,7 +136,11 @@ export function useSessionMenu(s: SessionMeta, onDelete: () => void) {
       : []),
     // On the agent's front chat (not its tasks), so it isn't mistaken for Delete Session.
     ...(s.agentId && !s.agentTask
-      ? [{ label: 'Delete agent…', run: () => useAgentSettingsStore.getState().askDelete(s.agentId!, s.host ?? null) }]
+      ? [
+          { label: 'Export agent…', run: () => useAgentTransferStore.getState().openExport(s.agentId!, s.host ?? null) },
+          { label: 'Copy agent to host…', run: () => useAgentTransferStore.getState().openCopy(s.agentId!, s.host ?? null) },
+          { label: 'Delete agent…', run: () => useAgentSettingsStore.getState().askDelete(s.agentId!, s.host ?? null) }
+        ]
       : []),
     { separator: true },
     { label: 'Rename', run: () => setEditing(true) },
