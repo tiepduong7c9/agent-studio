@@ -5,6 +5,7 @@
 //! when anything failed.
 
 mod agents;
+mod board;
 mod load;
 mod m5;
 mod roster;
@@ -78,7 +79,16 @@ impl P {
     fn describe(&self, cx: &App) -> String {
         let (popup, labels, atts, sel) = self.composer.read(cx).probe_state(cx);
         let (users, n) = self.ws.read(cx).probe_thread();
-        format!("text={:?} sel={sel:?} popup={popup:?} {labels:?} atts={atts} users={users:?} items={n}", self.text(cx))
+        let ws = self.ws.read(cx);
+        let users: Vec<String> = users.into_iter().map(|u| u.chars().take(60).collect()).collect();
+        format!(
+            "text={:?} sel={sel:?} popup={popup:?} {labels:?} atts={atts} users={users:?} items={n} session={:?} board={} filter={:?} menu={:?}",
+            self.text(cx),
+            ws.selected,
+            ws.board.open,
+            ws.board.filter,
+            ws.chrome.menu.as_ref().map(|m| m.tag.clone())
+        )
     }
 
     fn check(&mut self, what: &str, ok: bool, detail: &str) {
@@ -143,6 +153,8 @@ pub fn run(cx: &mut App) {
             roster::steps(&mut p, cx).await;
         } else if which == "agents" {
             agents::steps(&mut p, cx).await;
+        } else if which == "board" {
+            board::steps(&mut p, cx).await;
         } else if which == "tasks" {
             tasks::steps(&mut p, cx).await;
         } else if which == "m5" {

@@ -261,7 +261,9 @@ impl Workspace {
     /// A new session list: needs-you state, adoption, pruning, agents.
     pub(crate) fn roster_on_sessions(&mut self, cx: &mut Context<Self>) {
         let now = now_ms() as i64;
-        let viewing = Viewing { sid: self.selected.as_deref(), focused: self.roster.focused };
+        // Watching: the chat in front, the board not over it, the window focused (NAV-018).
+        let watched = self.selected.as_deref().filter(|_| !self.board.open);
+        let viewing = Viewing { sid: watched, focused: self.roster.focused };
         let prev = std::mem::take(&mut self.roster.prev);
         self.roster.attention.apply_sessions(&prev, &self.sessions, viewing, now);
         self.roster.prev = prev;
@@ -279,9 +281,13 @@ impl Workspace {
             if self.roster.store.prune_assignments(&live) {
                 self.roster.save_store();
             }
-            if self.roster.prefs.prune_sessions(&live) {
+            if self.roster.prefs.prune_sessions(&live, true) {
                 self.save_prefs_soon(cx);
             }
+        }
+        // PREF-002: keep the pinned sessions' cached metadata fresh.
+        if self.remember_pinned() {
+            self.save_prefs_soon(cx);
         }
         // Agents: re-list when the agent sessions change (a front chat opened
         // or closed, a task started).
@@ -303,6 +309,11 @@ impl Workspace {
         });
     }
 
+    /// The running dot's pulse clock (None when still).
+    pub(crate) fn roster_pulse(&mut self) -> Option<u64> {
+        self.roster.pulse()
+    }
+
     pub(crate) fn roster_set_agents(&mut self, list: Vec<AgentInfo>) {
         self.roster.agents = list;
         self.roster.rebuild_chars(&self.sessions);
@@ -316,7 +327,7 @@ impl Workspace {
         }
         if let Some(n) = self.selected.clone() {
             self.roster.prefs.stamp_viewed(&n, now);
-            if self.roster.focused {
+            if self.roster.focused && !self.board.open {
                 self.roster.attention.mark_viewed(&n, &self.sessions);
             }
         }
@@ -326,7 +337,7 @@ impl Workspace {
     /// The window gained or lost focus: coming back counts as viewing.
     pub(crate) fn roster_on_focus(&mut self, focused: bool, cx: &mut Context<Self>) {
         self.roster.focused = focused;
-        if focused {
+        if focused && !self.board.open {
             if let Some(s) = self.selected.clone() {
                 self.roster.attention.mark_viewed(&s, &self.sessions);
             }
@@ -485,7 +496,7 @@ impl Workspace {
             &self.roster.chars,
             &self.roster.prefs.last_viewed,
             self.selected.as_deref(),
-            false,
+            self.board.open,
             now_ms(),
         )?;
         self.roster.recent_shown = 0;
@@ -753,6 +764,22 @@ impl Workspace {
                 })
         };
         let mut list = div().id("roster-list").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().px(px(6.)).pb(px(10.));
+        // ROSTER-002: the first row opens the board.
+        list = list.child(
+            row_shell("roster-open-board".into(), false)
+                .children(self.roster.hit("roster-open-board".into()))
+                .py(px(5.))
+                .child(div().w(px(36.)).flex().justify_center().child(icon("square-kanban", px(18.), rgb(DIM))))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child("Open the board"))
+                        .child(div().truncate().text_size(px(11.)).text_color(rgb(DIM)).child("Every session at a glance")),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.open_board(window, cx))),
+        );
         if !model.needs.is_empty() {
             list = list.child(group_head("Needs you", Some(model.needs.len()), mix(LANE_NEEDS, TEXT, 0.72), 8.));
             for r in &model.needs {
@@ -815,7 +842,7 @@ impl Workspace {
                     .pr(px(6.))
                     .flex_none()
                     .child(div().flex_1().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(rgb(DIM)).child("SESSIONS"))
-                    // Until the palette and board (P2-M4) there is no other way in.
+                    // D13: Phase 1's "+ New" stays next to the palette and the board...
                     .child(
                         div()
                             .id("new-session")

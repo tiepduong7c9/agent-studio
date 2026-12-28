@@ -109,6 +109,8 @@ pub struct Workspace {
     pub(crate) named: bool,
     /// P2-M1: needs-you, characters, view prefs, motion.
     pub(crate) roster: crate::roster::Roster,
+    /// P2-M4: the sessions board, pins, unread, captures / tags read in.
+    pub(crate) board: crate::board::Board,
     _activation: gpui::Subscription,
     /// P2-M2: the Electron data import.
     pub(crate) import: crate::import::ImportCtl,
@@ -290,6 +292,8 @@ impl Workspace {
             Some(sb) => Some(sb.root.join("agent-studio.bookmarks.json")),
             None => app_data_dir().map(|d| d.join("agent-studio.bookmarks.json")),
         };
+        let mut board = crate::board::Board::default();
+        board.load_stores(data_dir.as_deref());
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = window.is_window_active();
         #[cfg(feature = "screenshot")]
@@ -328,6 +332,7 @@ impl Workspace {
             select_name: std::env::var("AGENT_STUDIO_SESSION").ok(),
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
             roster,
+            board,
             _activation: activation,
             import,
             _studio_sub: studio_sub,
@@ -658,6 +663,8 @@ impl Workspace {
         let (c, t) = (self.client.clone(), self.tx.clone());
         match ev {
             ComposerEvent::Prompt(blocks) => {
+                // COMP-008: sending clears the "follow up" flag.
+                self.clear_unread_on_send(&sid, cx);
                 self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
                 let blocks = blocks.clone();
                 bg_spawn(cx, move || {
@@ -954,6 +961,9 @@ impl Workspace {
     }
 
     pub(crate) fn select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
+        // Opening a session closes the board and the switcher (SESS-004, NAV-009).
+        self.chrome.switcher = None;
+        self.close_board(window, cx);
         if self.selected.as_deref() == Some(sid.as_str()) {
             return;
         }
@@ -1493,7 +1503,7 @@ fn seed_electron_export(c: &Client, dir: &Path) -> bool {
         "localStorage": {
             "studio.colorTheme": "dark-modern",
             "agent-studio.view-prefs": prefs.to_string(),
-            "agent-studio.tags": json!({ "state": { "tags": [{ "id": "bug", "label": "Bug", "color": "red" }] }, "version": 1 }).to_string(),
+            "agent-studio.tags": json!({ "state": { "tags": [{ "id": "bug", "name": "Bug", "color": "red" }] }, "version": 1 }).to_string(),
             "agent-studio.characters": characters.to_string(),
             "agent-studio.captures": null,
             // No recent commands: the composer probe checks the "/" list order.
@@ -1675,7 +1685,12 @@ impl Render for Workspace {
         };
         let title = self.render_title_bar(window, cx);
         let strip = self.render_strip(window, cx);
-        let roster = self.roster.prefs.roster_visible.then(|| (self.render_sash(cx), self.render_roster(window, cx)));
+        // NAV-001: the board is drawn over the chat and the roster (which keep
+        // their state underneath); the roster hides while it's open.
+        let board_open = self.board.open;
+        let roster = (self.roster.prefs.roster_visible && !board_open).then(|| (self.render_sash(cx), self.render_roster(window, cx)));
+        let activity = self.render_activity_bar(cx);
+        let board = board_open.then(|| self.render_board(window, cx));
         self.roster_end_frame(cx);
         let dragging = self.sash_dragging();
         let banners = self.render_banners(cx);
@@ -1696,6 +1711,10 @@ impl Render for Workspace {
             .when(dragging, |d| d.cursor(gpui::CursorStyle::ResizeLeftRight))
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| this.sash_move(ev, window, cx)))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.sash_up(cx)))
+            // NAV-014 (bound in main.rs; work from any focused field).
+            .on_action(cx.listener(|this, _: &crate::ToggleBoard, window, cx| this.toggle_board(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::TogglePalette, window, cx| this.toggle_palette(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::ToggleSwitcher, window, cx| this.toggle_switcher(window, cx)))
             .child(title)
             .children(strip)
             .children(banners)
@@ -1705,6 +1724,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .child(activity)
                     .child(
                         div()
                             .flex()
@@ -1712,9 +1732,11 @@ impl Render for Workspace {
                             .flex_1()
                             .min_w_0()
                             .h_full()
+                            .when(board_open, |d| d.hidden())
                             .child(div().relative().flex().flex_col().flex_1().min_h_0().child(thread).children(overlay))
                             .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
                     )
+                    .children(board)
                     .children(sash)
                     .children(roster),
             )

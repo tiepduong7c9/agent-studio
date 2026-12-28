@@ -572,6 +572,32 @@ pub fn pins_limit(width: f64, count: usize, expanded: bool) -> PinsLimit {
     PinsLimit { limit, hidden, toggle: hidden > 0 || expanded }
 }
 
+/// The captures per session from the persisted capture store
+/// (`{ state: { capturesBySid, patterns }, version }`); anything unreadable → none.
+pub fn captures_from_json(text: &str) -> HashMap<String, Vec<Capture>> {
+    let v: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    v.pointer("/state/capturesBySid").and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default()
+}
+
+/// The tag definitions from the persisted tags store (`{ state: { tags }, version }`).
+pub fn tags_from_json(text: &str) -> Option<Vec<TagDef>> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    serde_json::from_value(v.pointer("/state/tags")?.clone()).ok()
+}
+
+/// BOARD-005 (`CaptureBadges max="fit"`): how many badges fit in `avail` px,
+/// given each one's measured width, the gap and the "+N" badge's width.
+pub fn fit_count(widths: &[f64], gap: f64, more_w: f64, avail: f64) -> usize {
+    let span = |k: usize| widths[..k].iter().sum::<f64>() + gap * k.saturating_sub(1) as f64;
+    let mut k = widths.len();
+    if span(k) > avail {
+        while k > 0 && span(k) + more_w + gap > avail {
+            k -= 1;
+        }
+    }
+    k
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FilterTab {
     pub key: Filter,

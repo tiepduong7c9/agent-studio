@@ -119,7 +119,7 @@ impl P {
     }
 
     /// AGENT_STUDIO_PROBE_SHOTS=<dir>: save the window as <dir>/<name>.
-    async fn shot(&self, cx: &mut AsyncApp, name: &str) {
+    pub(super) async fn shot(&self, cx: &mut AsyncApp, name: &str) {
         let Some(dir) = std::env::var_os("AGENT_STUDIO_PROBE_SHOTS") else { return };
         self.wait(cx, 300).await;
         let path = std::path::Path::new(&dir).join(name);

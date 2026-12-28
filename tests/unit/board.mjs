@@ -209,6 +209,18 @@ export function pinsLimit(width, count, expanded) {
   return { limit, hidden: count - Math.min(limit, count), toggle: count - Math.min(limit, count) > 0 || expanded };
 }
 
+// SessionsPanel.tsx CaptureBadges max="fit": how many badges fit in `avail` px,
+// given each badge's measured width, the gap and the "+N" badge's width.
+export function fitCount(widths, gap, moreW, avail) {
+  const span = (k) => widths.slice(0, k).reduce((w, x) => w + x, 0) + gap * Math.max(0, k - 1);
+  let k = widths.length;
+  if (span(k) > avail) {
+    const m = moreW + gap;
+    while (k > 0 && span(k) + m > avail) k--;
+  }
+  return k;
+}
+
 // BoardFilters: the live counts on "Active only" and "Needs me" (null = none).
 export function boardFilters(sessions, attention) {
   const needs = needsYouList(sessions, attention).length;

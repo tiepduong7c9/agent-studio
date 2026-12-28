@@ -6,6 +6,7 @@
 //! (CHAT-004) and the New Session picker host (SESS-001/002).
 
 use crate::palette::{Palette, PaletteEvent};
+use crate::switcher::{SessionSwitcher, SwitcherEvent};
 use crate::workspace::Workspace;
 use gpui::{
     div, percentage, prelude::*, px, rgb, Animation, AnimationExt, AnyElement, App, Context, Entity, FontWeight, KeyBinding, MouseButton,
@@ -14,8 +15,9 @@ use gpui::{
 use gpui_component::input::{Enter, Escape, InputEvent, Textarea, TextareaState};
 use std::collections::HashMap;
 use std::time::Duration;
+use studio_core::navigation::Step;
 use studio_core::new_session::TargetAction;
-use studio_core::session::{connection_banner, host_label, pill_status, project_label, EngineStatus, Lane};
+use studio_core::session::{connection_banner, EngineStatus};
 use ui::assets::icon;
 use ui::menu::{MenuEvent, OpenMenu};
 use ui::theme::*;
@@ -72,6 +74,8 @@ pub enum RenameAt {
     Pill,
     Roster,
     Strip,
+    /// A board card (also from its pin tile, which has no title field of its own).
+    Board,
 }
 
 impl RenameAt {
@@ -80,6 +84,7 @@ impl RenameAt {
             RenameAt::Pill => "pill",
             RenameAt::Roster => "roster",
             RenameAt::Strip => "strip",
+            RenameAt::Board => "board",
         }
     }
 
@@ -87,6 +92,7 @@ impl RenameAt {
         match t {
             "roster" => RenameAt::Roster,
             "strip" => RenameAt::Strip,
+            "board" => RenameAt::Board,
             _ => RenameAt::Pill,
         }
     }
@@ -110,6 +116,8 @@ pub struct Chrome {
     next_toast: u64,
     pub palette: Option<Entity<Palette>>,
     _palette_sub: Option<Subscription>,
+    /// NAV-013
+    pub switcher: Option<(Entity<SessionSwitcher>, Subscription)>,
     /// The last value a prompt dialog submitted (probe).
     pub last_prompt: Option<String>,
     /// P2-M2 dialogs (`agents.rs`), drawn above the others in this order:
@@ -188,6 +196,8 @@ impl Workspace {
             return;
         }
         match id {
+            "pin" => self.toggle_pin(&sid, cx),
+            "unread" => self.toggle_unread(&sid, cx),
             "rename" => self.start_rename_at(sid, origin, window, cx),
             "regenerate" => self.regenerate_title(sid, cx),
             "restart" => self.restart_session(sid, cx),
@@ -294,26 +304,89 @@ impl Workspace {
         cx.notify();
     }
 
-    // ── SESS-001/002: New Session picker ─────────────────────────────────────
+    // ── NAV-011/012, SESS-001/002: the command palette ───────────────────────
 
+    /// NAV-011: the palette on its command list.
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette_at(Step::Commands, None, window, cx);
+    }
+
+    /// SESS-001 / BOARD-010: straight to the New Session targets, optionally
+    /// scoped to a board column's host (`Some(None)` = this machine).
+    pub(crate) fn open_palette_targets(&mut self, scope: Option<Option<String>>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette_at(Step::Targets, scope, window, cx);
+    }
+
+    fn open_palette_at(&mut self, step: Step, scope: Option<Option<String>>, window: &mut Window, cx: &mut Context<Self>) {
+        self.chrome.menu = None;
+        self.chrome.switcher = None;
         let sessions = self.sessions.clone();
-        let pal = cx.new(|cx| Palette::new(sessions, window, cx));
+        let pal = cx.new(|cx| Palette::new(sessions, step, scope, window, cx));
         let sub = cx.subscribe_in(&pal, window, |this, _, ev: &PaletteEvent, window, cx| {
             this.chrome.palette = None;
             match ev {
                 PaletteEvent::Pick(TargetAction::Create(path, _)) => this.create_session_at(path.clone(), cx),
                 PaletteEvent::Pick(TargetAction::BrowseLocal) => this.browse_local(cx),
                 PaletteEvent::Pick(TargetAction::BrowseRemote(_)) => {}
+                PaletteEvent::GoToSession => return this.open_switcher(window, cx),
+                PaletteEvent::OpenBoard => return this.open_board(window, cx),
                 PaletteEvent::Close => {}
             }
-            this.composer_focus(window, cx);
+            this.refocus(window, cx);
             cx.notify();
         });
         self.chrome.palette = Some(pal);
         self.chrome._palette_sub = Some(sub);
         self.load_projects(cx);
         cx.notify();
+    }
+
+    /// Ctrl/Cmd+Shift+P toggles the palette on its command list.
+    pub(crate) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chrome.palette.take().is_some() {
+            self.refocus(window, cx);
+            cx.notify();
+        } else {
+            self.open_palette(window, cx);
+        }
+    }
+
+    // ── NAV-013: the session switcher ────────────────────────────────────────
+
+    pub(crate) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chrome.menu = None;
+        self.chrome.palette = None;
+        let (sessions, captures, chars) = (self.sessions.clone(), self.board.captures.clone(), self.roster.chars.clone());
+        let sw = cx.new(|cx| SessionSwitcher::new(sessions, captures, chars, window, cx));
+        let sub = cx.subscribe_in(&sw, window, |this, _, ev: &SwitcherEvent, window, cx| {
+            this.chrome.switcher = None;
+            match ev {
+                // NAV-009: picking a session closes the board.
+                SwitcherEvent::Open(sid) => this.select(sid.clone(), window, cx),
+                SwitcherEvent::Close => this.refocus(window, cx),
+            }
+            cx.notify();
+        });
+        self.chrome.switcher = Some((sw, sub));
+        cx.notify();
+    }
+
+    /// Ctrl/Cmd+E toggles the switcher.
+    pub(crate) fn toggle_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chrome.switcher.take().is_some() {
+            self.refocus(window, cx);
+            cx.notify();
+        } else {
+            self.open_switcher(window, cx);
+        }
+    }
+
+    /// Focus back where typing goes: the board search, else the composer.
+    pub(crate) fn refocus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.board.search.clone().filter(|_| self.board.open) {
+            Some(s) => s.update(cx, |s, cx| s.focus(window, cx)),
+            None => self.composer_focus(window, cx),
+        }
     }
 
     /// SESS-002: the native folder picker; Cancel creates nothing.
@@ -333,131 +406,6 @@ impl Workspace {
     }
 
     // ── rendering ────────────────────────────────────────────────────────────
-
-    /// WIN-004 / WIN-005 / WIN-006: the session pill (dot, host › project ›
-    /// avatar, character name and title, status, chevron), the roster toggle
-    /// (WIN-007) and "More actions"; "Agent Studio" with no session on screen.
-    pub(crate) fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let toggle = self.render_roster_toggle(cx);
-        let gear = self.render_gear(cx);
-        let Some(m) = self.selected_meta_pub().cloned() else {
-            return div()
-                .flex()
-                .items_center()
-                .px_4()
-                .py(px(6.))
-                .min_h(px(39.))
-                .border_b_1()
-                .border_color(rgb(SURFACE))
-                .child(div().flex_1())
-                .child(div().text_color(rgb(DIM)).child("Agent Studio"))
-                .child(div().flex_1().flex().justify_end().items_center().gap_1().child(gear).child(toggle))
-                .into_any_element();
-        };
-        let busy = self.chrome.busy.get(&m.id).copied();
-        let now = studio_core::session::now_ms();
-        let done = self.roster.attention.is_done(&m.id);
-        let status = pill_status(&m, done, busy, now);
-        let lane = self.roster.attention.lane(&m);
-        let dot = match lane {
-            Lane::Needs => LANE_NEEDS,
-            Lane::Running => LANE_RUNNING,
-            Lane::Scheduled => LANE_SCHEDULED,
-            Lane::Idle => FAINT,
-        };
-        let status_color = match status.cls {
-            "needs" => mix(LANE_NEEDS, TEXT, 0.72),
-            "running" => mix(LANE_RUNNING, TEXT, 0.85),
-            "scheduled" => mix(LANE_SCHEDULED, TEXT, 0.8),
-            _ => DIM,
-        };
-        let character = self.roster.chars.session_character(&m.id);
-        let shown = studio_core::characters::display_title(&character.name, &m.name);
-        let sid = m.id.clone();
-        let sid2 = m.id.clone();
-        let title: AnyElement = match &self.chrome.renaming {
-            Some(r) if r.sid == m.id && r.origin == RenameAt::Pill => rename_field(r, px(240.), cx),
-            _ => div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .min_w_0()
-                .when(!shown.name.is_empty(), |d| {
-                    d.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(rgb(DIM)).child(shown.name.clone()))
-                        .child(div().flex_none().text_color(rgb(FAINT)).child("·"))
-                })
-                .child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).truncate().child(crate::roster::title_text(&shown.title, window)))
-                .into_any_element(),
-        };
-        let mut tip = String::new();
-        if !character.named().is_empty() {
-            tip += &format!("{}\n", character.title());
-        }
-        tip += &format!("{}\n{} — switch session (Ctrl+E)", m.name, m.cwd);
-        let frame = self.roster.frame_for(&m.id, None);
-        let pill = div()
-            .id("session-pill")
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_1()
-            .min_w_0()
-            .max_w(px(720.))
-            .rounded_lg()
-            .bg(rgb(PANEL))
-            .border_1()
-            .border_color(rgb(SURFACE))
-            .hover(|d| d.border_color(rgb(BORDER)))
-            .tooltip(move |_, cx| cx.new(|_| crate::chrome::Tip(tip.clone().into())).into())
-            .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
-            .child(div().flex_none().text_size(px(12.)).text_color(rgb(DIM)).child(format!(
-                "{} › {} ›",
-                host_label(m.host.as_deref()),
-                project_label(&m.cwd)
-            )))
-            .child(ui::avatar::avatar(character.animal(), 18., frame, false))
-            .child(title)
-            // SESS-010
-            .when(m.controller == Some(true), |d| d.child(crate::tasks::controller_badge("pill-controller")))
-            .child(div().flex_none().text_size(px(11.5)).text_color(rgb(status_color)).child(status.text.clone()))
-            .child(icon("chevron-down", px(12.), rgb(FAINT)))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_session_menu(sid.clone(), ev.position, window, cx);
-                }),
-            );
-        let more = div()
-            .id("session-more")
-            .size(px(26.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_md()
-            .cursor_pointer()
-            .hover(|d| d.bg(rgb(SURFACE)))
-            .child(icon("ellipsis", px(15.), rgb(DIM)))
-            .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
-                // Below the button, like Electron's "…" (opens the same menu).
-                let p = ev.position();
-                this.open_session_menu(sid2.clone(), gpui::point(p.x - px(150.), p.y + px(14.)), window, cx);
-            }));
-        div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .px_4()
-            .py(px(6.))
-            .border_b_1()
-            .border_color(rgb(SURFACE))
-            .child(div().flex_1())
-            .child(pill)
-            .child(div().flex_1().flex().justify_end().items_center().gap_1().child(gear).child(toggle).child(more))
-            .into_any_element()
-    }
 
     /// UI-001 error strip and the CHAT-005 connection banner.
     pub(crate) fn render_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -576,7 +524,12 @@ impl Workspace {
         if let Some(m) = self.render_team_modal(cx) {
             return Some(m);
         }
-        if let Some(p) = &self.chrome.palette {
+        let picker: Option<AnyElement> = match (&self.chrome.palette, &self.chrome.switcher) {
+            (Some(p), _) => Some(p.clone().into_any_element()),
+            (None, Some((s, _))) => Some(s.clone().into_any_element()),
+            _ => None,
+        };
+        if let Some(p) = picker {
             return Some(
                 div()
                     .absolute()
@@ -589,7 +542,7 @@ impl Workspace {
                     .pt(px(70.))
                     .bg(gpui::rgba(0x0000_0055))
                     .occlude()
-                    .child(p.clone())
+                    .child(p)
                     .into_any_element(),
             );
         }

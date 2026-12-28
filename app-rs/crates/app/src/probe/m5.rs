@@ -276,7 +276,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "SESS-001 fuzzy: \"prj\" ranks the proj folder first", |_, cx| {
         pal.read(cx).probe_rows(cx).first().is_some_and(|r| r.0 == "proj")
     });
-    cx.update(|cx| pal.update(cx, |pal, cx| pal.probe_choose(0, cx)));
+    cx.update(|cx| p.w.update(cx, |_, window, cx| pal.update(cx, |pal, cx| pal.probe_choose(0, window, cx)))).ok();
     p.until(cx, "SESS-001 a new session in the folder is created and opened", move |p, cx| {
         let ws = p.ws.read(cx);
         ws.sessions.len() == n_before + 1

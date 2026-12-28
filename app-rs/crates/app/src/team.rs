@@ -10,12 +10,10 @@ use crate::agents::{
 use crate::chrome::Dialog;
 use crate::import::{import_files, Outcome};
 use crate::workspace::Workspace;
-use gpui::{div, prelude::*, px, rgb, AnyElement, Context, MouseButton, Pixels, Point, Window};
+use gpui::{div, prelude::*, AnyElement, Context, MouseButton, Pixels, Point, Window};
 use studio_core::agents::{character_menu, gear_menu, session_menu_now, SessionMenuState};
 use studio_core::characters::{new_character_id, random_look, AgentRef, Character};
-use ui::assets::icon;
 use ui::menu::{MenuEvent, MenuItem, OpenMenu};
-use ui::theme::*;
 
 /// The gear menu's items that open dialogs of later milestones.
 fn later_dialog(label: &str) -> Option<&'static str> {
@@ -128,39 +126,13 @@ impl Workspace {
         }
     }
 
-    /// The gear button (title bar, right; the activity bar comes with P2-M4).
-    pub(crate) fn render_gear(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .id("gear")
-            .relative()
-            .children(self.roster.hit("gear".into()))
-            .size(px(26.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_md()
-            .cursor_pointer()
-            .hover(|d| d.bg(rgb(SURFACE)))
-            .when(self.chrome.menu.as_ref().is_some_and(|m| m.tag == "gear"), |d| d.bg(rgb(SURFACE)))
-            .tooltip(|_, cx| cx.new(|_| crate::chrome::Tip("Manage".into())).into())
-            .child(icon("settings", px(15.), rgb(DIM)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_gear_menu(gpui::point(ev.position.x - px(200.), ev.position.y + px(14.)), window, cx);
-                }),
-            )
-            .into_any_element()
-    }
-
     // ── the session menu's P2-M2 items (SESS-006) ───────────────────────────
 
     /// The session menu for `sid` as this milestone shows it.
     pub(crate) fn session_menu_items(&self, sid: &str) -> Vec<MenuItem> {
         let Some(m) = self.sessions.iter().find(|m| m.id == sid) else { return Vec::new() };
         let busy = self.chrome.busy.contains_key(sid);
-        let st = SessionMenuState { busy, ..Default::default() };
+        let st = SessionMenuState { busy, pinned: self.roster.prefs.is_pinned(sid), unread: self.roster.prefs.is_unread(sid) };
         session_menu_now(m, &st)
             .iter()
             .map(|e| {
@@ -168,6 +140,9 @@ impl Workspace {
                     return MenuItem::Separator;
                 }
                 match e.text() {
+                    // BOARD-012 / BOARD-013 (P2-M4)
+                    l @ ("Pin" | "Unpin") => MenuItem::action("pin", l.to_string()).icon("pin"),
+                    l @ ("Mark as unread" | "Mark as read") => MenuItem::action("unread", l.to_string()).icon("mail"),
                     "Character" => MenuItem::submenu("Character", self.character_items(sid)),
                     "Agent settings…" => MenuItem::action("agent-settings", "Agent settings…").icon("settings"),
                     "Delete agent…" => MenuItem::action("agent-delete", "Delete agent…"),
@@ -409,13 +384,13 @@ impl Workspace {
             }
             "char-menu" => {
                 if let Some(sid) = self.selected.clone() {
-                    self.open_session_menu(sid, gpui::point(px(420.), px(40.)), window, cx);
+                    self.open_session_menu(sid, gpui::point(gpui::px(420.), gpui::px(40.)), window, cx);
                     if let Some(m) = &self.chrome.menu {
                         m.menu.update(cx, |m, cx| m.open_first_submenu(cx));
                     }
                 }
             }
-            "gear" => self.open_gear_menu(gpui::point(px(820.), px(36.)), window, cx),
+            "gear" => self.open_gear_menu(gpui::point(gpui::px(60.), gpui::px(700.)), window, cx),
             "about" => self.open_about(cx),
             _ => {}
         }
@@ -467,6 +442,7 @@ impl Workspace {
             self.roster.prefs = studio_core::view_prefs::ViewPrefs::from_json(&t);
         }
         self.reload_bookmarks(text(crate::import::BOOKMARKS_FILE), cx);
+        self.board.load_stores(Some(&data));
         if let Some(t) = text(crate::import::RECENT_FILE) {
             if let Ok(r) = serde_json::from_str(&t) {
                 self.set_recent_commands(r, cx);

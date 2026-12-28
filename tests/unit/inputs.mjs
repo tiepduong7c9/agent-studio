@@ -1031,6 +1031,7 @@ const boardCases = {
     ['boardModel', 'no sessions, no hosts, no pins', [bInput({ sessions: [], remoteHosts: [], pinned: {}, pinnedMeta: {}, engineStatus: {} })], NOW],
     ['idleSplit', 'cap 5, floor 3, searching / show all', [[[0, 8, false, false], [1, 8, false, false], [3, 8, false, false], [1, 8, false, true], [1, 8, true, false], [1, 3, false, true], [0, 0, false, false], [6, 2, false, false]]]],
     ['pinsLimit', 'tiles of 212 + 8 gap, "+N more" 98', [[[1000, 3, false], [1000, 5, false], [1000, 4, false], [1000, 5, true], [100, 3, false], [0, 0, false], [652, 3, false], [651, 3, false]]]],
+    ['fitCount', 'all fit; some fit with "+N"; none fit; empty', [[[[40, 50, 60], 4, 28, 200], [[40, 50, 60], 4, 28, 158], [[40, 50, 60], 4, 28, 157], [[40, 50, 60], 4, 28, 120], [[40, 50, 60], 4, 28, 30], [[], 4, 28, 10], [[80], 4, 28, 79.5]]]],
     ['boardFilters', 'live counts', [bSessions, rAttention]],
     ['boardFilters', 'nothing active → no counts', [[meta('a')], A0]],
     ['boardButtonTitle', 'open / closed, 0 / 1 / 3', [[[false, 0], [true, 0], [false, 1], [true, 3]]]],

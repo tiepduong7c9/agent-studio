@@ -286,6 +286,7 @@ export const SUBJECTS = {
     boardModel: ([input]) => board.boardModel(input),
     idleSplit: ([cs]) => cs.map(([active, idle, searching, showAll]) => board.idleSplit(active, idle, searching, showAll)),
     pinsLimit: ([cs]) => cs.map(([w, n, expanded]) => board.pinsLimit(w, n, expanded)),
+    fitCount: ([cs]) => cs.map(([widths, gap, moreW, avail]) => board.fitCount(widths, gap, moreW, avail)),
     boardFilters: ([sessions, a]) => board.boardFilters(sessions, a),
     boardButtonTitle: ([cs]) => cs.map(([open, n]) => board.boardButtonTitle(open, n)),
     pinnedMetas: ([sessions, pinned]) => board.pinnedMetas(sessions, pinned),

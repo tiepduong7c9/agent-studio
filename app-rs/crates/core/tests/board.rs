@@ -67,6 +67,12 @@ fn board_fixture() {
             json!(a[0].as_array().unwrap().iter().map(|c| idle_split(de(&c[0]), de(&c[1]), de(&c[2]), de(&c[3]))).collect::<Vec<_>>())
         }
         "pinsLimit" => json!(a[0].as_array().unwrap().iter().map(|c| pins_limit(de(&c[0]), de(&c[1]), de(&c[2]))).collect::<Vec<_>>()),
+        "fitCount" => json!(a[0]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| fit_count(&de::<Vec<f64>>(&c[0]), de(&c[1]), de(&c[2]), de(&c[3])))
+            .collect::<Vec<_>>()),
         "boardFilters" => json!(board_filters(&de::<Vec<SessionMeta>>(&a[0]), &de::<Attention>(&a[1]))),
         "boardButtonTitle" => json!(a[0].as_array().unwrap().iter().map(|c| board_button_title(de(&c[0]), de(&c[1]))).collect::<Vec<_>>()),
         "pinnedMetas" => {
@@ -96,7 +102,7 @@ fn board_fixture() {
         }
         other => panic!("unknown fn {other}"),
     });
-    assert_eq!(n, 18);
+    assert_eq!(n, 19);
 }
 
 #[test]

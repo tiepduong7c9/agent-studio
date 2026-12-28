@@ -14,6 +14,7 @@
 
 mod agents;
 mod bench;
+mod board;
 mod chrome;
 mod composer;
 mod images;
@@ -24,9 +25,11 @@ mod palette;
 mod probe;
 mod roster;
 mod startup_error;
+mod switcher;
 mod tasks;
 mod team;
 mod thread_view;
+mod titlebar;
 mod workspace;
 
 use anyhow::Result;
@@ -41,7 +44,7 @@ use studio_core::engine_guard::ALLOW_RESTART_FLAG;
 
 const CTX: &str = "agent-studio-gpui";
 
-gpui::actions!(app, [Quit]);
+gpui::actions!(app, [Quit, ToggleBoard, TogglePalette, ToggleSwitcher, BoardEscape]);
 
 pub struct Startup {
     pub client: Client,
@@ -269,6 +272,27 @@ fn screenshot_after_delay(cx: &mut App) {
     .detach();
 }
 
+/// NAV-014: Ctrl/Cmd+Shift+P palette, Ctrl/Cmd+E switcher, Ctrl/Cmd+Space
+/// board — ahead of a focused text field (bound in its "Input" context too,
+/// after gpui-component's own bindings, so ours win there), not with Alt.
+fn bind_nav_keys(cx: &mut App) {
+    let sets: &[[&'static str; 3]] = if cfg!(target_os = "macos") {
+        &[["cmd-shift-p", "cmd-e", "cmd-space"], ["ctrl-shift-p", "ctrl-e", "ctrl-space"]]
+    } else {
+        &[["ctrl-shift-p", "ctrl-e", "ctrl-space"]]
+    };
+    let mut keys = Vec::new();
+    for [p, e, space] in sets {
+        for ctx in [None, Some("Input")] {
+            keys.push(KeyBinding::new(p, TogglePalette, ctx));
+            keys.push(KeyBinding::new(e, ToggleSwitcher, ctx));
+            keys.push(KeyBinding::new(space, ToggleBoard, ctx));
+        }
+    }
+    keys.push(KeyBinding::new("escape", BoardEscape, Some("Board")));
+    cx.bind_keys(keys);
+}
+
 /// gpui-component's theme in the app's palette (only the composer uses it so far).
 fn apply_theme(cx: &mut App) {
     use gpui::rgb;
@@ -386,13 +410,21 @@ fn main() {
         ui::menu::bind_keys(cx);
         crate::chrome::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        bind_nav_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(1100.), px(820.)));
+        // WIN-001: 1400×900 (within the screen), at least 800×500, not remembered.
+        let bounds = Bounds::centered(None, size(px(1400.), px(900.)), cx);
         let mut startup = Some(startup);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio GPUI".into()), ..Default::default() }),
+                // WIN-001…003: the app draws the title bar; macOS keeps its traffic lights.
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Agent Studio GPUI".into()),
+                    appears_transparent: cfg!(target_os = "macos"),
+                    traffic_light_position: titlebar::traffic_lights(),
+                }),
+                window_min_size: Some(size(px(800.), px(500.))),
                 focus: true,
                 ..Default::default()
             },
@@ -410,7 +442,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         if matches!(
             std::env::var("AGENT_STUDIO_PROBE").as_deref(),
-            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks")
+            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board")
         ) {
             probe::run(cx);
         }

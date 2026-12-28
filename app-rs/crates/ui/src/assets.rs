@@ -16,6 +16,14 @@ macro_rules! icons {
 }
 
 icons!(
+    // P2-M4: board, pins, unread, activity bar.
+    "alarm-clock",
+    "mail",
+    "monitor",
+    "pin",
+    "pin-filled",
+    "server",
+    "sun-moon",
     "arrow-down",
     "bookmark",
     "bookmark-check",
