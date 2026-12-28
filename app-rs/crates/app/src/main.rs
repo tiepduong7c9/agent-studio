@@ -20,6 +20,7 @@ mod load_trace;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
+mod roster;
 mod startup_error;
 mod thread_view;
 mod workspace;
@@ -375,7 +376,7 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress" | "load")) {
+        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster")) {
             probe::run(cx);
         }
     });

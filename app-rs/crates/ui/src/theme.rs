@@ -17,6 +17,22 @@ pub const CODE_FG: u32 = 0xf5c2e7;
 /// RGBA.
 pub const SELECTION: u32 = 0x89b4fa59;
 
+// Lanes of the roster, the running strip and the pill dot (the Electron app's
+// `--vscode-charts-*` fallbacks: RunningBar.css, SessionRoster.css).
+pub const LANE_RUNNING: u32 = 0x3794ff;
+pub const LANE_NEEDS: u32 = 0xd18616;
+pub const LANE_DONE: u32 = 0x3fb950;
+pub const LANE_SCHEDULED: u32 = 0xb180d7;
+
+/// CSS `color-mix(in srgb, a t, b)`: `t` of `a` over `b`.
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |s: u32| -> u32 {
+        let (x, y) = (((a >> s) & 0xff) as f32, ((b >> s) & 0xff) as f32);
+        ((x * t + y * (1.0 - t)).round() as u32).min(255)
+    };
+    (ch(16) << 16) | (ch(8) << 8) | ch(0)
+}
+
 // Syntax colours (code blocks).
 pub const SYN_COMMENT: u32 = 0x7f849c;
 pub const SYN_KEYWORD: u32 = 0xcba6f7;

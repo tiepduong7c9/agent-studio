@@ -15,7 +15,7 @@ use gpui_component::input::{Enter, Escape, InputEvent, Textarea, TextareaState};
 use std::collections::HashMap;
 use std::time::Duration;
 use studio_core::new_session::TargetAction;
-use studio_core::session::{connection_banner, host_label, lane_of, pill_status, project_label, EngineStatus, Lane};
+use studio_core::session::{connection_banner, host_label, pill_status, project_label, EngineStatus, Lane};
 use ui::assets::icon;
 use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 use ui::theme::*;
@@ -63,8 +63,36 @@ pub enum Dialog {
     Prompt { title: String, submit: String, input: Entity<TextareaState>, action: DialogAction, _sub: Subscription },
 }
 
+/// Where an inline rename edits the title (SESS-007: the pill, a roster row
+/// or a strip card — wherever its menu was opened).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenameAt {
+    Pill,
+    Roster,
+    Strip,
+}
+
+impl RenameAt {
+    fn tag(self) -> &'static str {
+        match self {
+            RenameAt::Pill => "pill",
+            RenameAt::Roster => "roster",
+            RenameAt::Strip => "strip",
+        }
+    }
+
+    fn from_tag(t: &str) -> RenameAt {
+        match t {
+            "roster" => RenameAt::Roster,
+            "strip" => RenameAt::Strip,
+            _ => RenameAt::Pill,
+        }
+    }
+}
+
 pub struct Rename {
     pub sid: String,
+    pub origin: RenameAt,
     pub input: Entity<TextareaState>,
     _sub: Subscription,
 }
@@ -115,6 +143,11 @@ impl Workspace {
     // ── session menu (SESS-006) ──────────────────────────────────────────────
 
     pub(crate) fn open_session_menu(&mut self, sid: String, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_session_menu_at(sid, at, RenameAt::Pill, window, cx);
+    }
+
+    /// The session menu opened from `origin` (its Rename edits there).
+    pub(crate) fn open_session_menu_at(&mut self, sid: String, at: Point<Pixels>, origin: RenameAt, window: &mut Window, cx: &mut Context<Self>) {
         let busy = self.chrome.busy.contains_key(&sid);
         let items = vec![
             MenuItem::action("rename", "Rename").icon("pencil"),
@@ -123,19 +156,26 @@ impl Workspace {
             MenuItem::Separator,
             MenuItem::action("delete", "Delete Session").icon("trash"),
         ];
-        self.chrome.menu = Some(OpenMenu::new(items, at, sid, window, cx, |this: &mut Self, sid, ev, window, cx| {
+        let tag = format!("{}:{sid}", origin.tag());
+        self.chrome.menu = Some(OpenMenu::new(items, at, tag, window, cx, |this: &mut Self, tag, ev, window, cx| {
             this.chrome.menu = None;
             if let MenuEvent::Chose(id) = ev {
-                this.session_menu_action(sid.to_string(), id, window, cx);
+                let (origin, sid) = tag.split_once(':').unwrap_or(("pill", tag));
+                this.session_menu_action_at(sid.to_string(), id, RenameAt::from_tag(origin), window, cx);
             }
             cx.notify();
         }));
         cx.notify();
     }
 
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub(crate) fn session_menu_action(&mut self, sid: String, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session_menu_action_at(sid, id, RenameAt::Pill, window, cx);
+    }
+
+    pub(crate) fn session_menu_action_at(&mut self, sid: String, id: &str, origin: RenameAt, window: &mut Window, cx: &mut Context<Self>) {
         match id {
-            "rename" => self.start_rename(sid, window, cx),
+            "rename" => self.start_rename_at(sid, origin, window, cx),
             "regenerate" => self.regenerate_title(sid, cx),
             "restart" => self.restart_session(sid, cx),
             "delete" => {
@@ -155,7 +195,12 @@ impl Workspace {
 
     // ── SESS-007: inline rename in the pill ──────────────────────────────────
 
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub(crate) fn start_rename(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.start_rename_at(sid, RenameAt::Pill, window, cx);
+    }
+
+    pub(crate) fn start_rename_at(&mut self, sid: String, origin: RenameAt, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.sessions.iter().find(|m| m.id == sid).map(|m| m.name.clone()).unwrap_or_default();
         let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 1));
         input.update(cx, |s, cx| {
@@ -169,7 +214,7 @@ impl Workspace {
                 this.commit_rename(true, cx);
             }
         });
-        self.chrome.renaming = Some(Rename { sid, input, _sub: sub });
+        self.chrome.renaming = Some(Rename { sid, origin, input, _sub: sub });
         cx.notify();
     }
 
@@ -275,61 +320,66 @@ impl Workspace {
 
     // ── rendering ────────────────────────────────────────────────────────────
 
-    /// WIN-005/006: the session pill and its "More actions" button.
-    pub(crate) fn render_title_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// WIN-004 / WIN-005 / WIN-006: the session pill (dot, host › project ›
+    /// avatar, character name and title, status, chevron), the roster toggle
+    /// (WIN-007) and "More actions"; "Agent Studio" with no session on screen.
+    pub(crate) fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let toggle = self.render_roster_toggle(cx);
         let Some(m) = self.selected_meta_pub().cloned() else {
             return div()
                 .flex()
                 .items_center()
-                .px_5()
-                .py_2()
+                .px_4()
+                .py(px(6.))
+                .min_h(px(39.))
                 .border_b_1()
                 .border_color(rgb(SURFACE))
-                .text_color(rgb(DIM))
-                .child("Agent Studio")
+                .child(div().flex_1())
+                .child(div().text_color(rgb(DIM)).child("Agent Studio"))
+                .child(div().flex_1().flex().justify_end().child(toggle))
                 .into_any_element();
         };
         let busy = self.chrome.busy.get(&m.id).copied();
         let now = studio_core::session::now_ms();
-        // "done" / "seen exited" are needs-you state (Phase 2): not tracked yet.
-        let status = pill_status(&m, false, busy, now);
-        let lane = lane_of(&m, false, true);
+        let done = self.roster.attention.is_done(&m.id);
+        let status = pill_status(&m, done, busy, now);
+        let lane = self.roster.attention.lane(&m);
         let dot = match lane {
-            Lane::Needs => ORANGE,
-            Lane::Running => ACCENT,
-            Lane::Scheduled => YELLOW,
+            Lane::Needs => LANE_NEEDS,
+            Lane::Running => LANE_RUNNING,
+            Lane::Scheduled => LANE_SCHEDULED,
             Lane::Idle => FAINT,
         };
         let status_color = match status.cls {
-            "needs" => ORANGE,
-            "running" => ACCENT,
-            "scheduled" => YELLOW,
+            "needs" => mix(LANE_NEEDS, TEXT, 0.72),
+            "running" => mix(LANE_RUNNING, TEXT, 0.85),
+            "scheduled" => mix(LANE_SCHEDULED, TEXT, 0.8),
             _ => DIM,
         };
+        let character = self.roster.chars.session_character(&m.id);
+        let shown = studio_core::characters::display_title(&character.name, &m.name);
         let sid = m.id.clone();
         let sid2 = m.id.clone();
         let title: AnyElement = match &self.chrome.renaming {
-            Some(r) if r.sid == m.id => div()
-                .key_context("Rename")
-                .capture_action(cx.listener(|this, _: &Enter, _, cx| {
-                    cx.stop_propagation();
-                    this.commit_rename(true, cx);
-                }))
-                .capture_action(cx.listener(|this, _: &Escape, _, cx| {
-                    cx.stop_propagation();
-                    this.commit_rename(false, cx);
-                }))
-                .w(px(240.))
-                .px_1()
-                .rounded_sm()
-                .bg(rgb(BG))
-                .border_1()
-                .border_color(rgb(ACCENT))
-                .child(Textarea::new(&r.input).appearance(false))
+            Some(r) if r.sid == m.id && r.origin == RenameAt::Pill => rename_field(r, px(240.), cx),
+            _ => div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .when(!shown.name.is_empty(), |d| {
+                    d.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(rgb(DIM)).child(shown.name.clone()))
+                        .child(div().flex_none().text_color(rgb(FAINT)).child("·"))
+                })
+                .child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).truncate().child(crate::roster::title_text(&shown.title, window)))
                 .into_any_element(),
-            _ => div().font_weight(FontWeight::SEMIBOLD).truncate().child(m.name.clone()).into_any_element(),
         };
-        let tip = format!("{}\n{} — switch session (Ctrl+E)", m.name, m.cwd);
+        let mut tip = String::new();
+        if !character.named().is_empty() {
+            tip += &format!("{}\n", character.title());
+        }
+        tip += &format!("{}\n{} — switch session (Ctrl+E)", m.name, m.cwd);
+        let frame = self.roster.frame_for(&m.id, None);
         let pill = div()
             .id("session-pill")
             .flex()
@@ -351,6 +401,7 @@ impl Workspace {
                 host_label(m.host.as_deref()),
                 project_label(&m.cwd)
             )))
+            .child(ui::avatar::avatar(character.animal(), 18., frame, false))
             .child(title)
             .child(div().flex_none().text_size(px(11.5)).text_color(rgb(status_color)).child(status.text.clone()))
             .child(icon("chevron-down", px(12.), rgb(FAINT)))
@@ -387,7 +438,7 @@ impl Workspace {
             .border_color(rgb(SURFACE))
             .child(div().flex_1())
             .child(pill)
-            .child(div().flex_1().flex().justify_end().child(more))
+            .child(div().flex_1().flex().justify_end().items_center().gap_1().child(toggle).child(more))
             .into_any_element()
     }
 
@@ -659,6 +710,28 @@ impl Workspace {
     pub(crate) fn render_menu(&self) -> Option<AnyElement> {
         self.chrome.menu.as_ref().map(|m| m.render())
     }
+}
+
+/// SESS-007: the inline rename field (Enter / blur commit, Escape cancels).
+pub(crate) fn rename_field(r: &Rename, width: Pixels, cx: &mut Context<Workspace>) -> AnyElement {
+    div()
+        .key_context("Rename")
+        .capture_action(cx.listener(|this, _: &Enter, _, cx| {
+            cx.stop_propagation();
+            this.commit_rename(true, cx);
+        }))
+        .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+            cx.stop_propagation();
+            this.commit_rename(false, cx);
+        }))
+        .w(width)
+        .px_1()
+        .rounded_sm()
+        .bg(rgb(BG))
+        .border_1()
+        .border_color(rgb(ACCENT))
+        .child(Textarea::new(&r.input).appearance(false))
+        .into_any_element()
 }
 
 /// A plain text tooltip.

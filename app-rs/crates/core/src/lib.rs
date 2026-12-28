@@ -16,6 +16,7 @@ pub mod html;
 pub mod markdown;
 pub mod media;
 pub mod models;
+pub mod motion;
 pub mod new_session;
 pub mod overlay;
 pub mod recent;

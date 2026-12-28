@@ -15,7 +15,7 @@ use gpui::{
 };
 
 impl P {
-    fn dispatch(&self, cx: &mut AsyncApp, ev: PlatformInput) {
+    pub(super) fn dispatch(&self, cx: &mut AsyncApp, ev: PlatformInput) {
         cx.update(|cx| {
             let _ = self.w.update(cx, |_, window, cx| {
                 window.dispatch_event(ev, cx);
@@ -23,7 +23,7 @@ impl P {
         });
     }
 
-    fn mouse_move(&self, cx: &mut AsyncApp, at: Point<Pixels>, pressed: Option<MouseButton>) {
+    pub(super) fn mouse_move(&self, cx: &mut AsyncApp, at: Point<Pixels>, pressed: Option<MouseButton>) {
         self.dispatch(
             cx,
             PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: pressed, modifiers: Modifiers::default() }),
@@ -41,7 +41,7 @@ impl P {
         self.wait(cx, 8).await;
     }
 
-    fn click_at(&self, cx: &mut AsyncApp, at: Point<Pixels>) {
+    pub(super) fn click_at(&self, cx: &mut AsyncApp, at: Point<Pixels>) {
         let m = Modifiers::default();
         self.mouse_move(cx, at, None);
         self.dispatch(

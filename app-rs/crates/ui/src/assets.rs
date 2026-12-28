@@ -1,7 +1,10 @@
 //! Embedded assets: a small set of Lucide icons (ISC licence, `assets/icons/LICENSE`;
 //! the same icons the Electron app draws through lucide-react), served at
 //! `icons/<name>.svg`. gpui-component's controls (checkbox tick, chevrons) ask
-//! for the same paths, so they render too.
+//! for the same paths, so they render too. The 54 kawaii animal faces of the
+//! characters (CHAR-001; Vecteezy Free License, `assets/animals/CREDITS.md`,
+//! the same PNGs as the Electron app's `src/renderer/src/assets/animals`) are
+//! served at `animals/<name>.png`.
 
 use gpui::{svg, AssetSource, Hsla, Pixels, SharedString, Styled, Svg};
 use std::borrow::Cow;
@@ -54,12 +57,86 @@ icons!(
     "triangle-alert",
     "wrench",
     "x",
+    "panel-right",
+    "square-kanban",
+    "arrow-up",
 );
+
+macro_rules! animals {
+    ($($name:literal),* $(,)?) => {
+        const ANIMAL_PNGS: &[(&str, &[u8])] = &[$(($name, include_bytes!(concat!("../assets/animals/", $name, ".png")))),*];
+    };
+}
+
+animals!(
+    "horse",
+    "cow",
+    "duck",
+    "chicken",
+    "hippo",
+    "bear",
+    "alpaca",
+    "frog",
+    "lion",
+    "chick",
+    "fox",
+    "raccoon",
+    "sheep",
+    "zebra",
+    "hamster",
+    "pig",
+    "penguin",
+    "polar-bear",
+    "giraffe",
+    "rhino",
+    "meerkat",
+    "yak",
+    "monkey",
+    "llama",
+    "bat",
+    "eagle",
+    "panda",
+    "capybara",
+    "bison",
+    "beaver",
+    "squirrel",
+    "otter",
+    "sunflower-lion",
+    "parrot",
+    "red-squirrel",
+    "elephant",
+    "deer",
+    "moose",
+    "koala",
+    "fennec",
+    "leopard",
+    "owl",
+    "serval",
+    "sloth",
+    "turkey",
+    "crocodile",
+    "turtle",
+    "alligator",
+    "rabbit",
+    "mouse",
+    "mandrill",
+    "orangutan",
+    "ostrich",
+    "peacock",
+);
+
+/// The asset path of an animal's face (`animals/<name>.png`).
+pub fn animal_path(name: &str) -> SharedString {
+    SharedString::from(format!("animals/{name}.png"))
+}
 
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(n) = path.strip_prefix("animals/").and_then(|p| p.strip_suffix(".png")) {
+            return Ok(ANIMAL_PNGS.iter().find(|(k, _)| *k == n).map(|(_, b)| Cow::Borrowed(*b)));
+        }
         let name = path.strip_prefix("icons/").and_then(|p| p.strip_suffix(".svg"));
         Ok(name.and_then(|n| ICONS.iter().find(|(k, _)| *k == n)).map(|(_, b)| Cow::Borrowed(*b)))
     }
@@ -97,5 +174,14 @@ mod tests {
             assert!(has_icon(studio_core::cards::tool_meta(Some(kind)).icon), "{kind}");
         }
         assert!(Assets.load("icons/nope.svg").unwrap().is_none());
+    }
+
+    #[test]
+    fn every_character_face_is_embedded() {
+        assert_eq!(ANIMAL_PNGS.len(), studio_core::characters::ANIMALS.len());
+        for a in studio_core::characters::ANIMALS {
+            let png = Assets.load(&animal_path(a)).unwrap().unwrap_or_else(|| panic!("{a}"));
+            assert_eq!(&png[1..4], b"PNG", "{a}");
+        }
     }
 }

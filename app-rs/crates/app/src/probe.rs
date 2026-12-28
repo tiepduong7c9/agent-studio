@@ -6,6 +6,7 @@
 
 mod load;
 mod m5;
+mod roster;
 mod stress;
 
 use crate::composer::Composer;
@@ -136,6 +137,8 @@ pub fn run(cx: &mut App) {
             stress::steps(&mut p, cx).await;
         } else if which == "load" {
             load::steps(&mut p, cx).await;
+        } else if which == "roster" {
+            roster::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {
