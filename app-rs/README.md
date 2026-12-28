@@ -192,6 +192,7 @@ AGENT_STUDIO_PROBE=cards ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 
 AGENT_STUDIO_PROBE=media ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
 AGENT_STUDIO_PROBE=m5 ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # M5: 55 checks, incl. killing the daemon
 AGENT_STUDIO_PROBE=stress ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-gpui --sandbox 2>&1 | grep probe   # no --demo; see "Session load"
 ```
 
 **Probes need the `screenshot` feature**: build with
@@ -264,6 +265,75 @@ delete the folder by hand.
 For comparison the installed Electron app was at ~1.45 GB RSS over 12
 processes at the time — not like for like (it had many real sessions, panels
 and webviews open), but the order of magnitude is the point.
+
+## Session load
+
+Every session open logs two lines (stderr; the app log when launched from the
+`.app`) — paste them into a report:
+
+```text
+[load] 6HGkZyNx replay · 4,605 events 20.1 MB → 2,555 rows · snapshot 79 ms (engine 79 ms, transfer 0.0 ms, 207 B, decode 0.0 ms) · replay +254 ms…+711 ms · ui behind ≤ 5.5 ms · app 65 ms (model 9, rows 55: markdown 11 cards 11 rest 33, other 1)
+[load] 6HGkZyNx first paint +268 ms · settled +725 ms · highlight 22 blocks 15 ms · 2 images · files 0.5 ms
+```
+
+- `replay` / `snapshot`: how the history came. A session the engine has in
+  memory comes in the `snapshot` reply. A **suspended** one (after a daemon
+  restart, or 2 h idle and detached) is resumed by the `snapshot` call: the
+  reply is empty (`loading`) and the adapter replays the whole conversation as
+  live events — this is the slow first open. Events, bytes received on the
+  socket during the open, rows.
+- `snapshot …`: request → reply: `engine` until its first bytes (on a
+  suspended session that includes starting the adapter), `transfer` until the
+  last, its size, wire + JSON `decode` (off the UI thread).
+- `replay +a…+b`: when the first and last replayed events reached the socket,
+  from the click — **engine and adapter time**, the same for the Electron app.
+- `ui behind`: the most an event waited between the socket and the UI thread.
+- `app`: UI-thread time for the open — thread model, rows (markdown + file
+  links, tool cards, the rest), other.
+- `first paint` / `settled`: first frame with rows; first frame after the load
+  with no visible code block or image still pending. `files`: linking paths
+  once the project index arrives (`[load] file links (index after the load)`
+  if it comes later).
+
+Repro and regression check (sandbox only): `AGENT_STUDIO_DEMO=resume` seeds a
+long session before the app connects (`demo-big`, `AGENT_STUDIO_DEMO_ROUNDS`
+rounds, default 500 ≈ 4,600 events / 20 MB / 2,555 rows, a 130 KB output every
+25th round, a project with ~3,000 files) and stops the daemon, so opening it
+takes the resume + replay path. `AGENT_STUDIO_PROBE=load` opens it, checks the
+items equal a fresh build from the engine's history, select-all, following the
+end, a re-open from the snapshot and streaming afterwards, and in a **release**
+build judges the app's share against budgets (debug prints them as INFO):
+
+```bash
+cargo build --release --features screenshot
+AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-gpui --sandbox 2>&1 | grep -E "probe|\[load\]"
+```
+
+Release, Apple Silicon, 500 rounds (2026-12-28):
+
+| | before | after | budget |
+|---|---|---|---|
+| replay: app UI time | 1.10 s | 62–66 ms | 250 ms |
+| replay: UI behind the socket | 1.01 s | 6–23 ms | 250 ms |
+| replay: last event → settled | ~1.0 s | 14–57 ms | 300 ms |
+| snapshot re-open: app UI time | 28 ms | 27–30 ms | 150 ms |
+| snapshot re-open: reply → settled | (path unchanged) | 55–68 ms | 300 ms |
+| engine: replay window (not judged) | 0.45–0.6 s | same | — |
+
+2,000 rounds (18,405 events, 10,205 rows): app 7.44 s → 0.15–0.36 s, settled
++9.3 s → +2.3–2.6 s (the engine's replay ends at ~+2.2 s). The fixes: the UI
+loop drains the channel and applies a run of events as one batch (one composed
+delta, one row rebuild, one frame — it was one update per event); the
+working-row check looks at the tail rows only (it walked every row per update);
+the file-link basename index is built once per project index on the worker
+(it was rebuilt over up to 20,000 files on every update, also while
+streaming); on-disk path checks are cached per index.
+
+The wall-clock checks (`behind`, `tail`) are not judged when the main thread
+went unscheduled for seconds while the app's own UI time stayed in budget:
+macOS occasionally leaves the (background) probe window's main thread
+unscheduled for ~5–10 s, with or without these changes; the probe prints an
+INFO line then. The app UI time is the budget that guards the code.
 
 ## Tests
 

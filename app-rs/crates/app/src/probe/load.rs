@@ -21,20 +21,23 @@ use gpui::AsyncApp;
 use std::time::Duration;
 use studio_core::thread::build_thread;
 
-/// Release-build budgets for the 500-round resume demo (see README
-/// "Session load"): measured on an M-series MacBook with ~3× headroom.
-const REPLAY_APP: Duration = Duration::from_millis(400);
-const REPLAY_TAIL: Duration = Duration::from_millis(400);
+/// Release-build budgets for the 500-round resume demo (README "Session
+/// load"), Apple Silicon MacBook, 2026-12-28. Measured after the fix: replay
+/// app 62–66 ms, tail 14–57 ms, behind 6–23 ms; snapshot app 27–30 ms, tail
+/// 55–68 ms. Before (one update per event, basename index per update): replay
+/// app 1.10 s, behind 1.01 s, tail ~1.0 s — far over these.
+const REPLAY_APP: Duration = Duration::from_millis(250);
+const REPLAY_TAIL: Duration = Duration::from_millis(300);
 const REPLAY_BEHIND: Duration = Duration::from_millis(250);
-const SNAPSHOT_APP: Duration = Duration::from_millis(300);
-const SNAPSHOT_TAIL: Duration = Duration::from_millis(400);
+const SNAPSHOT_APP: Duration = Duration::from_millis(150);
+const SNAPSHOT_TAIL: Duration = Duration::from_millis(300);
 /// A wait for the UI thread this long is the OS not scheduling it (see `latency`).
 const UNSCHEDULED: Duration = Duration::from_secs(2);
 /// The engine's history cap (ENGINE-PROTOCOL §5.2).
 const HISTORY_CAP: usize = 5000;
 
 impl P {
-    /// Wait (up to `secs`) for the open started after `before` to finish.
+    /// Wait (up to `secs`) for the open just started to finish.
     async fn load_done(&mut self, cx: &mut AsyncApp, what: &str, secs: u64) -> Option<LoadSummary> {
         let tv = cx.update(|cx| self.ws.read(cx).probe_thread_view());
         for _ in 0..secs * 10 {
