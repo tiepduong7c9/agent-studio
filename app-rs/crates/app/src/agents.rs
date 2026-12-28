@@ -1105,7 +1105,13 @@ impl Render for CharactersDialog {
                 )
                 .when(r.count > 0, |d| {
                     d.child(
-                        div().px(px(6.)).rounded(px(8.)).bg(rgb(BG())).text_size(px(10.5)).text_color(rgb(DIM())).child(r.count.to_string()),
+                        div()
+                            .px(px(6.))
+                            .rounded(px(8.))
+                            .bg(rgb(BG()))
+                            .text_size(px(10.5))
+                            .text_color(rgb(DIM()))
+                            .child(r.count.to_string()),
                     )
                 })
                 .on_click(cx.listener(move |this, _, window, cx| this.select(id.clone(), window, cx)))
@@ -1120,10 +1126,9 @@ impl Render for CharactersDialog {
         for (r, c) in v.rows.iter().skip(1).zip(self.store.characters.clone()) {
             list = list.child(row(r, &c, cx));
         }
-        list =
-            list.child(div().mt_2().child(
-                button("char-new", "+ New character", DIM()).on_click(cx.listener(|this, _, window, cx| this.new_character(window, cx))),
-            ));
+        list = list.child(div().mt_2().child(
+            button("char-new", "+ New character", DIM()).on_click(cx.listener(|this, _, window, cx| this.new_character(window, cx))),
+        ));
         let mut editor = div()
             .flex_1()
             .min_w_0()

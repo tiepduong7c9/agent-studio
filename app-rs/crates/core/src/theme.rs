@@ -50,11 +50,7 @@ fn trunc(v: f64) -> f64 {
 
 fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     // `Math.min(hi, Math.max(lo, v))` (NaN stays NaN, as in JS).
-    if v.is_nan() {
-        v
-    } else {
-        v.max(lo).min(hi)
-    }
+    v.clamp(lo, hi)
 }
 
 /// `RGBA`: channels 0…255 (truncated), alpha rounded to 3 places.
@@ -229,7 +225,7 @@ impl Color {
     }
 
     pub fn mix(&self, o: &Color, factor: f64) -> Color {
-        let n = factor.max(0.0).min(1.0);
+        let n = factor.clamp(0.0, 1.0);
         let (a, b) = (self.rgba, o.rgba);
         let m = |x: f64, y: f64| x + (y - x) * n;
         Color::from_rgba(Rgba::new(m(a.r as f64, b.r as f64), m(a.g as f64, b.g as f64), m(a.b as f64, b.b as f64), m(a.a, b.a)))
@@ -307,7 +303,8 @@ fn js_fixed2(x: f64) -> String {
     let s = format!("{:.30}", x.abs());
     let (int, frac) = s.split_once('.').unwrap_or((&s, ""));
     let digits: Vec<u32> = frac.chars().filter_map(|c| c.to_digit(10)).collect();
-    let mut n: u64 = int.parse::<u64>().unwrap_or(0) * 100 + (digits.first().copied().unwrap_or(0) * 10 + digits.get(1).copied().unwrap_or(0)) as u64;
+    let mut n: u64 =
+        int.parse::<u64>().unwrap_or(0) * 100 + (digits.first().copied().unwrap_or(0) * 10 + digits.get(1).copied().unwrap_or(0)) as u64;
     if digits.get(2).copied().unwrap_or(0) >= 5 {
         n += 1;
     }
@@ -391,8 +388,15 @@ impl ColorValue {
                     Some(1) => Transform::Lighten(val("value"), num("factor")),
                     Some(2) => Transform::Transparent(val("value"), num("factor")),
                     Some(3) => Transform::Opaque(val("value"), val("background")),
-                    Some(4) => Transform::OneOf(o.get("values").and_then(Value::as_array).map(|a| a.iter().map(ColorValue::parse).collect()).unwrap_or_default()),
-                    Some(5) => Transform::LessProminent { value: val("value"), background: val("background"), factor: num("factor"), transparency: num("transparency") },
+                    Some(4) => Transform::OneOf(
+                        o.get("values").and_then(Value::as_array).map(|a| a.iter().map(ColorValue::parse).collect()).unwrap_or_default(),
+                    ),
+                    Some(5) => Transform::LessProminent {
+                        value: val("value"),
+                        background: val("background"),
+                        factor: num("factor"),
+                        transparency: num("transparency"),
+                    },
                     Some(6) => Transform::IfDefinedThenElse {
                         if_id: o.get("if").and_then(Value::as_str).unwrap_or_default().to_string(),
                         then: val("then"),

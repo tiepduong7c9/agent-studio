@@ -89,6 +89,7 @@ dependencies = [
  "gpui_platform",
  "host",
  "image",
+ "log",
  "serde_json",
  "studio_core",
  "ui",

@@ -297,6 +297,27 @@ fn bind_nav_keys(cx: &mut App) {
     cx.bind_keys(keys);
 }
 
+/// gpui and its platform crates report through `log`: warnings and errors,
+/// plus the system notifications' info lines (authorisation denied, not in an
+/// app bundle), go to stderr (app.log when bundled).
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn || (m.level() <= log::Level::Info && m.target().contains("system_notifications"))
+    }
+
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("[{}] {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static LOGGER: StderrLog = StderrLog;
+
 /// Launched from Finder, stderr goes nowhere. Inside an `.app` bundle without a
 /// terminal, append it to `~/Library/Logs/Agent Studio GPUI/app.log` (one
 /// previous generation kept as `app.log.1` past 5 MB), for problem reports.
@@ -363,6 +384,9 @@ fn main() {
     let t0 = Instant::now();
     #[cfg(unix)]
     log_to_file_when_bundled();
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     // Finder adds `-psn_…` on old macOS versions; ignore anything unknown anyway.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--bench") {

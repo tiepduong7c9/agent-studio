@@ -594,9 +594,12 @@ impl Workspace {
                     .child(div().text_size(px(12.5)).child(a.detail))
                     .child(div().text_size(px(11.5)).text_color(rgb(DIM())).child(a.credits))
                     .when_some(source.clone(), |d, s| d.child(div().text_size(px(11.)).text_color(rgb(FAINT())).child(s)))
-                    .child(div().flex().justify_end().child(
-                        crate::workspace::button("dlg-ok", "OK", ACCENT()).on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
-                    ))
+                    .child(
+                        div().flex().justify_end().child(
+                            crate::workspace::button("dlg-ok", "OK", ACCENT())
+                                .on_click(cx.listener(|this, _, w, cx| this.dialog_cancel(w, cx))),
+                        ),
+                    )
                     .into_any_element()
             }
             Dialog::Details { title, text } => div()

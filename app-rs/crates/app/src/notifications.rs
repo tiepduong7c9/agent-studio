@@ -55,6 +55,29 @@ impl NotifyCtl {
     }
 }
 
+/// `AGENT_STUDIO_NOTIFY_SELFTEST=1`: post one notification 3 s after start,
+/// whatever the focus (checking a real install: does the OS show it, does a
+/// click come back). Clicking it opens nothing; it is logged.
+pub fn self_test(cx: &mut Context<Workspace>) {
+    if std::env::var_os("AGENT_STUDIO_NOTIFY_SELFTEST").is_none() {
+        return;
+    }
+    cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+        let _ = this.update(cx, |ws, cx| {
+            let n = Note {
+                sid: "self-test".into(),
+                kind: studio_core::notify::Kind::Done,
+                title: "Agent Studio GPUI — notification test".into(),
+                body: "Notifications work: tiếng Việt – ⌘ 🚀".into(),
+            };
+            ws.post_notification(n, cx);
+            eprintln!("[notify] self-test posted (system: {})", ws.notify.system);
+        });
+    })
+    .detach();
+}
+
 /// Route notification clicks to the workspace (NOTIF-003). gpui keeps one
 /// handler per app.
 pub fn register_click_handler(ws: gpui::WeakEntity<Workspace>, window: AnyWindowHandle, cx: &mut App) {
@@ -76,7 +99,7 @@ impl Workspace {
         }
     }
 
-    fn post_notification(&mut self, n: Note, cx: &mut Context<Self>) {
+    pub(crate) fn post_notification(&mut self, n: Note, cx: &mut Context<Self>) {
         let tag = self.notify.outstanding.post(&n.sid);
         if self.notify.system {
             cx.show_system_notification(SystemNotification {
@@ -110,6 +133,7 @@ impl Workspace {
     /// NOTIF-003 / NAV-017: a click dismisses them all, brings the window
     /// back (restored if minimized, focused) and opens that session.
     pub(crate) fn notification_clicked(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
+        eprintln!("[notify] clicked {tag}");
         let (tags, sid) = self.notify.outstanding.click(tag);
         self.take_down(tags, cx);
         cx.activate(true);

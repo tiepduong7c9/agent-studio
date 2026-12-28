@@ -91,7 +91,14 @@ impl Render for SessionSwitcher {
                 .child(ui::avatar::still(c.animal(), 18.))
                 .when(!d.name.is_empty(), |el| {
                     el.child(
-                        div().flex_none().px(px(6.)).rounded_sm().bg(rgb(BG())).text_size(px(11.)).text_color(rgb(DIM())).child(d.name.clone()),
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .rounded_sm()
+                            .bg(rgb(BG()))
+                            .text_size(px(11.))
+                            .text_color(rgb(DIM()))
+                            .child(d.name.clone()),
                     )
                 })
                 .child(highlighted(&d.title, &pos).flex_none().max_w(px(330.)).overflow_hidden())
@@ -157,7 +164,15 @@ impl Render for SessionSwitcher {
             .shadow_lg()
             .text_size(px(13.))
             .child(
-                div().mx_2().mt_2().mb_1().px_2().py_1().rounded_md().bg(rgb(SURFACE())).child(Textarea::new(&self.input).appearance(false)),
+                div()
+                    .mx_2()
+                    .mt_2()
+                    .mb_1()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(rgb(SURFACE()))
+                    .child(Textarea::new(&self.input).appearance(false)),
             )
             .child(match m.status {
                 Some(t) => div().px_3().py_2().text_color(rgb(DIM())).child(t).into_any_element(),

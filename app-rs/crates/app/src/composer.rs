@@ -693,14 +693,9 @@ impl Composer {
                 let matches = self.resume_matches(text).unwrap_or_default();
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
                 let mut el = frame("resume-picker").child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .px_2()
-                        .py_1()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Resume a conversation")
-                        .child(div().text_color(rgb(FAINT())).font_weight(FontWeight::NORMAL).child("↑↓ choose · Enter resume · Esc close")),
+                    div().flex().justify_between().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child("Resume a conversation").child(
+                        div().text_color(rgb(FAINT())).font_weight(FontWeight::NORMAL).child("↑↓ choose · Enter resume · Esc close"),
+                    ),
                 );
                 el = match &p.list {
                     None => el.child(div().px_2().py_1().text_color(rgb(DIM())).child("Loading conversations…")),

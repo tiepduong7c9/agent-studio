@@ -78,7 +78,9 @@ fn theme_fixture() {
             )
         }
         "themeFor" => info(t.theme_for(a[0].as_str())),
-        "availableThemes" => Value::Array(t.available().iter().map(|i| json!({ "id": i.id, "label": i.label, "type": i.scheme.as_str() })).collect()),
+        "availableThemes" => {
+            Value::Array(t.available().iter().map(|i| json!({ "id": i.id, "label": i.label, "type": i.scheme.as_str() })).collect())
+        }
         "color" => {
             let op = a[0].as_str().unwrap();
             let c = Color::from_hex(a[1].as_str().unwrap());
@@ -129,7 +131,8 @@ fn notifications_fixture() {
             // The fixture names notifications; the Rust tags are generated.
             let mut tag_of: HashMap<String, String> = HashMap::new();
             let mut name_of: HashMap<String, String> = HashMap::new();
-            let names = |tags: Vec<String>, name_of: &HashMap<String, String>| -> Vec<String> { tags.iter().map(|t| name_of[t].clone()).collect() };
+            let names =
+                |tags: Vec<String>, name_of: &HashMap<String, String>| -> Vec<String> { tags.iter().map(|t| name_of[t].clone()).collect() };
             Value::Array(
                 a[0].as_array()
                     .unwrap()

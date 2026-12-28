@@ -90,8 +90,11 @@ impl Workspace {
     pub(crate) fn open_theme_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.theme.manifest().id.clone();
         let system = self.theme.is_system();
-        let mut items: Vec<MenuItem> =
-            builtin().available().into_iter().map(|t| MenuItem::action(t.id.clone(), t.label).checked(!system && t.id == current)).collect();
+        let mut items: Vec<MenuItem> = builtin()
+            .available()
+            .into_iter()
+            .map(|t| MenuItem::action(t.id.clone(), t.label).checked(!system && t.id == current))
+            .collect();
         items.push(MenuItem::Separator);
         items.push(MenuItem::action(SYSTEM_ID, "System (Light / Dark Modern)").checked(system));
         self.chrome.menu = Some(OpenMenu::new(items, at, "theme", window, cx, |this: &mut Self, _, ev, _, cx| {

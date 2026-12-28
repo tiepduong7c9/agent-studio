@@ -124,7 +124,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     p.expect(cx, "THEME-001 gpui-component (composer, inputs) is in dark mode", |_, cx| gpui_component::Theme::global(cx).is_dark());
 
-    let account = p.bg(cx, |c| c.create_account(ACCOUNT)).await;
+    let account = p.bg(cx, |c| c.create_account(ACCOUNT).map_err(|e| e.message)).await;
     let Ok(account) = account else {
         p.check("sandbox account for the sign-in screenshots", false, &format!("{account:?}"));
         return;
@@ -135,7 +135,8 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let clicked = p.click_hit(cx, "theme-button", false).await;
     p.check("THEME-001 the sun/moon button is painted in the activity bar and takes a click", clicked, "not painted");
     p.until(cx, "THEME-001 the menu lists Light Modern, Dark Modern ✓, —, System", |p, cx| {
-        p.theme_menu(cx).as_deref() == Some(&["Light Modern".to_string(), "Dark Modern ✓".into(), "—".into(), "System (Light / Dark Modern)".into()][..])
+        p.theme_menu(cx).as_deref()
+            == Some(&["Light Modern".to_string(), "Dark Modern ✓".into(), "—".into(), "System (Light / Dark Modern)".into()][..])
     })
     .await;
     p.shot(cx, "p2-m6-dark-theme-menu.png").await;
@@ -153,8 +154,10 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     p.expect(cx, "THEME-001 the menu closed", |p, cx| p.theme_menu(cx).is_none());
     let _ = p.click_hit(cx, "theme-button", false).await;
-    p.until(cx, "THEME-001 reopened: ✓ on Light Modern", |p, cx| p.theme_menu(cx).is_some_and(|l| l.first().map(String::as_str) == Some("Light Modern ✓")))
-        .await;
+    p.until(cx, "THEME-001 reopened: ✓ on Light Modern", |p, cx| {
+        p.theme_menu(cx).is_some_and(|l| l.first().map(String::as_str) == Some("Light Modern ✓"))
+    })
+    .await;
     p.shot(cx, "p2-m6-light-theme-menu.png").await;
     p.key(cx, "escape");
     p.ws_do(cx, |ws, _, cx| {
@@ -171,7 +174,8 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "System + OS light → Light Modern", |p, _| p.theme_id() == "light-modern");
     p.expect(cx, "System is stored as \"system\" and read back on start", |p, cx| {
         let dir = p.ws.read(cx).import.data_dir.clone();
-        p.stored_theme(cx).as_deref() == Some("system") && crate::theme_ctl::ThemeCtl::load(dir.as_deref(), true).manifest().id == "dark-modern"
+        p.stored_theme(cx).as_deref() == Some("system")
+            && crate::theme_ctl::ThemeCtl::load(dir.as_deref(), true).manifest().id == "dark-modern"
     });
     p.ws_do(cx, |ws, _, cx| ws.choose_theme("dark-modern", cx));
     p.ws_do(cx, |ws, _, cx| ws.theme_on_appearance(WindowAppearance::Light, cx));
@@ -187,7 +191,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     // ── NOTIF-001…005 / SESS-014 ────────────────────────────────────────────
     p.expect(cx, "the sandbox never reaches the OS (notifications and badge recorded only)", |p, cx| !p.ws.read(cx).notify.system);
     let cwd = cx.update(|cx| p.ws.read(cx).sessions.first().map(|m| m.cwd.clone())).unwrap_or_default();
-    let made = p.bg(cx, move |c| c.create_session(&cwd, Some(VI)).map(|m| m.id)).await;
+    let made = p.bg(cx, move |c| c.create_session(&cwd, Some(VI)).map(|m| m.id).map_err(|e| e.message)).await;
     let Ok(sid) = made else {
         p.check("a Vietnamese-named session", false, &format!("{made:?}"));
         return;
@@ -199,23 +203,25 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let n0 = cx.update(|cx| p.posted(cx).len());
     p.set_focus(cx, true);
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "xin chào")).await;
+    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "xin chào").ok()).await;
     // The fake adapter echoes in well under a second.
     p.wait(cx, 2000).await;
     let s1 = sid.clone();
-    p.expect(cx, "the focused turn finished", move |p, cx| p.ws.read(cx).sessions.iter().any(|m| m.id == s1 && m.claude_status.as_deref() == Some("idle")));
+    p.expect(cx, "the focused turn finished", move |p, cx| {
+        p.ws.read(cx).sessions.iter().any(|m| m.id == s1 && m.claude_status.as_deref() == Some("idle"))
+    });
     p.expect(cx, "NOTIF-001 / SESS-014 step 3: nothing while the window is focused", move |p, cx| p.posted(cx).len() == n0);
 
     p.set_focus(cx, false);
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "lần nữa – ⌘")).await;
+    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "lần nữa – ⌘").ok()).await;
     let s1 = sid.clone();
     p.until_long(cx, "NOTIF-001 unfocused: '<session name>' / 'Finished responding.' (Vietnamese title intact)", move |p, cx| {
         p.posted(cx).iter().skip(n0).any(|n| n.sid == s1 && n.title == VI && n.body == "Finished responding.")
     })
     .await;
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "permission")).await;
+    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "permission").ok()).await;
     let s1 = sid.clone();
     p.until_long(cx, "NOTIF-002 a permission prompt: 'Waiting for your input.'", move |p, cx| {
         p.posted(cx).iter().skip(n0).any(|n| n.sid == s1 && n.body == "Waiting for your input.")
@@ -264,7 +270,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     // turn — waiting → working → idle — so it may notify "done" itself.)
     p.set_focus(cx, false);
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.cancel(&s1)).await;
+    let _ = p.bg(cx, move |c| c.cancel(&s1).ok()).await;
     let s1 = sid.clone();
     p.until_long(cx, "the prompt is cancelled (idle again)", move |p, cx| {
         p.ws.read(cx).sessions.iter().any(|m| m.id == s1 && m.claude_status.as_deref() == Some("idle"))
@@ -276,7 +282,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.posted(cx).iter().skip(n0 + 2).all(|n| n.body == "Finished responding.")
     });
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "🚀 một lần nữa")).await;
+    let _ = p.bg(cx, move |c| c.prompt_text(&s1, "🚀 một lần nữa").ok()).await;
     p.until_long(cx, "another finish while away", move |p, cx| p.posted(cx).len() == n1 + 1).await;
     p.set_focus(cx, true);
     p.expect(cx, "NOTIF-004 coming back to the window dismisses every notification", |p, cx| {
@@ -302,10 +308,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     p.wait(cx, 300).await;
     let s1 = sid.clone();
-    p.expect(cx, "PREF-004 a list without the session, connection down: its pin stays", move |p, cx| p.ws.read(cx).roster.prefs.is_pinned(&s1));
+    p.expect(cx, "PREF-004 a list without the session, connection down: its pin stays", move |p, cx| {
+        p.ws.read(cx).roster.prefs.is_pinned(&s1)
+    });
     p.ws_do(cx, |ws, _, _| ws.engine_status = EngineStatus::Connected);
     let s1 = sid.clone();
-    let _ = p.bg(cx, move |c| c.kill(&s1)).await;
+    let _ = p.bg(cx, move |c| c.kill(&s1).ok()).await;
     let s1 = sid.clone();
     p.until_long(cx, "PREF-004 step 2: deleting the session (all connected) drops its pin and last-viewed time", move |p, cx| {
         let ws = p.ws.read(cx);

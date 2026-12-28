@@ -10,6 +10,8 @@
 
 #![allow(non_snake_case)]
 
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 use studio_core::theme::{builtin, Resolved, ThemeManifest};
 
@@ -157,7 +159,14 @@ static CURRENT: RwLock<Option<(Palette, &'static str)>> = RwLock::new(None);
 
 /// The current palette (Light Modern until [`set_theme`]).
 pub fn palette() -> Palette {
+    // Hot path (thousands of reads a frame): this thread's copy, refreshed
+    // only when `set_theme` bumped the generation — no lock per colour.
+    let gen = GEN.load(Ordering::Acquire);
+    if let Some(p) = CACHE.with(|c| c.get().filter(|(g, _)| *g == gen).map(|(_, p)| p)) {
+        return p;
+    }
     if let Some((p, _)) = *CURRENT.read().unwrap_or_else(|e| e.into_inner()) {
+        CACHE.with(|c| c.set(Some((gen, p))));
         return p;
     }
     let t = builtin().theme_for(None);
@@ -186,7 +195,14 @@ pub fn set_theme(m: &ThemeManifest) -> bool {
     let mut cur = CURRENT.write().unwrap_or_else(|e| e.into_inner());
     let changed = cur.map(|(old, _)| old) != Some(p);
     *cur = Some((p, leak_id(&m.id)));
+    GEN.fetch_add(1, Ordering::AcqRel);
     changed
+}
+
+static GEN: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static CACHE: Cell<Option<(u64, Palette)>> = const { Cell::new(None) };
 }
 
 pub fn BG() -> u32 {

@@ -358,6 +358,7 @@ impl Workspace {
             notify,
         };
         ws.start_import_poll(cx);
+        crate::notifications::self_test(cx);
         ws
     }
 
@@ -369,7 +370,8 @@ impl Workspace {
     /// half-dead transport never prunes.
     pub(crate) fn may_prune(&self) -> bool {
         let status = std::collections::HashMap::new();
-        let gate = studio_core::notify::PruneGate { sessions_loaded: true, saved_hosts_resolved: true, remote_hosts: &[], engine_status: &status };
+        let gate =
+            studio_core::notify::PruneGate { sessions_loaded: true, saved_hosts_resolved: true, remote_hosts: &[], engine_status: &status };
         studio_core::notify::may_prune(&gate) && self.engine_status == EngineStatus::Connected
     }
 

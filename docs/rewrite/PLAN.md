@@ -504,6 +504,17 @@ other badges (captures, links). Export / import is last, as asked.
   the full prune guard.
 - *Risks:* notification click on Linux (D-Bus actions); a notification crate (`notify-rust`
   or `mac-notification-sys`, MIT/Apache) is a new dependency — ask first.
+- **Done 2026-12-28** (`feat/app-rs-p2-m6`; `app-rs/docs/p2-m6-acceptance.md`): **no new crate,
+  no engine change.** Notifications go through gpui 0.3's own system notifications
+  (UNUserNotificationCenter on macOS inside the app bundle, the freedesktop D-Bus service on
+  Linux), the dock badge through `NSDockTile` (objc2-app-kit, already linked by gpui). The
+  theme is a port of the VS Code colour resolver (`studio_core::theme`; VS Code's registry and
+  both themes embedded from `app-rs/crates/core/data/themes.json`), applied at runtime through
+  `ui::theme`'s accessors; the activity bar's sun/moon menu adds a Rust-only "System". New
+  fixtures `theme.json` and `notifications.json` (`tests/unit/theme.mjs`, `notify.mjs`); one
+  prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (41 checks;
+  notifications are recorded, never sent, in the sandbox). The Linux launcher badge needs a
+  D-Bus crate (not added); remote hosts in the prune gate wait for Phase 3.
 
 **P2-M7 — Tags, ticket patterns, capture badges, session links, git info** (5 d)
 - *IDs:* TAG-001…TAG-006, THEME-004, LINK-001…LINK-005, GIT-011, GIT-012, SESS-006 (part:

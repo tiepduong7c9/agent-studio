@@ -327,8 +327,10 @@ impl LoginDialog {
                 let pad = cursor.1.saturating_sub(chars.len());
                 let at = chars.get(cursor.1).map_or(" ".to_string(), |c| c.to_string());
                 let after: String = chars.iter().skip(cursor.1 + 1).collect();
-                row =
-                    row.child(format!("{before}{}", " ".repeat(pad))).child(div().bg(rgb(TEXT())).text_color(rgb(BG())).child(at)).child(after);
+                row = row
+                    .child(format!("{before}{}", " ".repeat(pad)))
+                    .child(div().bg(rgb(TEXT())).text_color(rgb(BG())).child(at))
+                    .child(after);
             } else {
                 row = row.child(if text.is_empty() { " ".to_string() } else { text });
             }

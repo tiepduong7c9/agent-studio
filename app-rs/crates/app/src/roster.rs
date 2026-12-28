@@ -664,7 +664,9 @@ impl Workspace {
                                     .text_color(rgb(mix(LANE_NEEDS, TEXT(), 0.72)))
                                     .child(r.clone()),
                             )
-                            .when_some(c.sub.clone(), |d, s| d.child(div().ml_1().text_color(rgb(DIM())).truncate().child(format!("· {s}")))),
+                            .when_some(c.sub.clone(), |d, s| {
+                                d.child(div().ml_1().text_color(rgb(DIM())).truncate().child(format!("· {s}")))
+                            }),
                     );
                 } else if let Some(s) = &c.sub {
                     line = line.child(div().min_w_0().truncate().text_color(rgb(DIM())).child(s.clone()));

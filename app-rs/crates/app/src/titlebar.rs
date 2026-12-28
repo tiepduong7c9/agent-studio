@@ -28,7 +28,16 @@ fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
 }
 
 fn icon_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
-    div().id(id).relative().size(px(26.)).flex().items_center().justify_center().rounded_md().cursor_pointer().hover(|d| d.bg(rgb(SURFACE())))
+    div()
+        .id(id)
+        .relative()
+        .size(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(|d| d.bg(rgb(SURFACE())))
 }
 
 impl Workspace {
@@ -107,8 +116,8 @@ impl Workspace {
             .px_2()
             .py(px(3.))
             .rounded_md()
-            .bg(rgb(ACCENT()))
-            .text_color(rgb(BG()))
+            .bg(rgb(BUTTON()))
+            .text_color(rgb(ON_ACCENT()))
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
