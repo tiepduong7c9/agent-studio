@@ -289,7 +289,7 @@ delete the folder by hand.
 |---|---|
 | cold debug build (gpui + deps) | ~53 s |
 | cold release build | ~90 s (+ gpui-component for `bakeoff`) |
-| release binary | 33.24 MB (P2-M1: +2.3 MB, the 54 animal faces + roster; M5: 30.94 MB, +0.95 MB, no new crate; M1: 13.2 MB; M2: 27.5 MB with gpui-component; M3: 28.7 MB, +1.2 MB syntect, syntaxes, icons; M4: +1.27 MB image decoding/scaling, host, media) |
+| release binary | 34.48 MB (P2-M2: +1.24 MB, rusty-leveldb + dialogs; P2-M1: 33.24 MB, +2.3 MB, the 54 animal faces + roster; M5: 30.94 MB, +0.95 MB, no new crate; M1: 13.2 MB; M2: 27.5 MB with gpui-component; M3: 28.7 MB, +1.2 MB syntect, syntaxes, icons; M4: +1.27 MB image decoding/scaling, host, media) |
 | code highlighting (release) | ~57 µs/line warm; streaming chunk resume p50 0.20 ms, p95 0.30 ms; common grammars warmed up off-thread at start (~120 ms) |
 | idle RSS, release, 3 sessions, one thread open (spike) | ~41 MB, 0 % CPU |
 | idle RSS, release, `--sandbox --demo` (9 sessions, markdown thread open; M5) | ~88.5 MB, 0 % CPU |

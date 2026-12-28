@@ -113,7 +113,21 @@ minimized or covered window is not the active one. Unfocused → still faces and
 **no animation timer at all** (the probe: 0–1 ticks in 3 s; focused: ~15/s;
 focus again resumes).
 
-CPU: CPU_TABLE
+CPU of one core, release, the `agents` probe on the demo seed (3 animated rows
+and running dots), 3 s per state, measured from the process's own CPU time:
+
+| State | CPU | Animation ticks |
+|---|---|---|
+| Focused, avatars moving | **8.7 %** (P2-M1 measured ~8 %) | ~15 / s |
+| Background, P2-M1 behaviour (`AGENT_STUDIO_ANIMATE_UNFOCUSED=1`) | 1.0 % in the probe window* | ~15 / s |
+| **Background now (D12)** | **0.3 %** | 0 |
+
+\* The probe's window is itself in the background, where macOS doesn't drive
+its frames, so P2-M1's background cost shows only as the timer's wakeups here.
+For a background window that is still visible (another app in front, the
+common case), each of those 15 ticks / s redraws the whole window, i.e. the
+~8–9 % of the focused row; with D12 there is no timer at all. Debug-build
+numbers are in the probe log only (not representative).
 
 ## Differences from Electron (need a yes/no)
 
@@ -132,7 +146,7 @@ CPU: CPU_TABLE
 
 | Crate | Version | Licence | Why | Size |
 |---|---|---|---|---|
-| `rusty-leveldb` | 4.0.2 | MIT | read Chromium's LevelDB (fallback) | binary BIN_DELTA total for this milestone |
+| `rusty-leveldb` | 4.0.2 | MIT | read Chromium's LevelDB (fallback) | +1.24 MB binary for the whole milestone (crate + dialogs) |
 | ↳ `snap` | 1.x | BSD-3-Clause | snappy blocks | (in the above) |
 | ↳ `crc32c`, `integer-encoding`, `bytes`, `rand` 0.8, `fs2`, `errno` | — | MIT / Apache-2.0 | its dependencies | (in the above) |
 
@@ -141,4 +155,9 @@ No GPL code. `studio_core` stays serde-only; `host` now depends on
 
 ## Numbers
 
-NUMBERS
+| | |
+|---|---|
+| release binary | 34.48 MB (P2-M1: 33.24 MB; +1.24 MB incl. rusty-leveldb and the dialogs) |
+| load probe (release, 500-round resume) | replay app 41–43 ms (budget 250), settled 151–200 ms after the last byte (300), UI behind ≤ 24 ms (250); snapshot re-open app 28 ms (150), settled 192 ms (300) — in budget (one earlier run right after a build had two wall-clock misses with app time 50 ms; two reruns clean) |
+| probes | composer 47, cards 32, media 15, m5 55, stress 19, load 23, roster 43, **agents 68** — all pass |
+| tests | `cargo test --workspace`, clippy -D warnings with and without `screenshot`, `cargo fmt --check`, `npm test` (unit 561 + engine), `tsc -p tsconfig.web.json`, `electron-vite build` |
