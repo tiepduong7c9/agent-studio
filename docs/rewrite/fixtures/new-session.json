@@ -1,0 +1,948 @@
+{
+  "description": "New Session picker targets (SESS-001/002): inline in CommandPalette.tsx, transcribed in tests/unit/new-session.mjs (open folders, then discovered projects, then live-session folders, deduped by host + normRoot(path); \"Browse folder…\" per host; optional host scope). `action` stands for each row's run().",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "newSessionTargets",
+      "name": "all sources, deduped, browse rows last",
+      "args": [
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "key": "ws:w1",
+          "icon": "root-folder",
+          "label": "agent-studio",
+          "detail": "/u/agent-studio/",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/agent-studio/",
+            null
+          ]
+        },
+        {
+          "key": "proj:local:/u/blog",
+          "icon": "folder",
+          "label": "blog",
+          "detail": "/u/blog",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/blog",
+            null
+          ]
+        },
+        {
+          "key": "proj:me@vm1:/srv/api",
+          "icon": "folder",
+          "label": "api",
+          "detail": "/srv/api",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "create",
+            "/srv/api",
+            "me@vm1"
+          ]
+        },
+        {
+          "key": "sess:local:/u/scratch/notes",
+          "icon": "folder",
+          "label": "notes",
+          "detail": "/u/scratch/notes",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/scratch/notes",
+            null
+          ]
+        },
+        {
+          "key": "sess:me@vm1:/srv/worker",
+          "icon": "folder",
+          "label": "worker",
+          "detail": "/srv/worker",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "create",
+            "/srv/worker",
+            "me@vm1"
+          ]
+        },
+        {
+          "key": "browse:local",
+          "icon": "search",
+          "label": "Browse folder…",
+          "detail": "Pick a folder on this machine",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "browseLocal"
+          ]
+        },
+        {
+          "key": "browse:me@vm1",
+          "icon": "search",
+          "label": "Browse folder…",
+          "detail": "Pick a folder on me@vm1",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "browseRemote",
+            "me@vm1"
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "newSessionTargets",
+      "name": "scoped to the local machine",
+      "args": [
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ],
+          "scope": {
+            "host": null
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "ws:w1",
+          "icon": "root-folder",
+          "label": "agent-studio",
+          "detail": "/u/agent-studio/",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/agent-studio/",
+            null
+          ]
+        },
+        {
+          "key": "proj:local:/u/blog",
+          "icon": "folder",
+          "label": "blog",
+          "detail": "/u/blog",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/blog",
+            null
+          ]
+        },
+        {
+          "key": "sess:local:/u/scratch/notes",
+          "icon": "folder",
+          "label": "notes",
+          "detail": "/u/scratch/notes",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "create",
+            "/u/scratch/notes",
+            null
+          ]
+        },
+        {
+          "key": "browse:local",
+          "icon": "search",
+          "label": "Browse folder…",
+          "detail": "Pick a folder on this machine",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "browseLocal"
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "newSessionTargets",
+      "name": "scoped to a remote host",
+      "args": [
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ],
+          "scope": {
+            "host": "me@vm1"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "proj:me@vm1:/srv/api",
+          "icon": "folder",
+          "label": "api",
+          "detail": "/srv/api",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "create",
+            "/srv/api",
+            "me@vm1"
+          ]
+        },
+        {
+          "key": "sess:me@vm1:/srv/worker",
+          "icon": "folder",
+          "label": "worker",
+          "detail": "/srv/worker",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "create",
+            "/srv/worker",
+            "me@vm1"
+          ]
+        },
+        {
+          "key": "browse:me@vm1",
+          "icon": "search",
+          "label": "Browse folder…",
+          "detail": "Pick a folder on me@vm1",
+          "badge": "me@vm1",
+          "host": "me@vm1",
+          "action": [
+            "browseRemote",
+            "me@vm1"
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "newSessionTargets",
+      "name": "nothing known: just Browse (local)",
+      "args": [
+        {}
+      ],
+      "expected": [
+        {
+          "key": "browse:local",
+          "icon": "search",
+          "label": "Browse folder…",
+          "detail": "Pick a folder on this machine",
+          "badge": "Local",
+          "host": null,
+          "action": [
+            "browseLocal"
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "rankTargets",
+      "name": "empty query keeps the order",
+      "args": [
+        "",
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "key": "ws:w1",
+          "positions": []
+        },
+        {
+          "key": "proj:local:/u/blog",
+          "positions": []
+        },
+        {
+          "key": "proj:me@vm1:/srv/api",
+          "positions": []
+        },
+        {
+          "key": "sess:local:/u/scratch/notes",
+          "positions": []
+        },
+        {
+          "key": "sess:me@vm1:/srv/worker",
+          "positions": []
+        },
+        {
+          "key": "browse:local",
+          "positions": []
+        },
+        {
+          "key": "browse:me@vm1",
+          "positions": []
+        }
+      ]
+    },
+    {
+      "fn": "rankTargets",
+      "name": "label hits first (highlighted), then path/host hits",
+      "args": [
+        "api",
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "key": "proj:me@vm1:/srv/api",
+          "positions": [
+            0,
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "fn": "rankTargets",
+      "name": "host name finds remote rows",
+      "args": [
+        "vm1",
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "key": "proj:me@vm1:/srv/api",
+          "positions": []
+        },
+        {
+          "key": "sess:me@vm1:/srv/worker",
+          "positions": []
+        },
+        {
+          "key": "browse:me@vm1",
+          "positions": []
+        }
+      ]
+    },
+    {
+      "fn": "rankTargets",
+      "name": "path segment",
+      "args": [
+        "scratch",
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "key": "sess:local:/u/scratch/notes",
+          "positions": []
+        }
+      ]
+    },
+    {
+      "fn": "rankTargets",
+      "name": "no match",
+      "args": [
+        "zzz",
+        {
+          "workspaces": [
+            {
+              "id": "w1",
+              "name": "agent-studio",
+              "rootPath": "/u/agent-studio/",
+              "host": null
+            }
+          ],
+          "projects": [
+            {
+              "cwd": "/u/agent-studio",
+              "name": "agent-studio",
+              "conversations": []
+            },
+            {
+              "cwd": "/u/blog",
+              "name": "blog",
+              "conversations": []
+            },
+            {
+              "cwd": "/srv/api",
+              "name": "api",
+              "host": "me@vm1",
+              "conversations": []
+            }
+          ],
+          "sessions": [
+            {
+              "id": "s1",
+              "name": "s1",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/blog",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s2",
+              "name": "s2",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            },
+            {
+              "id": "s3",
+              "name": "s3",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/api/",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s4",
+              "name": "s4",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/srv/worker",
+              "createdAt": "2026-12-24T12:00:00.000Z",
+              "host": "me@vm1"
+            },
+            {
+              "id": "s5",
+              "name": "s5",
+              "mode": "acp",
+              "status": "running",
+              "cwd": "/u/scratch/notes/",
+              "createdAt": "2026-12-24T12:00:00.000Z"
+            }
+          ],
+          "remoteHosts": [
+            "me@vm1"
+          ]
+        }
+      ],
+      "expected": []
+    },
+    {
+      "fn": "keepsPaletteOpen",
+      "name": "navigation vs leaf rows",
+      "args": [
+        [
+          "new-session",
+          "browse:local",
+          "browse:me@vm1",
+          "proj:local:/u/blog",
+          "ws:w1"
+        ]
+      ],
+      "expected": [
+        true,
+        false,
+        true,
+        false,
+        false
+      ]
+    }
+  ]
+}

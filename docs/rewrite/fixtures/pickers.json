@@ -1,0 +1,1738 @@
+{
+  "description": "Mode / model / effort pickers (MODEL-001…MODEL-005): the toolbar and menus are inline in AcpThread.tsx, transcribed in tests/unit/pickers.mjs; pickerState drives the real acp/store.ts (setHistory, appendEvent, set*Local) for one session.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "isLegacyModel",
+      "name": "pinned ids vs aliases",
+      "args": [
+        [
+          "claude-opus-4-6",
+          "claude-sonnet-4-5-20250929",
+          "Claude-Haiku-4-5",
+          "claude-opus-4-1[1m]",
+          "opus",
+          "sonnet[1m]",
+          "default",
+          "claude-opus",
+          "claude-3-opus"
+        ]
+      ],
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "fn": "toolbar",
+      "name": "nothing reported yet: placeholders",
+      "args": [
+        {}
+      ],
+      "expected": {
+        "placeholders": true,
+        "mode": null,
+        "model": null,
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "model id only: read-only pill (MODEL-003)",
+      "args": [
+        {
+          "model": "claude-opus-4-6-20260101"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "pill",
+          "label": "Opus 4.6"
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "unknown family pill shows the raw id",
+      "args": [
+        {
+          "model": "gpt-x"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "pill",
+          "label": "gpt-x"
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "family without version",
+      "args": [
+        {
+          "model": "sonnet"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "pill",
+          "label": "Sonnet"
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "all three pickers",
+      "args": [
+        {
+          "modeState": {
+            "currentModeId": "default",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "modelState": {
+            "currentModelId": "default",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "model": "default"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": {
+          "label": "Default",
+          "title": "Permission mode",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default",
+              "description": "Ask before edits",
+              "checked": true
+            },
+            {
+              "id": "acceptEdits",
+              "name": "Accept Edits",
+              "description": "Auto-accept edits",
+              "checked": false
+            },
+            {
+              "id": "plan",
+              "name": "Plan",
+              "description": null,
+              "checked": false
+            }
+          ]
+        },
+        "model": {
+          "kind": "menu",
+          "label": "Default (recommended)",
+          "title": "Model",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default (recommended)",
+              "description": "Opus 4.7 with 1M context",
+              "checked": true
+            },
+            {
+              "id": "sonnet",
+              "name": "Sonnet",
+              "description": "Everyday tasks",
+              "checked": false
+            },
+            {
+              "id": "opus[1m]",
+              "name": "Opus (1M context)",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-6",
+              "name": "Opus 4.6",
+              "description": "Legacy",
+              "checked": false
+            },
+            {
+              "id": "claude-sonnet-4-5-20250929",
+              "name": "Sonnet 4.5",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-1[1m]",
+              "name": "Opus 4.1 (1M)",
+              "description": null,
+              "checked": false
+            }
+          ],
+          "primary": [
+            "default",
+            "sonnet",
+            "opus[1m]",
+            "claude-opus-4-1[1m]"
+          ],
+          "legacy": [
+            "claude-opus-4-6",
+            "claude-sonnet-4-5-20250929"
+          ],
+          "startOpen": false
+        },
+        "effort": {
+          "label": "High",
+          "title": "Thinking effort",
+          "items": [
+            {
+              "id": "low",
+              "name": "Low",
+              "description": "Fastest",
+              "checked": false
+            },
+            {
+              "id": "high",
+              "name": "High",
+              "description": null,
+              "checked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "current model is legacy: More models starts open",
+      "args": [
+        {
+          "modelState": {
+            "currentModelId": "claude-opus-4-6",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "model": "claude-opus-4-6"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "menu",
+          "label": "Opus 4.6",
+          "title": "Model",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default (recommended)",
+              "description": "Opus 4.7 with 1M context",
+              "checked": false
+            },
+            {
+              "id": "sonnet",
+              "name": "Sonnet",
+              "description": "Everyday tasks",
+              "checked": false
+            },
+            {
+              "id": "opus[1m]",
+              "name": "Opus (1M context)",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-6",
+              "name": "Opus 4.6",
+              "description": "Legacy",
+              "checked": true
+            },
+            {
+              "id": "claude-sonnet-4-5-20250929",
+              "name": "Sonnet 4.5",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-1[1m]",
+              "name": "Opus 4.1 (1M)",
+              "description": null,
+              "checked": false
+            }
+          ],
+          "primary": [
+            "default",
+            "sonnet",
+            "opus[1m]",
+            "claude-opus-4-1[1m]"
+          ],
+          "legacy": [
+            "claude-opus-4-6",
+            "claude-sonnet-4-5-20250929"
+          ],
+          "startOpen": true
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "unknown current mode id → label is the id",
+      "args": [
+        {
+          "modeState": {
+            "currentModeId": "bypass",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": {
+          "label": "bypass",
+          "title": "Permission mode",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default",
+              "description": "Ask before edits",
+              "checked": false
+            },
+            {
+              "id": "acceptEdits",
+              "name": "Accept Edits",
+              "description": "Auto-accept edits",
+              "checked": false
+            },
+            {
+              "id": "plan",
+              "name": "Plan",
+              "description": null,
+              "checked": false
+            }
+          ]
+        },
+        "model": null,
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "unknown current model → modelLabel, else \"Model\"",
+      "args": [
+        {
+          "modelState": {
+            "currentModelId": "claude-haiku-9-9",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "model": "claude-haiku-9-9"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "menu",
+          "label": "Haiku 9.9",
+          "title": "Model",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default (recommended)",
+              "description": "Opus 4.7 with 1M context",
+              "checked": false
+            },
+            {
+              "id": "sonnet",
+              "name": "Sonnet",
+              "description": "Everyday tasks",
+              "checked": false
+            },
+            {
+              "id": "opus[1m]",
+              "name": "Opus (1M context)",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-6",
+              "name": "Opus 4.6",
+              "description": "Legacy",
+              "checked": false
+            },
+            {
+              "id": "claude-sonnet-4-5-20250929",
+              "name": "Sonnet 4.5",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-1[1m]",
+              "name": "Opus 4.1 (1M)",
+              "description": null,
+              "checked": false
+            }
+          ],
+          "primary": [
+            "default",
+            "sonnet",
+            "opus[1m]",
+            "claude-opus-4-1[1m]"
+          ],
+          "legacy": [
+            "claude-opus-4-6",
+            "claude-sonnet-4-5-20250929"
+          ],
+          "startOpen": false
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "unknown current model, no model → \"Model\"",
+      "args": [
+        {
+          "modelState": {
+            "currentModelId": "x",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "menu",
+          "label": "Model",
+          "title": "Model",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default (recommended)",
+              "description": "Opus 4.7 with 1M context",
+              "checked": false
+            },
+            {
+              "id": "sonnet",
+              "name": "Sonnet",
+              "description": "Everyday tasks",
+              "checked": false
+            },
+            {
+              "id": "opus[1m]",
+              "name": "Opus (1M context)",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-6",
+              "name": "Opus 4.6",
+              "description": "Legacy",
+              "checked": false
+            },
+            {
+              "id": "claude-sonnet-4-5-20250929",
+              "name": "Sonnet 4.5",
+              "description": null,
+              "checked": false
+            },
+            {
+              "id": "claude-opus-4-1[1m]",
+              "name": "Opus 4.1 (1M)",
+              "description": null,
+              "checked": false
+            }
+          ],
+          "primary": [
+            "default",
+            "sonnet",
+            "opus[1m]",
+            "claude-opus-4-1[1m]"
+          ],
+          "legacy": [
+            "claude-opus-4-6",
+            "claude-sonnet-4-5-20250929"
+          ],
+          "startOpen": false
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "empty model list falls back to the pill",
+      "args": [
+        {
+          "modelState": {
+            "currentModelId": "m",
+            "availableModels": []
+          },
+          "model": "claude-sonnet-4-5"
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": null,
+        "model": {
+          "kind": "pill",
+          "label": "Sonnet 4.5"
+        },
+        "effort": null
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "effort: null or empty hides it; unknown current → \"Effort\"",
+      "args": [
+        {
+          "modeState": {
+            "currentModeId": "default",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "max",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": {
+          "label": "Default",
+          "title": "Permission mode",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default",
+              "description": "Ask before edits",
+              "checked": true
+            },
+            {
+              "id": "acceptEdits",
+              "name": "Accept Edits",
+              "description": "Auto-accept edits",
+              "checked": false
+            },
+            {
+              "id": "plan",
+              "name": "Plan",
+              "description": null,
+              "checked": false
+            }
+          ]
+        },
+        "model": null,
+        "effort": {
+          "label": "Effort",
+          "title": "Thinking effort",
+          "items": [
+            {
+              "id": "low",
+              "name": "Low",
+              "description": "Fastest",
+              "checked": false
+            },
+            {
+              "id": "high",
+              "name": "High",
+              "description": null,
+              "checked": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fn": "toolbar",
+      "name": "empty efforts hide the picker",
+      "args": [
+        {
+          "modeState": {
+            "currentModeId": "default",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "low",
+            "availableEfforts": []
+          }
+        }
+      ],
+      "expected": {
+        "placeholders": false,
+        "mode": {
+          "label": "Default",
+          "title": "Permission mode",
+          "items": [
+            {
+              "id": "default",
+              "name": "Default",
+              "description": "Ask before edits",
+              "checked": true
+            },
+            {
+              "id": "acceptEdits",
+              "name": "Accept Edits",
+              "description": "Auto-accept edits",
+              "checked": false
+            },
+            {
+              "id": "plan",
+              "name": "Plan",
+              "description": null,
+              "checked": false
+            }
+          ]
+        },
+        "model": null,
+        "effort": null
+      }
+    },
+    {
+      "fn": "pickerState",
+      "name": "snapshot, optimistic mode, model confirm, effort, reset",
+      "args": [
+        [
+          {
+            "snapshot": {
+              "events": [],
+              "acpSessionId": "a1",
+              "modeState": {
+                "currentModeId": "default",
+                "availableModes": [
+                  {
+                    "id": "default",
+                    "name": "Default",
+                    "description": "Ask before edits"
+                  },
+                  {
+                    "id": "acceptEdits",
+                    "name": "Accept Edits",
+                    "description": "Auto-accept edits"
+                  },
+                  {
+                    "id": "plan",
+                    "name": "Plan"
+                  }
+                ]
+              },
+              "model": "default",
+              "modelState": {
+                "currentModelId": "default",
+                "availableModels": [
+                  {
+                    "id": "default",
+                    "name": "Default (recommended)",
+                    "description": "Opus 4.7 with 1M context"
+                  },
+                  {
+                    "id": "sonnet",
+                    "name": "Sonnet",
+                    "description": "Everyday tasks"
+                  },
+                  {
+                    "id": "opus[1m]",
+                    "name": "Opus (1M context)"
+                  },
+                  {
+                    "id": "claude-opus-4-6",
+                    "name": "Opus 4.6",
+                    "description": "Legacy"
+                  },
+                  {
+                    "id": "claude-sonnet-4-5-20250929",
+                    "name": "Sonnet 4.5"
+                  },
+                  {
+                    "id": "claude-opus-4-1[1m]",
+                    "name": "Opus 4.1 (1M)"
+                  }
+                ]
+              },
+              "effortState": {
+                "currentEffortId": "high",
+                "availableEfforts": [
+                  {
+                    "id": "low",
+                    "name": "Low",
+                    "description": "Fastest"
+                  },
+                  {
+                    "id": "high",
+                    "name": "High"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "local": [
+              "mode",
+              "plan"
+            ]
+          },
+          {
+            "event": {
+              "type": "acp_mode",
+              "modeState": {
+                "currentModeId": "acceptEdits",
+                "availableModes": [
+                  {
+                    "id": "default",
+                    "name": "Default",
+                    "description": "Ask before edits"
+                  },
+                  {
+                    "id": "acceptEdits",
+                    "name": "Accept Edits",
+                    "description": "Auto-accept edits"
+                  },
+                  {
+                    "id": "plan",
+                    "name": "Plan"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "local": [
+              "model",
+              "sonnet"
+            ]
+          },
+          {
+            "event": {
+              "type": "acp_model",
+              "model": "sonnet",
+              "modelState": {
+                "currentModelId": "sonnet",
+                "availableModels": [
+                  {
+                    "id": "default",
+                    "name": "Default (recommended)",
+                    "description": "Opus 4.7 with 1M context"
+                  },
+                  {
+                    "id": "sonnet",
+                    "name": "Sonnet",
+                    "description": "Everyday tasks"
+                  },
+                  {
+                    "id": "opus[1m]",
+                    "name": "Opus (1M context)"
+                  },
+                  {
+                    "id": "claude-opus-4-6",
+                    "name": "Opus 4.6",
+                    "description": "Legacy"
+                  },
+                  {
+                    "id": "claude-sonnet-4-5-20250929",
+                    "name": "Sonnet 4.5"
+                  },
+                  {
+                    "id": "claude-opus-4-1[1m]",
+                    "name": "Opus 4.1 (1M)"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "event": {
+              "type": "acp_effort",
+              "effortState": null
+            }
+          },
+          {
+            "local": [
+              "effort",
+              "low"
+            ]
+          },
+          {
+            "event": {
+              "type": "acp_effort",
+              "effortState": {
+                "currentEffortId": "high",
+                "availableEfforts": [
+                  {
+                    "id": "low",
+                    "name": "Low",
+                    "description": "Fastest"
+                  },
+                  {
+                    "id": "high",
+                    "name": "High"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "event": {
+              "type": "acp_model",
+              "model": "opus[1m]"
+            }
+          },
+          {
+            "event": {
+              "type": "acp_reset",
+              "acpSessionId": "a2"
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "modeState": {
+            "currentModeId": "default",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "default",
+          "modelState": {
+            "currentModelId": "default",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "plan",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "default",
+          "modelState": {
+            "currentModelId": "default",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "default",
+          "modelState": {
+            "currentModelId": "default",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "default",
+          "modelState": {
+            "currentModelId": "default",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": "sonnet",
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "sonnet",
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "sonnet",
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": null,
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "sonnet",
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": null,
+          "pendingModelId": null,
+          "pendingEffortId": "low"
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "sonnet",
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": "opus[1m]",
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": {
+            "currentModeId": "acceptEdits",
+            "availableModes": [
+              {
+                "id": "default",
+                "name": "Default",
+                "description": "Ask before edits"
+              },
+              {
+                "id": "acceptEdits",
+                "name": "Accept Edits",
+                "description": "Auto-accept edits"
+              },
+              {
+                "id": "plan",
+                "name": "Plan"
+              }
+            ]
+          },
+          "model": null,
+          "modelState": {
+            "currentModelId": "sonnet",
+            "availableModels": [
+              {
+                "id": "default",
+                "name": "Default (recommended)",
+                "description": "Opus 4.7 with 1M context"
+              },
+              {
+                "id": "sonnet",
+                "name": "Sonnet",
+                "description": "Everyday tasks"
+              },
+              {
+                "id": "opus[1m]",
+                "name": "Opus (1M context)"
+              },
+              {
+                "id": "claude-opus-4-6",
+                "name": "Opus 4.6",
+                "description": "Legacy"
+              },
+              {
+                "id": "claude-sonnet-4-5-20250929",
+                "name": "Sonnet 4.5"
+              },
+              {
+                "id": "claude-opus-4-1[1m]",
+                "name": "Opus 4.1 (1M)"
+              }
+            ]
+          },
+          "effortState": {
+            "currentEffortId": "high",
+            "availableEfforts": [
+              {
+                "id": "low",
+                "name": "Low",
+                "description": "Fastest"
+              },
+              {
+                "id": "high",
+                "name": "High"
+              }
+            ]
+          },
+          "pendingModelId": null,
+          "pendingEffortId": null
+        }
+      ]
+    },
+    {
+      "fn": "pickerState",
+      "name": "no mode state: optimistic mode is a no-op; snapshot without pickers",
+      "args": [
+        [
+          {
+            "snapshot": {
+              "events": [],
+              "acpSessionId": null
+            }
+          },
+          {
+            "local": [
+              "mode",
+              "plan"
+            ]
+          },
+          {
+            "local": [
+              "model",
+              "x"
+            ]
+          },
+          {
+            "snapshot": {
+              "events": [],
+              "acpSessionId": null,
+              "model": "claude-opus-4-6"
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "modeState": null,
+          "model": null,
+          "modelState": null,
+          "effortState": null,
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": null,
+          "model": null,
+          "modelState": null,
+          "effortState": null,
+          "pendingModelId": null,
+          "pendingEffortId": null
+        },
+        {
+          "modeState": null,
+          "model": null,
+          "modelState": null,
+          "effortState": null,
+          "pendingModelId": "x",
+          "pendingEffortId": null
+        },
+        {
+          "modeState": null,
+          "model": "claude-opus-4-6",
+          "modelState": null,
+          "effortState": null,
+          "pendingModelId": null,
+          "pendingEffortId": null
+        }
+      ]
+    }
+  ]
+}

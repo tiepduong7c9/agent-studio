@@ -121,7 +121,7 @@ describe('engine: sessions', () => {
     assert.equal(snap.modeState.currentModeId, 'default');
     assert.deepEqual(snap.modeState.availableModes.map((m) => m.id), ['default', 'acceptEdits', 'plan', 'auto']);
     assert.equal(snap.modelState.currentModelId, 'fake-sonnet');
-    assert.deepEqual(snap.modelState.availableModels.map((m) => m.id), ['fake-sonnet', 'fake-opus']);
+    assert.deepEqual(snap.modelState.availableModels.map((m) => m.id), ['fake-sonnet', 'fake-opus', 'claude-opus-4-1']);
     assert.equal(snap.effortState.currentEffortId, 'low');
     assert.equal(snap.loading, false);
     assert.equal(snap.seqBase, 0);

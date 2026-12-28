@@ -45,3 +45,59 @@ test('IDs named in FEATURES.md tables and lists exist', () => {
   const known = new Set(features);
   assert.deepEqual([...named].filter((id) => !known.has(id)), []);
 });
+
+// PLAN.md: the feature → phase map (§7) names every feature exactly once, the
+// dropped ones in the Dropped column, and each phase's "IDs:" list in §3 matches
+// its map column.
+const expand = (text) => {
+  const out = [];
+  for (const m of text.matchAll(/\b([A-Z]+)-(\d{3})(?:…([A-Z]+)-(\d{3}))?/g)) {
+    if (m[3]) for (let n = Number(m[2]); n <= Number(m[4]); n++) out.push(`${m[1]}-${String(n).padStart(3, '0')}`);
+    else out.push(`${m[1]}-${m[2]}`);
+  }
+  return out;
+};
+
+const planMap = () => {
+  const plan = read('PLAN.md');
+  const start = plan.indexOf('\n## 7. ');
+  assert.ok(start > 0, 'PLAN.md has a section 7');
+  const rows = plan.slice(start).split('\n').filter((l) => l.startsWith('|'));
+  const header = rows[0].split('|').slice(1, -1).map((c) => c.trim());
+  const columns = Object.fromEntries(header.slice(1).map((h) => [h, []]));
+  for (const row of rows.slice(2)) {
+    const cells = row.split('|').slice(1, -1);
+    header.slice(1).forEach((h, i) => columns[h].push(...expand(cells[i + 1] ?? '')));
+  }
+  return { plan, columns };
+};
+
+test('PLAN.md maps every feature to exactly one phase', () => {
+  const { columns } = planMap();
+  const all = Object.values(columns).flat();
+  assert.deepEqual(all.filter((id, i) => all.indexOf(id) !== i), [], 'mapped twice');
+  assert.deepEqual(features.filter((id) => !all.includes(id)), [], 'not mapped');
+  assert.deepEqual(all.filter((id) => !features.includes(id)), [], 'unknown IDs');
+  assert.deepEqual(columns.Dropped.sort(), ['PROJ-006', 'ROSTER-015', 'ROSTER-016', 'SESS-003', 'SESS-005']);
+});
+
+test('PLAN.md map counts line matches the map', () => {
+  const { plan, columns } = planMap();
+  const line = plan.match(/^Counts: (.*)$/m);
+  assert.ok(line, 'Counts line');
+  const stated = Object.fromEntries([...line[1].matchAll(/(P\d|Dropped) (\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  const actual = Object.fromEntries(Object.entries(columns).filter(([, v]) => v.length).map(([k, v]) => [k, v.length]));
+  assert.deepEqual(stated, actual);
+});
+
+test('PLAN.md phase sections list the same IDs as the map', () => {
+  const { plan, columns } = planMap();
+  for (const phase of ['0', '1', '2', '3', '4', '5']) {
+    const at = plan.indexOf(`\n### Phase ${phase} — `);
+    assert.ok(at > 0, `Phase ${phase} section`);
+    const section = plan.slice(at, plan.indexOf('\n### ', at + 1));
+    const ids = section.match(/- \*\*IDs:\*\*([\s\S]*?)\n- \*\*/);
+    assert.ok(ids, `Phase ${phase} has an IDs list`);
+    assert.deepEqual(expand(ids[1]).sort(), [...columns[`P${phase}`]].sort(), `Phase ${phase}`);
+  }
+});

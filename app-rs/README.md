@@ -1,0 +1,431 @@
+# app-rs — Agent Studio in Rust + GPUI
+
+The Rust + [GPUI](https://gpui.rs) rewrite of the Agent Studio desktop app
+(plan: `docs/rewrite/PLAN.md`). It connects to the local engine daemon, lists
+sessions, attaches to one and streams its chat, sends prompts, stops, and
+answers permission requests. The Node `engine/` is unchanged; this app is just
+another client of it (`docs/rewrite/ENGINE-PROTOCOL.md`).
+
+Status: **Milestone 5 — Phase 1 code-complete** (PLAN.md §3; per-ID status in
+`docs/phase1-summary.md`). M5: reconnect with Electron's backoff and resync
+after the daemon or socket drops (connection banner), the loading overlay,
+mode / model / effort pickers, context menus (link menu, session menu), the
+session pill with inline rename, regenerate / restart / delete, toasts and
+dialogs, reading bookmarks and the New Session picker (`docs/m5-acceptance.md`).
+Milestone 4: images in assistant markdown,
+plans, tool results and user bubbles (files, `data:`, https), placeholders
+that say why an image can't show (Electron's texts), the per-session lightbox
+gallery; loading/decoding off the UI thread with a bounded cache; results in
+`docs/m4-acceptance.md`. Milestone 3: syntax-highlighted code blocks
+(syntect), GFM footnotes, tool-call cards with inline diffs and output,
+thinking blocks, the plan card, permission cards with the plan as markdown,
+and question forms (`docs/m3-acceptance.md`). Milestone 2:
+multi-line composer on gpui-component's `Textarea` (drafts, history, `/` and
+`@skill` suggestions, `/new`, `/resume` picker, pasted images, context meter)
+and Mention in the selection popover (`docs/m2-acceptance.md`). Milestone 1:
+crate split, incremental thread model, markdown block model, selectable
+markdown thread with copy (`docs/m1-acceptance.md`).
+
+![M5 model picker with the "More models" flyout](docs/m5-pickers.png)
+
+![M5 reconnect banner after the daemon was killed](docs/m5-banner.png)
+
+![M4 images: a pasted image in the bubble, a tool screenshot under its collapsed card, a project PNG](docs/m4-images.png)
+
+![M4 lightbox: 3 / 6 with caption, path, Open file and Reveal](docs/m4-lightbox.png)
+
+![M3 tool cards: Read output with a dimmed system reminder, an Edit diff with its +2 badge, a failed command, a search](docs/m3-tool-cards.png)
+
+![M3 highlighted code and a table](docs/m3-code-table.png)
+
+![M2 composer: a Mention quote, two typed lines, "@" with the engine's skills, a pasted image](docs/m2-composer.png)
+
+![M1 thread: table, task list, nested list, code block with Copy, file and web links, error and interrupted rows; text selected across two messages with the Copy popover](docs/m1-thread.png)
+
+## Trying the Rust app (macOS, Apple Silicon)
+
+`Agent Studio GPUI.app` runs next to the installed Agent Studio (Electron) app,
+on the same engine and the same sessions. It is for **local sessions only**
+until Phase 3.
+
+**Install**
+
+1. Agent Studio (Electron) must be installed, in `/Applications` or
+   `~/Applications` — the Rust app uses its engine.
+2. Build the app from a checkout (needs Rust; no engine build needed):
+   `app-rs/scripts/package-macos.sh` → `app-rs/target/macos/Agent Studio GPUI.app`
+   (~31 MB). `MAC_SIGN_IDENTITY="<certificate>"` signs with a certificate,
+   otherwise the signature is ad-hoc, like a local Electron build.
+3. Quit it if it is running, then drag it into `/Applications`.
+4. First launch: it isn't notarised, so right-click it → **Open** (or System
+   Settings → Privacy & Security → **Open Anyway**). With an ad-hoc signature
+   macOS may ask again after each rebuild.
+
+**How it shares the engine**
+
+- It runs `Agent Studio.app/Contents/Resources/engine/dist/cli.js connect-info`
+  with the Electron app's own binary as Node (`ELECTRON_RUN_AS_NODE=1`,
+  `AGENT_STUDIO_MCP=1`) — the same engine, binary and command line the Electron
+  app uses, so both get the same ENGINE_ID and share **one daemon**. Either app
+  can start first; whichever starts the daemon, the other connects to it.
+- **It never stops your daemon.** Before every `connect-info` (at startup and on
+  each reconnect) it lists the running engine daemons (`ps`; their
+  `--engine-id=` / `--state-dir=` markers). If only a daemon of *another* build
+  runs on `~/.agent-studio` — which `connect-info` would retire — it doesn't
+  connect: at startup it shows "Another engine build is running" with both
+  builds and what to do; on reconnect the banner says so. To replace the running
+  daemon on purpose: `open -a "Agent Studio GPUI" --args --allow-engine-restart`.
+- After an update of the Electron app, the new Electron replaces the daemon as
+  it always does; the Rust app's connection drops, and its reconnect reads the
+  engine id from disk again — now the new build — and reconnects.
+- If no Agent Studio app is found it shows where it looked; it never falls back
+  to another engine. Overrides (run the binary from Terminal to pass them):
+  `AGENT_STUDIO_ELECTRON_APP=/path/to/Agent Studio.app`, or
+  `AGENT_STUDIO_ENGINE_DIR=<engine folder>` + `AGENT_STUDIO_NODE=<node>`, e.g.
+  `AGENT_STUDIO_ELECTRON_APP=~/Apps/Agent\ Studio.app "/Applications/Agent Studio GPUI.app/Contents/MacOS/agent-studio-gpui"`.
+- Its own files: `~/Library/Application Support/agent-studio-rs` (bookmarks,
+  recent commands) and the log `~/Library/Logs/Agent Studio GPUI/app.log`. It
+  doesn't write the Electron app's data (`.../Application Support/agent-studio`).
+
+**What works (Phase 1):** the local session list; chat with streaming,
+markdown, highlighted code, tool cards with diffs, thinking, plan, permission
+cards and question forms; images and the lightbox; the composer (multi-line,
+drafts, history, `/` and `@`, `/new`, `/resume`, pasted images, Mention);
+mode / model / effort pickers; rename, regenerate title, restart, delete; New
+Session (folder picker); reading bookmarks; reconnect after the daemon restarts.
+Per-ID status: `docs/phase1-summary.md`.
+
+**Not yet:** SSH hosts and remote sessions (Phase 3); the roster / board /
+needs-you, agents and tasks, accounts, characters, settings (Phase 2); files,
+editors, git, terminal, skills — file links only log (Phase 4); HTML preview,
+in-app browser, Mermaid (Phase 5); auto-update; one window only; IME is untested.
+
+**Reporting problems:** say what you did and what you saw (a screenshot helps),
+the engine id at the bottom of the session list (`engine 0.5.13+…`), and attach
+`~/Library/Logs/Agent Studio GPUI/app.log` — send it to the agent-studio agent in
+chat. Running the binary from Terminal shows the same log live.
+
+![Refusal screen: another engine build is running](docs/dogfood-conflict.png)
+
+## Layout
+
+| crate | what |
+|---|---|
+| `crates/core` (`studio_core`) | Pure app logic, **no GPUI, no IO** (serde, pulldown-cmark, syntect). `cards.rs`: what tool / thinking / plan / permission / question cards show — LCS line diff, tool output unfencing, form fields and answers (port of `AcpThread.tsx`'s inline logic; `tool-cards.json`). `highlight.rs` (feature `highlight`, default on): syntect → token classes, resumable while a block streams. `html.rs`: `htmlDocument`. `thread.rs`: thread items and the incremental `ThreadModel` (`apply(event) -> Delta`; `build_thread` = fold of `apply`; port of `buildThread.ts`). `markdown.rs`: markdown → block model (GFM tables, task lists, strikethrough, footnotes, bare-URL autolinks, raw HTML as text), `reparse_tail` for streaming, file links. `file_refs.rs`: port of `file-refs.ts` (CHAT-011/012). `selection.rs`: selection in model coordinates (row, fragment, offset) and copy text. `composer.rs`: drafts, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, which key does what (port of `drafts-store.ts`, `command-history.ts` and `AcpThread.tsx`'s inline logic). `resume.rs`: port of `resume-command.ts`. `media.rs` (M4): port of `chat-media.ts` (`classifyImageSrc`, tool images, `isFenceClosed`, `textKey`) plus `ChatImage`'s placeholder/caption logic, `data:` decoding, lightbox paging, agent roots (`chat-media.json`).  M5: `models.rs` (mode / model / effort pickers + their state, `pickers.json`), `bookmarks.rs` (`bookmarks.json`), `new_session.rs` + `fuzzy.rs` (`new-session.json`, `fuzzy.json`), `session.rs` (`SessionMeta`, session-format helpers, pill status, lane, connection banner, reconnect backoff; `title-bar.json`), `overlay.rs` (CHAT-004 timing). Dogfood: `engine_guard.rs` (recognising engine daemons on a `ps` line — a port of `parseDaemonCmd`, wider for marked daemons — the connect/refuse verdict, and the refusal / not-installed texts). |
+| `crates/host` | Side effects behind traits, **no GPUI** (PLAN §2.1; std only): `opener.rs` (M5) — open a link in a new browser window (BROW-003, Linux `xdg-settings`, else the OS handler); `media.rs` — `MediaProvider` (what chat images are read through; local now, SSH in Phase 3), `LocalFs` (confined like `providers/local.ts`, Electron's `404 …` reasons), `fetch_https` (system `curl`, https only, 25 MB). |
+| `crates/engine_client` | Engine client, **no GPUI**: `hub.rs` (M5: reconnect with Electron's backoff, `Connector`s for the local engine and the sandbox, the attach protocol; a guard refusal stops the loop), `guard.rs` (which engine: the installed Electron app's, overrides; `LocalEngine` = guarded `connect-info` + connector), wire codec (`wire.rs`), blocking IPC client over the Unix socket with a reader thread (`client.rs`), typed `sessionManager` calls (`api.rs`), `connect-info` / daemon start (`engine.rs`), attach/seq-dedupe state that keeps the `ThreadModel` and returns deltas (`attach.rs`), and a throwaway fake-adapter daemon (`sandbox.rs`). Re-exports `studio_core::thread` as `engine_client::thread`. |
+| `crates/ui` | Reusable GPUI widgets, never talks to the engine: `menu.rs` (M5: context menus and dropdowns — rows, ✓, descriptions, submenus, outside-click / Escape), `selectable_text.rs` (a `StyledText` wrapper that paints the selection, link cursors, and registers its layout for hit-testing), `markdown_view.rs` (blocks → elements: headings, lists, task lists, tables, quotes, rules, highlighted code blocks with Copy, "Open in browser" for html fences), `code.rs` (token colours + highlight cache), `assets.rs` (embedded Lucide icons served as `icons/<name>.svg`), `theme.rs`, `probe.rs` (scripted selection/copy checks + frame timing used by the bench and the bake-off). |
+| `crates/app` | The GPUI app: `workspace.rs` (sessions list, header, engine events → deltas, composer events → engine calls), `thread_view.rs` (the chat thread: virtual list spliced by deltas, rows, timeline dots, selection, copy, Copy/Mention popover, auto-scroll), `thread_view/cards.rs` (thinking, tool, plan, permission and question cards), `thread_view/media.rs` (inline images, placeholders, lightbox), `images.rs` (image store: background load + decode, 4096 px cap, 256 MB LRU), `composer.rs` (gpui-component `Textarea` + capture-phase key handling, suggestion popups, `/resume` picker, attachments, toolbar), `chrome.rs` (M5: session pill + menu, rename, banners, overlay, toasts, dialogs), `palette.rs` (M5: New Session picker), `thread_view/bookmarks.rs` (M5: bookmarks, link menu), `startup_error.rs` (the full-window refusal / not-installed / startup-error screen), `probe.rs` (`AGENT_STUDIO_PROBE=composer`, screenshot feature), `bench.rs` (`--bench`). |
+| `crates/bakeoff` | Only for the M1 bake-off: the same thread with gpui-component's `TextView` (see `docs/m1-bakeoff.md`). |
+
+## Run
+
+Needs Rust (tested with 1.100), Node ≥ 18 on PATH, and a built engine:
+`npm ci --ignore-scripts && npm --prefix engine ci --ignore-scripts && npm --prefix engine run build`
+(the engine build uses the root's esbuild).
+
+```bash
+cargo run -p agent-studio-gpui -- --sandbox --demo   # SAFE: throwaway daemon + fake Claude under /tmp, seeded
+cargo run -p agent-studio-gpui -- --sandbox          # same, empty
+cargo run --release -p agent-studio-gpui -- --bench  # no engine: 5 000-item thread + streaming bench, then quits
+cargo run -p agent-studio-gpui                       # your real sessions, through the installed app's engine (guarded)
+```
+
+Without `--sandbox` the app uses the **installed Agent Studio app's engine**,
+never `<repo>/engine`, and refuses to connect if that would retire a running
+daemon of another build — see "Trying the Rust app" below. To try a repo engine
+build on purpose: `AGENT_STUDIO_ENGINE_DIR=<repo>/engine` (then the guard
+refuses while the installed app's daemon runs, unless `--allow-engine-restart`).
+`--sandbox` also goes through the guard (`AGENT_STUDIO_SANDBOX_OTHER_BUILD=1`
+with the `screenshot` feature starts another build's daemon in the sandbox first,
+to see the refusal screen).
+
+In the thread: drag to select (also across messages and past the edge of the
+view, which scrolls), double-click selects a word, triple-click a block,
+Shift-click extends; Cmd/Ctrl+C copies, Cmd/Ctrl+A selects the whole thread,
+Esc clears. A finished selection shows a **Copy / @ Mention** popover
+(CHAT-021; Mention quotes it into the composer). Code blocks have a Copy button.
+
+In the composer: Enter sends, Shift+Enter is a newline, Esc stops a running
+turn, Up/Down on the first/last line walk the prompts sent in this thread,
+Cmd/Ctrl+Z / Shift+Z undo/redo, Alt (Ctrl on Linux) + arrows/Backspace work by
+word. "/" lists commands (built-ins `/new`, `/clear`, `/resume` plus the
+agent's; recently used first), "@" lists the session's skills; ↑/↓, Enter,
+Tab, Esc as in the Electron app. `/resume ` opens the conversation picker.
+Pasting an image attaches it. Drafts are kept per session until restart. Web links open
+in the system browser; file links log `[open-file] <rel>` until the editor
+exists (Phase 4). The thread follows the end while streaming; scrolling up stops
+that and shows a ↓ button (CHAT-019).
+
+Screenshot (renders the window offscreen through gpui's `render_to_image`; no
+screen-recording permission needed):
+
+```bash
+cargo build -p agent-studio-gpui --features screenshot
+AGENT_STUDIO_SCREENSHOT_SELECT=1 AGENT_STUDIO_SCREENSHOT=docs/m2-popover.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=15000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SCREENSHOT_COMPOSER=1 AGENT_STUDIO_SCREENSHOT=docs/m2-composer.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=15000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+# M3: AGENT_STUDIO_SESSION=<name> opens that demo session; _EXPAND=1 expands every tool card.
+AGENT_STUDIO_SESSION="M3 code & tables" AGENT_STUDIO_SCREENSHOT=docs/m3-code-table.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 tool cards" AGENT_STUDIO_SCREENSHOT_EXPAND=1 AGENT_STUDIO_SCREENSHOT=docs/m3-tool-cards.png \
+  AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 tool cards" AGENT_STUDIO_SCREENSHOT=docs/m3-plan-todo.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 plan approval" AGENT_STUDIO_SCREENSHOT=docs/m3-plan-approval.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+AGENT_STUDIO_SESSION="M3 question form" AGENT_STUDIO_SCREENSHOT=docs/m3-form.png AGENT_STUDIO_SCREENSHOT_DELAY_MS=14000 \
+  ./target/debug/agent-studio-gpui --sandbox --demo
+```
+
+Window probes (same build; exit code 1 on failure): the composer probe sends
+keystrokes through the real key dispatch (47 checks); the cards probe answers
+forms (submit, skip, a typed-then-cleared field) and a plan permission, expands
+tool cards and checks what's selectable, thinking timing and the highlight
+cache (32 checks); the media probe checks image loading, the placeholder texts
+and the lightbox keys (15 checks). All run against the sandbox engine:
+
+```bash
+AGENT_STUDIO_PROBE=composer ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=cards ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=media ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=m5 ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe   # M5: 55 checks, incl. killing the daemon
+AGENT_STUDIO_PROBE=stress ./target/debug/agent-studio-gpui --sandbox --demo 2>&1 | grep probe
+AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-gpui --sandbox 2>&1 | grep probe   # no --demo; see "Session load"
+```
+
+**Probes need the `screenshot` feature**: build with
+`cargo build --features screenshot` first. A plain `cargo build` binary
+ignores `AGENT_STUDIO_PROBE` and just opens the window.
+
+Every probe runs against the **real-shape demo seed** as well as the small
+demo: 24 extra sessions with long non-ASCII names and one big session
+("Real-shape thread – tiếng Việt ⌘", ~1,000 rows from the fake adapter's
+`demo-big 200` turn: long read and command outputs, diffs, images, code,
+tables, ⌘ / – / tiếng Việt / 日本語 / emoji). Turn it on for a manual run with
+`AGENT_STUDIO_DEMO=real`. The **stress probe** drives that thread the way a
+person does, through real window events: mouse-wheel up and down (also while
+`demo-live 80` streams), the ↓ button, drag-selecting past the bottom edge,
+resizing, switching sessions quickly, and the lightbox. A GPUI re-entrancy
+panic ("RefCell already mutably borrowed") aborts the process, so a pass means
+none happened.
+
+**Rule for the thread list:** never call a `ListState` method (or update
+`ThreadView` in a way that does) from inside a callback the list runs itself:
+the scroll handler (`set_scroll_handler`) and `render_item` both run while
+GPUI holds the list's `RefCell` mutably. Defer the work with `cx.defer`, or
+keep the `ListState` calls in `render` / event handlers / async tasks.
+
+M4 screenshots: `AGENT_STUDIO_SESSION="M4 images"` with
+`AGENT_STUDIO_SCREENSHOT_SCROLL=<px up from the end>` or
+`AGENT_STUDIO_SCREENSHOT_LIGHTBOX=<gallery index>` (commands in
+`docs/m4-acceptance.md`).
+
+The demo's fake adapter answers a few special prompts (see the header of
+`tests/engine/fake-adapter.mjs`): `demo-tools` (thinking, tool calls with
+output, a diff and a failure, plan updates), `demo-plan` (a plan-approval
+permission), `form` (a question form), `demo-images` (images of every source
+and one per placeholder reason; writes `docs/shot.png` and
+`docs/diagram.svg` into the session folder), `permission`, `slow`, `error`,
+`usage`.
+
+`AGENT_STUDIO_DEBUG=1` logs every engine message the UI receives and every
+thread delta (`[thread] delta 7..8 +1 → 8 rows (1 markdown re-parsed) in 41µs`),
+which shows that streaming only rebuilds the tail row.
+
+The sandbox (daemon + `/tmp/ase-rs-*`) is removed when the app quits normally
+(Cmd-Q / closing the window). Killing the process with a signal skips that:
+stop the daemon (`kill $(cat /tmp/ase-rs-*/h/.agent-studio/daemon.pid)`) and
+delete the folder by hand.
+
+## Measurements (MacBook, Apple Silicon)
+
+| | |
+|---|---|
+| cold debug build (gpui + deps) | ~53 s |
+| cold release build | ~90 s (+ gpui-component for `bakeoff`) |
+| release binary | 30.94 MB (M5: +0.95 MB, no new crate; M1: 13.2 MB; M2: 27.5 MB with gpui-component; M3: 28.7 MB, +1.2 MB syntect, syntaxes, icons; M4: +1.27 MB image decoding/scaling, host, media) |
+| code highlighting (release) | ~57 µs/line warm; streaming chunk resume p50 0.20 ms, p95 0.30 ms; common grammars warmed up off-thread at start (~120 ms) |
+| idle RSS, release, 3 sessions, one thread open (spike) | ~41 MB, 0 % CPU |
+| idle RSS, release, `--sandbox --demo` (9 sessions, markdown thread open; M5) | ~88.5 MB, 0 % CPU |
+| connect (connect-info + handshake, daemon already up) | ~230 ms |
+
+**Long-thread bench** (`--bench`, release, 900×800 window; numbers from
+2026-12-26):
+
+| | |
+|---|---|
+| build a 5 000-item thread (model apply) | 5.0 ms in the app (2.2 ms in the window-less `bench_model` test) |
+| rows + markdown for all 5 000 items | 3.9 ms |
+| streaming 274 chunks (≈ 3.9 KB reply) into the last item, per chunk: apply + `reparse_tail` + row rebuild + list splice | p50 0.20 ms, p95 0.37 ms, max 0.51 ms |
+| frame CPU while streaming (`window.draw`: render + layout + paint) | p50 1.73 ms, p95 2.95 ms, max 6.16 ms — 60 fps needs < 16.7 ms |
+| window-less: apply + `reparse_tail` per chunk | p50 0.02 ms |
+
+For comparison the installed Electron app was at ~1.45 GB RSS over 12
+processes at the time — not like for like (it had many real sessions, panels
+and webviews open), but the order of magnitude is the point.
+
+## Session load
+
+Every session open logs two lines (stderr; the app log when launched from the
+`.app`) — paste them into a report:
+
+```text
+[load] 6HGkZyNx replay · 4,605 events 20.1 MB → 2,555 rows · snapshot 79 ms (engine 79 ms, transfer 0.0 ms, 207 B, decode 0.0 ms) · replay +254 ms…+711 ms · ui behind ≤ 5.5 ms · app 65 ms (model 9, rows 55: markdown 11 cards 11 rest 33, other 1)
+[load] 6HGkZyNx first paint +268 ms · settled +725 ms · highlight 22 blocks 15 ms · 2 images · files 0.5 ms
+```
+
+- `replay` / `snapshot`: how the history came. A session the engine has in
+  memory comes in the `snapshot` reply. A **suspended** one (after a daemon
+  restart, or 2 h idle and detached) is resumed by the `snapshot` call: the
+  reply is empty (`loading`) and the adapter replays the whole conversation as
+  live events — this is the slow first open. Events, bytes received on the
+  socket during the open, rows.
+- `snapshot …`: request → reply: `engine` until its first bytes (on a
+  suspended session that includes starting the adapter), `transfer` until the
+  last, its size, wire + JSON `decode` (off the UI thread).
+- `replay +a…+b`: when the first and last replayed events reached the socket,
+  from the click — **engine and adapter time**, the same for the Electron app.
+- `ui behind`: the most an event waited between the socket and the UI thread.
+- `app`: UI-thread time for the open — thread model, rows (markdown + file
+  links, tool cards, the rest), other.
+- `first paint` / `settled`: first frame with rows; first frame after the load
+  with no visible code block or image still pending. `files`: linking paths
+  once the project index arrives (`[load] file links (index after the load)`
+  if it comes later).
+
+Repro and regression check (sandbox only): `AGENT_STUDIO_DEMO=resume` seeds a
+long session before the app connects (`demo-big`, `AGENT_STUDIO_DEMO_ROUNDS`
+rounds, default 500 ≈ 4,600 events / 20 MB / 2,555 rows, a 130 KB output every
+25th round, a project with ~3,000 files) and stops the daemon, so opening it
+takes the resume + replay path. `AGENT_STUDIO_PROBE=load` opens it, checks the
+items equal a fresh build from the engine's history, select-all, following the
+end, a re-open from the snapshot and streaming afterwards, and in a **release**
+build judges the app's share against budgets (debug prints them as INFO):
+
+```bash
+cargo build --release --features screenshot
+AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-gpui --sandbox 2>&1 | grep -E "probe|\[load\]"
+```
+
+Release, Apple Silicon, 500 rounds (2026-12-28):
+
+| | before | after | budget |
+|---|---|---|---|
+| replay: app UI time | 1.10 s | 62–66 ms | 250 ms |
+| replay: UI behind the socket | 1.01 s | 6–23 ms | 250 ms |
+| replay: last event → settled | ~1.0 s | 14–57 ms | 300 ms |
+| snapshot re-open: app UI time | 28 ms | 27–30 ms | 150 ms |
+| snapshot re-open: reply → settled | (path unchanged) | 55–68 ms | 300 ms |
+| engine: replay window (not judged) | 0.45–0.6 s | same | — |
+
+2,000 rounds (18,405 events, 10,205 rows): app 7.44 s → 0.15–0.36 s, settled
++9.3 s → +2.3–2.6 s (the engine's replay ends at ~+2.2 s). The fixes: the UI
+loop drains the channel and applies a run of events as one batch (one composed
+delta, one row rebuild, one frame — it was one update per event); the
+working-row check looks at the tail rows only (it walked every row per update);
+the file-link basename index is built once per project index on the worker
+(it was rebuilt over up to 20,000 files on every update, also while
+streaming); on-disk path checks are cached per index.
+
+The wall-clock checks (`behind`, `tail`) are not judged when the main thread
+went unscheduled for seconds while the app's own UI time stayed in budget:
+macOS occasionally leaves the (background) probe window's main thread
+unscheduled for ~5–10 s, with or without these changes; the probe prints an
+INFO line then. The app UI time is the budget that guards the code.
+
+## Tests
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo test --release -p agent-studio-gpui -- --ignored --nocapture bench_model   # model bench, prints timings
+```
+
+- `core/tests/fixtures.rs` — `docs/rewrite/fixtures/build-thread.json` through
+  `build_thread` **and** event by event through `ThreadModel::apply` (equal
+  after every prefix; a mirror list maintained only through the returned
+  deltas equals the model), streaming/tool/permission deltas, and
+  `file-refs.json` (normalizePosix, pathTokens, isFileShaped, makeMatcher with
+  probes).
+- `core` unit tests — GFM sample (heading, inline styles, nested/ordered/task
+  lists, table with alignment, code fence, quote, rule, autolinks, raw HTML as
+  text), `reparse_tail` equals a full `parse` for **every prefix** of 20
+  streamed samples, file links (prose, inline code, `:line`, whole-block
+  paths), `Delta::then` composition, selection text across rows/fragments.
+- `core/tests/media.rs` — every case of `chat-media.json` (53: image sources,
+  placeholder texts and captions, lightbox paging, fences, tool images, text
+  keys); `core` unit tests for markdown image blocks, `data:` decoding, agent
+  roots; `host` unit tests (confinement, 404 texts); `app` unit tests for
+  decoding (PNG, SVG, a 5 000 px image scaled to 4 096) and eviction order.
+- `core/tests/cards.rs` — `tool-cards.json` (57 cases: tool meta/titles,
+  LCS diff and stat, tool output, thinking label, working row, plan,
+  permission and form logic) and the `htmlDocument` cases of
+  `chat-media.json`; `core` unit tests for highlighting (tokens, aliases,
+  streaming resume = full for every prefix, limits) and footnotes;
+  `cargo test --release -p studio_core -- --ignored --nocapture bench_highlight`
+  prints highlight timings.
+- `core/tests/composer.rs` — `composer.json` (drafts, recent commands, `/`
+  and `@` suggestions, history walk, Mention quote, submit, key actions) and
+  `resume-command.json`.
+- `engine_client/tests/fixtures.rs` — `wire-values.json` and `build-thread.json`
+  (unchanged).
+- `engine_client/tests/engine_contract.rs` — a real daemon per test under
+  `/tmp/ase-rs-*` (see the file header); M2 adds
+  `composer_calls_commands_conversations_skills`.
+- `engine_client/tests/guard_contract.rs` — the engine guard against two
+  sandbox engine builds with different ENGINE_IDs on one state dir (the second
+  a copy with its BUILD_ID patched, under `/tmp` only): another build's daemon
+  is never retired at startup or on reconnect (refused at once, not retried);
+  the same build just connects; `allow_restart` replaces it. Unit tests:
+  `studio_core::engine_guard` (command-line parsing, state dirs, verdicts,
+  texts) and `engine_client::guard` (engine choice and overrides).
+- The window-level composer probe above (not part of `cargo test`: it needs a
+  window).
+- `engine_client` unit test — the attach state's deltas keep a mirror list equal
+  to a full rebuild (incl. dedupe and cancel-on-stop).
+- `app` — the bench's synthetic thread size; `bench_model` (ignored).
+
+## Pinned versions
+
+`gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"` (crates.io) with the
+`font-kit` feature — **without it macOS renders no text at all** (only a
+log warning). `gpui-component = "=1.1.0"` (pins `gpui = "=0.3.0"`; the app
+uses its `Textarea` for the composer and its `Root` as the window root; the
+`bakeoff` crate uses its `TextView`). Other crates: `serde`, `serde_json`
+(`preserve_order`, so JSON objects go out with JS key order), `anyhow`,
+`futures` (channel from the reader thread to the UI), `pulldown-cmark` 0.13
+(now in `core`), `syntect` 5.3 (MIT; `default-features = false`,
+`default-syntaxes` + `regex-fancy` — pure Rust, no themes; M3), `image` 0.25
+(M4; the version and formats gpui already links). Icons: 32
+Lucide SVGs (ISC, `crates/ui/assets/icons/LICENSE`) copied from the
+gpui-kit-assets crate gpui-component already depends on.
+
+## Known gaps
+
+- One host (local); no SSH hosts, agents, tasks, settings, editors, terminal,
+  HTML preview. See `docs/phase1-summary.md` for every Phase 1 gap.
+- Composer: IME composition goes through gpui-component's input handler and
+  our keys step aside while composing, but no real IME was tested; the "follow up" flag (COMP-008) waits for
+  Phase 2; recent commands aren't imported from the Electron app.
+- Images: SSH projects wait for Phase 3 (the `MediaProvider` trait is
+  ready); lightbox "Open file" only logs until editor tabs (Phase 4); https
+  images need the system `curl`; files over 25 MB and pixels beyond 4096 px are
+  not shown (placeholder / scaled down); images in table cells and headings
+  stay a linked "🖼 alt" text.
+- Highlighting: TypeScript/TSX use the JavaScript grammar; TOML, Dockerfile
+  and Mermaid stay plain. Blocks over 200 lines (without a streaming resume
+  point) are highlighted on a worker thread and show plain for a frame.
+- PERM-003 "Open in tab" waits for editor tabs (Phase 4): the plan card has a
+  Copy button instead. ```html fences show their source with "Open in
+  browser" until the in-app preview (Phase 5).
+- Copy is plain text only (GPUI's clipboard has no rich-text flavour yet);
+  table cells are tab-separated.
+- File links are found against a walk of the session folder (local only, capped
+  at 20 000 files, skips `.git`, `node_modules`, `target`, `dist`, `build`,
+  `.next`) plus an on-disk check for file-shaped paths; clicking one only logs
+  until the editor exists (Phase 4).
+- A permission answered elsewhere only updates here on re-attach (the engine
+  has no live "resolved" event).
