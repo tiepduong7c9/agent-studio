@@ -18,7 +18,7 @@ use gpui::{
 use gpui_component::input::{Escape, InputEvent, TextareaState};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use studio_core::board::Capture;
 use studio_core::git_info::{git_info_key, worktree_chip, GitWorktreeInfo, WorktreeChip, REFRESH_MS};
 use studio_core::links::{
@@ -31,7 +31,10 @@ use ui::theme::*;
 
 pub const CAPTURES_FILE: &str = "agent-studio.captures.json";
 
-/// While a turn streams, the links are rescanned at most this often.
+/// Scans are coalesced off the event path: one this long after a change
+/// (a replay of thousands of events costs one scan at its end) …
+const SCAN_DELAY: Duration = Duration::from_millis(200);
+/// … and at most this often while a turn streams.
 const LIVE_SCAN: Duration = Duration::from_millis(1000);
 
 #[derive(Default)]
@@ -47,7 +50,7 @@ pub struct LinksCtl {
     /// (session, event count, patterns, working).
     pub links: Vec<SessionLink>,
     key: Option<(String, usize, u64, bool)>,
-    last_scan: Option<Instant>,
+    scan_pending: bool,
     /// Probe: how many scans ran (the throttle while streaming).
     pub scans: u64,
     /// GIT-012 / LINK-005: `git remote` per local folder (None = none), fetched once.
@@ -180,6 +183,25 @@ impl Workspace {
             self.links.key = None;
         }
         self.repo_ensure(&sid, cx);
+        if self.links.scan_pending {
+            return;
+        }
+        self.links.scan_pending = true;
+        let working = self.thread.claude_status.as_deref() == Some("working");
+        let delay = if working { LIVE_SCAN } else { SCAN_DELAY };
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |this, cx| {
+                this.links.scan_pending = false;
+                this.links_scan(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The scan itself (when the thread changed since the last one).
+    fn links_scan(&mut self, cx: &mut Context<Self>) {
+        let Some(sid) = self.selected.clone() else { return };
         if self.thread.loading || !self.thread.has_snapshot {
             return;
         }
@@ -188,11 +210,16 @@ impl Workspace {
         if self.links.key.as_ref() == Some(&key) {
             return;
         }
-        if working && self.links.last_scan.is_some_and(|t| t.elapsed() < LIVE_SCAN) {
-            return;
-        }
+        let t0 = std::time::Instant::now();
         self.links.links = extract_links(&self.thread.events);
-        self.links.last_scan = Some(Instant::now());
+        if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
+            eprintln!(
+                "[links] scan {} events → {} links in {:.1} ms",
+                self.thread.events.len(),
+                self.links.links.len(),
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
         self.links.scans += 1;
         self.links.key = Some(key);
         if !working {

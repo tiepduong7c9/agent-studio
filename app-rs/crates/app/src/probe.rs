@@ -582,7 +582,9 @@ async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
             _ => None,
         }) == Some("Thought for 1s".into())
     });
-    p.expect(cx, "CHAT-013 no live thought once idle", |_, cx| tv.read(cx).probe_state().1.is_none());
+    // The reply lands before the idle status (the fake adapter reports idle ~20 ms
+    // after its last chunk): wait for it rather than checking at once.
+    p.until(cx, "CHAT-013 no live thought once idle", |_, cx| tv.read(cx).probe_state().1.is_none()).await;
     p.expect(cx, "TOOL-006 one plan card, entries replaced in place", |p, cx| {
         let items = p.items(cx);
         let plans: Vec<_> = items.iter().filter(|i| matches!(i, ThreadItem::Plan { .. })).collect();

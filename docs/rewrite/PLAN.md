@@ -536,6 +536,15 @@ other badges (captures, links). Export / import is last, as asked.
 - *Scope:* ticket patterns dialog and PR / ticket badges (capturing from the thread, the pill,
   board cards, the switcher), session links button + dialog + right-click menu, worktree chip
   and repo link via the `git` CLI.
+- **Done 2026-12-29** (`feat/app-rs-p2-m7`; `app-rs/docs/p2-m7-acceptance.md`): D20 / D21
+  recorded and tags removed from the docs, the code and the import; `studio_core::{links,
+  git_info}` on the new fixture `session-links.json` (40 cases) and `git-parse.json`'s
+  `parseWorktreeInfo` (8); `host::git`, browser detection; the links button, dialog and row
+  menu, the pill and card badges (clickable), capturing from the open thread, the Ticket
+  Patterns dialog, the worktree chip; the import merges patterns and captures. **No engine
+  change, no new crate** (`url`, `fancy-regex` were already linked through gpui / syntect).
+  Probe `AGENT_STUDIO_PROBE=links` (44 checks). LINK-003's "Open in app" opens the system
+  browser until Phase 5; remote hosts' git info and repo links wait for SSH (Phase 3).
 
 **P2-M8 — Agent export / import / copy to host** (4 d)
 - *IDs:* AGENT-008, AGENT-009, AGENT-010, ROSTER-007 (part: its menu items Export… / Copy to

@@ -73,7 +73,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | CHAR-005 Generic character | ✅ | Owl, no name, "Generic"; interim faces never pick the owl. |
 | CHAR-006 Name and shortened titles | ✅ | `display-title.json`; pill shows "Mia · <title>", rows the stripped title. |
 | CHAR-007 Persistence and migration | ◐ | Store in the Electron v3 shape with its migrations (fixture), unknown fields kept. **Importing Electron's characters is P2-M2** (decision D10); until then agents get interim faces (below). |
-| SESS-013 Prune state of gone sessions | ◐ | Attention, last viewed, character assignments, drafts, bookmarks pruned when the live engine list drops a session (probe). Pins / tags / captures prune with their milestones (P2-M4 / P2-M7). |
+| SESS-013 Prune state of gone sessions | ◐ | Attention, last viewed, character assignments, drafts, bookmarks pruned when the live engine list drops a session (probe). Pins / captures prune with their milestones (P2-M4 / P2-M7); tags are dropped from the rewrite (D21, 2026-12-29). |
 
 Phase 1 partials touched: **WIN-005** — the pill now has the avatar, the
 character name and a needs-you-aware status/dot (done / seen exited); controller,

@@ -71,11 +71,11 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | BOARD-002 Host columns | ◐ | "local" column with the summary, count and connection dot; remote columns appear for hosts this app knows — until SSH (Phase 3) only the hosts of pins cached on one, shown offline ("offline", "Reconnect host"). Fixture covers connected / reconnecting / offline. |
 | BOARD-003 Card ordering | ✅ | Fixture + probe (lane order on the live board). |
 | BOARD-004 Idle cards collapse | ✅ | max(3, 5 − active); "Show N more idle" / "Show less" (real clicks); all shown while searching. Fixture + probe. |
-| BOARD-005 Card content | ◐ | Avatar, mail / pin icons, title (agent prefix stripped, `#123` mono, full name tooltip), controller badge, alarm with the schedule tooltip, character chip, PR / ticket badges "as many as fit, then +N" (text measured with the window's text system; data from the imported capture store — capturing itself is P2-M7), project with the cwd tooltip, status / "idle · 5m", done time, asking style, current highlight; relative times age every 30 s. The tag icon and the worktree chip come with P2-M7 (TAG-*, GIT-011). |
+| BOARD-005 Card content | ◐ | Avatar, mail / pin icons, title (agent prefix stripped, `#123` mono, full name tooltip), controller badge, alarm with the schedule tooltip, character chip, PR / ticket badges "as many as fit, then +N" (text measured with the window's text system; data from the imported capture store — capturing itself is P2-M7), project with the cwd tooltip, status / "idle · 5m", done time, asking style, current highlight; relative times age every 30 s. The worktree chip came with P2-M7 (GIT-011); the tag icon is dropped (D21, 2026-12-29). |
 | BOARD-006 Card status texts | ✅ | Fixture (every state, "restarting…" / "generating title…" while busy) + probe ("Waiting — snoozed" after Later). |
 | BOARD-007 Review / Later | ✅ | Later drops it from Needs me and every needs-you count until it stops waiting; Review opens it (real clicks). |
 | BOARD-008 Board filters | ✅ | All / Active only / Needs me with live counts (real clicks); kept while the app runs; empty texts. |
-| BOARD-009 Board search | ✅ | Title bar search (focused on open, clear ×): name, cwd, host, captured PR / ticket, tag name (imported tags); offline pins by cached fields. Probe: Vietnamese fragment, a PR number, the "Bug" tag, no matches. |
+| BOARD-009 Board search | ✅ | Title bar search (focused on open, clear ×): name, cwd, host, captured PR / ticket, tag name (imported tags — no longer since D21, 2026-12-29: tags are dropped); offline pins by cached fields. Probe: Vietnamese fragment, a PR number, the "Bug" tag (now: not matched), no matches. |
 | BOARD-010 Column host actions | ◐ | "+ New session on local" and the "…" menu's "New session here" open the palette scoped to the host (real click). Disconnect / Reconnect / Forget host and "Connect host…" show disabled ("SSH hosts: Phase 3"). |
 | BOARD-011 Pinned strip | ✅ | "Pinned N", 212 px tiles in urgency order with avatar, name / role, title, dot, controller badge, host, one-word status, time; "+N more" from the measured row width; "Show all pinned" / "Show less"; "No pinned sessions match"; tiles have the session menu (difference 1). |
 | BOARD-012 Pin / unpin | ◐ | Session menu, title-bar Pin (filled icon, Pin / Unpin tooltip), saved with its metadata; a pin cached on an unreachable host shows as a dimmed "Offline" tile, right-click → Unpin. Clicking it says reconnecting comes with Phase 3 (difference 4). |
@@ -85,8 +85,8 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | WIN-002 Window controls | ◐ | macOS: the system traffic lights inside the app's bar (difference 2). Linux keeps the system frame and its buttons until client-side resize edges exist (difference 2). |
 | WIN-003 Drag region | ✅ (by hand) | A drag layer under the bar's content (`WindowControlArea::Drag`), double-click → the system's zoom (macOS `titlebar_double_click`, Linux `zoom_window`); buttons, the pill and the search take their own clicks (probe: real clicks on the pill, Pin, filters, search). Moving the window with the mouse can't be scripted — check by hand once. |
 | WIN-004 Workspace mode | ◐ | "Agent Studio" with no session; workspace names come with workspaces (Phase 4). |
-| WIN-005 Session pill | ◐ | Phase 1 partials done: mail icon when unread, click → switcher (real click). PR / ticket capture badges in the pill come with P2-M7. |
-| WIN-006 Session actions | ◐ | Pin button ✅; links and tag buttons P2-M7; Maximize Phase 4. |
+| WIN-005 Session pill | ◐ | Phase 1 partials done: mail icon when unread, click → switcher (real click). PR / ticket capture badges in the pill came with P2-M7. |
+| WIN-006 Session actions | ◐ | Pin button ✅; the links button came with P2-M7, the tag button is dropped (D21); Maximize Phase 4. |
 | WIN-008 Board title bar | ✅ | "Agent Studio › Sessions", search, filters, primary "+ New" → New Session targets. (No side-panel toggle until Phase 4.) |
 | NAV-002 Activity bar | ◐ | Board button with the needs-you badge and tooltip, a theme button (placeholder until P2-M6), the gear. Explorer / Source Control / Skills / MCP come with their panels (Phase 4). |
 | NAV-009 Board toggle | ✅ | Mod+Space twice opens / closes; picking a session in the switcher closes the board. |
@@ -95,7 +95,7 @@ Legend: ✅ passes its ACCEPTANCE.md test · ◐ partial (what's missing, which 
 | NAV-013 Session switcher | ✅ | Mod+E toggles; most recently active first; captures, title, project / host ranking; badges for matching captures; avatar, character chip, highlighted title, project, host; "No open sessions" / "No matching sessions"; Enter opens. |
 | NAV-014 Global shortcuts | ◐ | Mod+Shift+P, Mod+E, Mod+Space win over a focused text field (bound in its "Input" context too), not with Alt; Escape closes menus, pickers, dialogs, the board. Mod+P Quick Open, Mod+N, Mod+S belong to the editor (Phase 4). On macOS Cmd+Space is usually Spotlight's: Ctrl+Space works, as in Electron. |
 | PREF-002 Pinned-session metadata | ✅ | Name / cwd / host cached for pinned live sessions; an unreachable host's pin still shows; unpinning drops it. |
-| SESS-006 (part) Pin, Mark as unread | ✅ | First two items, labels follow the state. Tag ▸ comes with P2-M7. |
+| SESS-006 (part) Pin, Mark as unread | ✅ | First two items, labels follow the state. Tag ▸ is dropped (D21, 2026-12-29). |
 | COMP-008 Sending clears "follow up" | ✅ | Probe (typed and sent from the composer). |
 | SESS-001 (board host scope) | ✅ | The column's New session scopes the targets. |
 
