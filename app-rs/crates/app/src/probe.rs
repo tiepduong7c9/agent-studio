@@ -126,7 +126,11 @@ impl P {
 }
 
 pub fn run(cx: &mut App) {
+    // App Nap would throttle the probe's timers while its window is behind
+    // other work (the P2-M7 / P2-M8 stalls: 0 % CPU, no progress).
+    let awake = host::awake::keep_awake("Agent Studio window probe");
     cx.spawn(async move |cx| {
+        let _awake = awake;
         // Wait for the demo session to be seeded and selected.
         cx.background_executor().timer(Duration::from_millis(9000)).await;
         let found = cx.update(|cx| {

@@ -299,17 +299,23 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             .iter()
             .map(|e| if e.is_separator() { "—".to_string() } else { e.text().to_string() })
             .collect();
-        let got =
-            p.menu_labels_now(cx).into_iter().filter(|l| !l.starts_with("  ")).map(|l| l.trim_start_matches("› ").to_string()).collect();
+        let got = p
+            .menu_labels_now(cx)
+            .into_iter()
+            .filter(|l| !l.starts_with("  "))
+            .map(|l| l.trim_start_matches("› ").trim_end_matches(" (disabled)").to_string())
+            .collect();
         (got, want)
     };
     p.open_menu_for(cx, &ta_front);
     p.expect(
         cx,
-        "SESS-006 agent front chat: Pin, Mark as unread, Character ▸, Agent settings…, Delete agent…, —, Rename, Regenerate, Restart, —, Delete",
+        "SESS-006 agent front chat: Pin, Mark as unread, Character ▸, Agent settings…, Export agent…, Copy agent to host…, Delete agent…, —, Rename, Regenerate, Restart, —, Delete",
         |p, cx| {
             let (got, want) = labels(p, cx, &ta_front);
-            got == want && got[..5] == ["Pin", "Mark as unread", "Character", "Agent settings…", "Delete agent…"]
+            got == want
+                && got[..7]
+                    == ["Pin", "Mark as unread", "Character", "Agent settings…", "Export agent…", "Copy agent to host…", "Delete agent…"]
         },
     );
     p.ws_do(cx, |ws, _, cx| {

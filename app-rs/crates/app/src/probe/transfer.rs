@@ -46,6 +46,23 @@ impl P {
             .map(|g| format!("agent-{}", g.character_id))
     }
 
+    /// Poll for up to 90 s: an export / import walks a whole agent home (git
+    /// commit, tar, gzip), which can take long on a loaded machine.
+    async fn until_slow(&mut self, cx: &mut AsyncApp, what: &str, f: impl Fn(&P, &mut App) -> bool) {
+        for _ in 0..900 {
+            if cx.update(|cx| f(self, cx)) {
+                return self.check(what, true, "");
+            }
+            self.wait(cx, 100).await;
+        }
+        let detail = cx.update(|cx| {
+            let e = self.export_dialog(cx).and_then(|d| d.read(cx).error.clone());
+            let i = self.import_dialog(cx).and_then(|d| d.read(cx).error.clone());
+            format!("export error {e:?}, import error {i:?}")
+        });
+        self.check(what, false, &detail);
+    }
+
     fn import_do(&self, cx: &mut AsyncApp, f: impl FnOnce(&mut ImportDialog, &mut gpui::Window, &mut gpui::Context<ImportDialog>)) {
         let Some(d) = cx.update(|cx| self.import_dialog(cx)) else { return };
         cx.update(|cx| {
@@ -110,7 +127,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let f = bo_file.clone();
         cx.update(|cx| d.update(cx, |d, cx| d.export_to(f, cx)));
     }
-    p.until_long(cx, "AGENT-008 saved", |p, cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).done.is_some())).await;
+    p.until_slow(cx, "AGENT-008 saved", |p, cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).done.is_some())).await;
     p.expect(cx, "AGENT-008 the file is a gzip of the reported size, no .part left", |p, cx| {
         let d = p.export_dialog(cx).unwrap();
         let size = d.read(cx).done.as_ref().map_or(0, |x| x.1);
@@ -123,7 +140,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let t = p.export_dialog(cx).unwrap().read(cx).texts();
         t.detail.starts_with("Saved to ") && t.detail.contains("Tải xuống – ⌘") && t.detail.contains(" KB)")
     });
-    if cx.update(|cx| p.export_dialog(cx).is_some_and(|d| !d.read(cx).done.as_ref().unwrap().2.is_empty())) {
+    if cx.update(|cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).done.as_ref().is_some_and(|x| !x.2.is_empty()))) {
         p.click_hit(cx, "transfer-skipped", false).await;
         p.expect(cx, "AGENT-008 'Left out (N)' opens (real click)", |p, cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).show_skipped));
         p.shot(cx, "p2-m8-export-saved.png").await;
@@ -235,7 +252,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let f = vn_file.clone();
         cx.update(|cx| d.update(cx, |d, cx| d.export_to(f, cx)));
     }
-    p.until_long(cx, "AGENT-008 the Vietnamese agent saved", |p, cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).done.is_some())).await;
+    p.until_slow(cx, "AGENT-008 the Vietnamese agent saved", |p, cx| p.export_dialog(cx).is_some_and(|d| d.read(cx).done.is_some())).await;
     p.ws_do(cx, |ws, _, cx| {
         ws.chrome.export_dialog = None;
         cx.notify();
@@ -253,7 +270,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     let f = vn_file.clone();
     p.ws_do(cx, move |ws, w, cx| ws.open_import(Some(f), w, cx));
-    p.until_long(cx, "AGENT-009 staged and previewed", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Form)).await;
+    p.until_slow(cx, "AGENT-009 staged and previewed", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Form)).await;
     p.wait(cx, 200).await;
     p.expect(cx, "AGENT-009 name '<name> (2)', the folder rows (gone one flagged), gh from the archive", |p, cx| {
         let d = p.import_dialog(cx).unwrap();
@@ -276,19 +293,19 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.expect(cx, "AGENT-009 an edited target is no longer flagged", |p, cx| {
         let d = p.import_dialog(cx).unwrap();
         let d = d.read(cx);
-        !logic::row_flagged(&d.rows_now(cx)[1]) && d.blockers(cx).is_empty()
+        d.rows_now(cx).get(1).is_some_and(|r| !logic::row_flagged(r)) && d.blockers(cx).is_empty()
     });
     let g = gone.to_string_lossy().to_string();
     p.import_do(cx, move |d, w, cx| d.set_row_target(1, &g, w, cx));
     p.expect(cx, "AGENT-009 … and flagged again when set back", |p, cx| {
         let d = p.import_dialog(cx).unwrap();
-        logic::row_flagged(&d.read(cx).rows_now(cx)[1])
+        d.read(cx).rows_now(cx).get(1).is_some_and(logic::row_flagged)
     });
     p.click_hit(cx, "transfer-row-toggle-1", false).await;
     p.expect(cx, "AGENT-009 removing the gone folder (real click) enables Import", |p, cx| {
         let d = p.import_dialog(cx).unwrap();
         let d = d.read(cx);
-        d.rows_now(cx)[1].removed && d.can_import(cx)
+        d.rows_now(cx).get(1).is_some_and(|r| r.removed) && d.can_import(cx)
     });
     p.import_do(cx, |d, w, cx| d.focus_name(w, cx));
     p.clear(cx);
@@ -297,7 +314,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         p.import_dialog(cx).is_some_and(|d| d.read(cx).name_now(cx) == VN_NEW)
     });
     p.click_hit(cx, "transfer-import", false).await;
-    p.until_long(cx, "AGENT-009 Imported", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Done)).await;
+    p.until_slow(cx, "AGENT-009 Imported", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Done)).await;
     p.until(cx, "AGENT-009 the new agent is on the team with the archive's face", |p, cx| {
         let ws = p.ws.read(cx);
         let Some(a) = ws.roster.agents.iter().find(|a| a.name == VN_NEW) else { return false };
@@ -363,7 +380,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.check("AGENT-010 with a target the item is enabled", got.iter().any(|l| l == "Copy to host…"), &format!("{got:?}"));
     let ok = p.choose_menu(cx, "agent-copy");
     p.check("AGENT-010 with a target, Copy to host… is enabled (probe: this computer)", ok, "");
-    p.until_long(cx, "AGENT-010 exported, staged, previewed", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Form))
+    p.until_slow(cx, "AGENT-010 exported, staged, previewed", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Form))
         .await;
     let temp: Option<PathBuf> = cx.update(|cx| p.import_dialog(cx).and_then(|d| d.read(cx).source_file()));
     p.expect(cx, "AGENT-010 'Copy “Bo Builder” to another host', 'Copy to', a temp file", |p, cx| {
@@ -377,7 +394,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     });
     p.shot(cx, "p2-m8-copy.png").await;
     p.click_hit(cx, "transfer-import", false).await;
-    p.until_long(cx, "AGENT-010 Copied", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Done)).await;
+    p.until_slow(cx, "AGENT-010 Copied", |p, cx| p.import_dialog(cx).is_some_and(|d| d.read(cx).phase == Phase::Done)).await;
     p.expect(cx, "AGENT-010 'Copied', Delete the original unticked", |p, cx| {
         p.import_dialog(cx).is_some_and(|d| d.read(cx).chrome().done_title == "Copied" && !d.read(cx).delete_original)
     });
