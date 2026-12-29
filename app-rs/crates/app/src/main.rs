@@ -35,6 +35,7 @@ mod team;
 mod theme_ctl;
 mod thread_view;
 mod titlebar;
+mod transfer;
 mod usage;
 mod workspace;
 
@@ -479,7 +480,8 @@ fn main() {
                 | "board"
                 | "accounts"
                 | "theme"
-                | "links")
+                | "links"
+                | "transfer")
         ) {
             probe::run(cx);
         }

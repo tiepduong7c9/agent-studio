@@ -919,6 +919,7 @@ impl Workspace {
                 self.roster_on_sessions(cx);
                 self.push_task_sessions(cx);
                 self.usage_sync_targets(cx);
+                self.transfer_sessions_changed(cx);
                 if self.select_first && self.selected.is_none() {
                     let newest = self.sessions.iter().max_by(|a, b| {
                         let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
@@ -1844,6 +1845,11 @@ impl Render for Workspace {
 /// M5 probe / screenshot hooks.
 #[cfg(feature = "screenshot")]
 impl Workspace {
+    /// P2-M8: the sandbox folder (exports are written there).
+    pub fn probe_sandbox_root(&self) -> Option<std::path::PathBuf> {
+        self._sandbox.as_ref().map(|sb| sb.root.clone())
+    }
+
     /// Kill the sandbox daemon hard (SIGKILL), like a crash.
     pub fn probe_kill_daemon(&mut self) -> bool {
         match self._sandbox.as_mut() {

@@ -287,7 +287,7 @@ fn dot_color(cls: StatusClass) -> Option<u32> {
     }
 }
 
-fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
+pub(crate) fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     move |_, cx| cx.new(|_| crate::chrome::Tip(text.clone().into())).into()
 }
 
@@ -841,12 +841,30 @@ impl Workspace {
         if model.empty {
             list = list.child(div().px_2().py(px(10.)).text_size(px(12.)).text_color(rgb(DIM())).child("Nothing waiting on you."));
         }
+        // ROSTER-005 / AGENT-009: "…" (New agent… / Import agent…) on the Team header.
+        let team_more = div()
+            .id("team-more")
+            .relative()
+            .children(self.roster.hit("team-more".into()))
+            .ml_auto()
+            .size(px(18.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(SURFACE())))
+            .tooltip(tip("More".into()))
+            .child(icon("ellipsis", px(13.), rgb(DIM())))
+            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
+                let p = ev.position();
+                this.open_team_menu(gpui::point(p.x - px(20.), p.y + px(12.)), window, cx);
+            }));
         // ROSTER-005: "+" on the Team header starts New agent (AGENT-001).
         let add_agent = div()
             .id("team-add")
             .relative()
             .children(self.roster.hit("team-add".into()))
-            .ml_auto()
             .mr_1()
             .size(px(18.))
             .flex()
@@ -858,7 +876,7 @@ impl Workspace {
             .tooltip(tip("New agent".into()))
             .child(icon("plus", px(13.), rgb(DIM())))
             .on_click(cx.listener(|this, _, window, cx| this.open_new_agent(window, cx)));
-        list = list.child(group_head("Team", Some(model.team_count), DIM(), 14.).child(add_agent));
+        list = list.child(group_head("Team", Some(model.team_count), DIM(), 14.).child(team_more).child(add_agent));
         for (i, g) in model.team.iter().enumerate() {
             list = list.child(self.render_group(g, i > 0, window, cx));
         }

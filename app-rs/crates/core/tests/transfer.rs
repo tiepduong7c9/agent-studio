@@ -59,7 +59,9 @@ fn agent_transfer_fixture() {
             "folderRows" => json!(folder_rows(&de::<Vec<FolderCheck>>(&a[0]))),
             "rowFlagged" => json!(row_flagged(&de(&a[0]))),
             "importBlockers" => json!(import_blockers(a[0].as_str().unwrap(), &strs(&a[1]), &de::<Vec<FolderRow>>(&a[2]))),
-            "importOptions" => json!(import_options(a[0].as_str().unwrap(), opt(&a[1]), a[2].as_bool().unwrap(), &de::<Vec<FolderRow>>(&a[3]))),
+            "importOptions" => {
+                json!(import_options(a[0].as_str().unwrap(), opt(&a[1]), a[2].as_bool().unwrap(), &de::<Vec<FolderRow>>(&a[3])))
+            }
             "copyTargets" => json!(copy_targets(opt(&a[0]), &strs(&a[1]))),
             "busyReason" => {
                 let sessions: Vec<SessionMeta> = a[1].as_array().unwrap().iter().map(session).collect();

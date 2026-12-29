@@ -84,6 +84,10 @@ icons!(
     "link",
     "git-branch",
     "hash",
+    // P2-M8: agent export / import / copy.
+    "rotate-ccw",
+    "download",
+    "upload",
 );
 
 macro_rules! animals {

@@ -461,8 +461,8 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
             p.check("ROSTER-007 right-click Bo's not-running row (real)", ok, "");
             let got = cx.update(|cx| p.menu_labels_now(cx));
             p.check(
-                "ROSTER-007 its menu: Agent settings…, —, Delete agent…",
-                got == ["Agent settings…", "—", "Delete agent…"],
+                "ROSTER-007 its menu: Agent settings…, Export…, Copy to host… (disabled until Phase 3), —, Delete agent…",
+                got == ["Agent settings…", "Export…", "Copy to host… (disabled)", "—", "Delete agent…"],
                 &format!("{got:?}"),
             );
             p.ws_do(cx, |ws, _, _| ws.chrome.menu = None);

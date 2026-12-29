@@ -152,6 +152,13 @@ pub enum AgentDialogEvent {
     AskDelete {
         id: String,
     },
+    /// AGENT-008 / AGENT-010 from "Move to another host".
+    Export {
+        id: String,
+    },
+    Copy {
+        id: String,
+    },
     /// ACCT-003: open the sign-in dialog for this account.
     SignIn(Box<ClaudeAccount>),
     Close,
@@ -182,6 +189,8 @@ pub struct AgentDialog {
     pub account_error: Option<String>,
     /// Probe: where its controls were painted (the roster's map).
     pub hits: Option<crate::roster::Hits>,
+    /// "Copy to host…" has a target (none until Phase 3).
+    pub can_copy: bool,
     menu: Option<OpenMenu>,
     ticker: Ticker,
     _subs: Vec<Subscription>,
@@ -222,6 +231,7 @@ impl AgentDialog {
             new_account,
             account_error: None,
             hits: None,
+            can_copy: false,
             menu: None,
             ticker: Ticker::new(reduced, cx),
             _subs: subs,
@@ -763,6 +773,41 @@ impl Render for AgentDialog {
                 .child(primary("agent-submit", &submit_label, can, false).on_click(cx.listener(|this, _, _, cx| this.submit(cx)))),
         );
         if let (AgentMode::Settings { id }, Some(_)) = (&self.mode, &self.agent) {
+            // AGENT-008 / AGENT-010: "Move to another host".
+            let (id_e, id_c, can_copy) = (id.clone(), id.clone(), self.can_copy);
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .mt_1()
+                    .pt_3()
+                    .border_t_1()
+                    .border_color(rgb(BORDER()))
+                    .child(div().flex_1().flex().flex_col().child(label("Move to another host")).child(help(if can_copy {
+                        "Save it to a file, or copy it straight to another connected host."
+                    } else {
+                        "Save it to a file. Copying straight to another host comes with Phase 3 (SSH)."
+                    })))
+                    .child(
+                        button("agent-export", "Export…", if busy { FAINT() } else { TEXT() })
+                            .children(crate::roster::hit_el(self.hits.as_ref(), "agent-export".into()))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.busy {
+                                    cx.emit(AgentDialogEvent::Export { id: id_e.clone() })
+                                }
+                            })),
+                    )
+                    .child(
+                        button("agent-copy", "Copy to host…", if busy || !can_copy { FAINT() } else { TEXT() })
+                            .when(!can_copy, |d| d.tooltip(crate::roster::tip(studio_core::transfer::REMOTE_LATER.into())))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.busy && this.can_copy {
+                                    cx.emit(AgentDialogEvent::Copy { id: id_c.clone() })
+                                }
+                            })),
+                    ),
+            );
             let id = id.clone();
             body = body.child(
                 div()

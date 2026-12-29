@@ -127,6 +127,11 @@ pub struct Chrome {
     pub characters: Option<(Entity<crate::agents::CharactersDialog>, Subscription)>,
     /// P2-M5: the sign-in dialog (ACCT-003), above every other dialog.
     pub login: Option<(Entity<crate::login::LoginDialog>, Subscription)>,
+    /// P2-M8: Export (AGENT-008) and Import / Copy to host (AGENT-009/010).
+    pub export_dialog: Option<(Entity<crate::transfer::ExportDialog>, Subscription)>,
+    pub import_dialog: Option<(Entity<crate::transfer::ImportDialog>, Subscription)>,
+    /// Probe only: Copy may target this computer (one sandboxed daemon).
+    pub copy_to_self: bool,
 }
 
 pub const TOAST_MS: u64 = 12_000;

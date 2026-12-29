@@ -9,9 +9,10 @@ use crate::agents::{
 };
 use crate::chrome::Dialog;
 use crate::import::{import_files, Outcome};
+use crate::transfer::{AgentTarget, ExportDialog, ExportEvent, Hosts, ImportDialog, ImportEvent};
 use crate::workspace::Workspace;
 use gpui::{div, prelude::*, AnyElement, Context, MouseButton, Pixels, Point, Window};
-use studio_core::agents::{character_menu, gear_menu, session_menu, SessionMenuState};
+use studio_core::agents::{agent_row_menu, character_menu, gear_menu, session_menu, team_menu, SessionMenuState};
 use studio_core::characters::{new_character_id, random_look, AgentRef, Character};
 use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 
@@ -40,7 +41,12 @@ impl Workspace {
     fn open_agent_dialog(&mut self, mode: AgentMode, window: &mut Window, cx: &mut Context<Self>) {
         self.chrome.menu = None;
         let (client, reduced) = (self.client.clone(), self.roster.reduced_motion);
-        let d = cx.new(|cx| AgentDialog::new(mode, client, reduced, window, cx));
+        let can_copy = self.can_copy(None);
+        let d = cx.new(|cx| {
+            let mut d = AgentDialog::new(mode, client, reduced, window, cx);
+            d.can_copy = can_copy;
+            d
+        });
         #[cfg(feature = "screenshot")]
         d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
         let sub = cx.subscribe_in(&d, window, |this, _, ev: &AgentDialogEvent, window, cx| this.on_agent_dialog(ev, window, cx));
@@ -120,6 +126,7 @@ impl Workspace {
     pub(crate) fn gear_action(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         match id {
             "New Agent…" => self.open_new_agent(window, cx),
+            "Import Agent…" => self.open_import(None, window, cx),
             "Characters" => self.open_characters(None, window, cx),
             "Ticket Patterns" => self.open_patterns(window, cx),
             "About" => self.open_about(cx),
@@ -148,6 +155,11 @@ impl Workspace {
                     "Character" => MenuItem::submenu("Character", self.character_items(sid)),
                     "Agent settings…" => MenuItem::action("agent-settings", "Agent settings…").icon("settings"),
                     "Delete agent…" => MenuItem::action("agent-delete", "Delete agent…"),
+                    // AGENT-008 / AGENT-010 (P2-M8)
+                    "Export agent…" => MenuItem::action("agent-export", "Export agent…").icon("download"),
+                    "Copy agent to host…" => {
+                        crate::transfer::copy_item("agent-copy", "Copy agent to host…", self.can_copy(m.host.as_deref()))
+                    }
                     "Rename" => MenuItem::action("rename", "Rename").icon("pencil"),
                     "Regenerate title" => MenuItem::action("regenerate", "Regenerate title").enabled(e.enabled != Some(false)),
                     "Restart session" => MenuItem::action("restart", "Restart session").enabled(e.enabled != Some(false)),
@@ -201,6 +213,17 @@ impl Workspace {
                     self.ask_delete_agent(a, window, cx);
                 }
             }
+            "agent-export" | "agent-copy" => {
+                let host = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.host.clone());
+                if let Some(a) = agent {
+                    let t = AgentTarget { id: a, host };
+                    if id == "agent-export" {
+                        self.open_export(t, window, cx);
+                    } else {
+                        self.open_copy(t, window, cx);
+                    }
+                }
+            }
             "char-generic" => self.assign_character(sid, None, cx),
             "char-new" => {
                 let c = Character {
@@ -232,23 +255,153 @@ impl Workspace {
 
     /// ROSTER-007 (part): a not-running agent's right-click menu.
     pub(crate) fn open_agent_row_menu(&mut self, agent_id: String, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let items = vec![
-            MenuItem::action("agent-settings", "Agent settings…").icon("settings"),
-            MenuItem::Separator,
-            MenuItem::action("agent-delete", "Delete agent…"),
-        ];
+        let can_copy = self.can_copy(None);
+        let items = agent_row_menu()
+            .iter()
+            .map(|e| match e.text() {
+                _ if e.is_separator() => MenuItem::Separator,
+                "Agent settings…" => MenuItem::action("agent-settings", "Agent settings…").icon("settings"),
+                "Export…" => MenuItem::action("agent-export", "Export…").icon("download"),
+                "Copy to host…" => crate::transfer::copy_item("agent-copy", "Copy to host…", can_copy),
+                l => MenuItem::action("agent-delete", l.to_string()),
+            })
+            .collect();
         self.chrome.menu =
             Some(OpenMenu::new(items, at, format!("agent:{agent_id}"), window, cx, |this: &mut Self, tag, ev, window, cx| {
                 this.chrome.menu = None;
                 let id = tag.trim_start_matches("agent:").to_string();
-                match ev {
-                    MenuEvent::Chose(x) if x.as_ref() == "agent-settings" => this.open_agent_settings(id, window, cx),
-                    MenuEvent::Chose(x) if x.as_ref() == "agent-delete" => this.ask_delete_agent(id, window, cx),
-                    _ => {}
+                if let MenuEvent::Chose(x) = ev {
+                    match x.as_ref() {
+                        "agent-settings" => this.open_agent_settings(id, window, cx),
+                        "agent-delete" => this.ask_delete_agent(id, window, cx),
+                        "agent-export" => this.open_export(AgentTarget { id, host: None }, window, cx),
+                        "agent-copy" => this.open_copy(AgentTarget { id, host: None }, window, cx),
+                        _ => {}
+                    }
                 }
                 cx.notify();
             }));
         cx.notify();
+    }
+
+    /// ROSTER-005 / AGENT-009: the Team header's "…" menu.
+    pub(crate) fn open_team_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let items = team_menu()
+            .iter()
+            .map(|e| match e.text() {
+                "New agent…" => MenuItem::action("team-new", "New agent…").icon("plus"),
+                l => MenuItem::action("team-import", l.to_string()).icon("upload"),
+            })
+            .collect();
+        self.chrome.menu = Some(OpenMenu::new(items, at, "team", window, cx, |this: &mut Self, _, ev, window, cx| {
+            this.chrome.menu = None;
+            if let MenuEvent::Chose(x) = ev {
+                match x.as_ref() {
+                    "team-new" => this.open_new_agent(window, cx),
+                    "team-import" => this.open_import(None, window, cx),
+                    _ => {}
+                }
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    // ── P2-M8: export / import / copy to host ───────────────────────────────
+
+    /// The hosts the app can reach (only this computer until Phase 3).
+    pub(crate) fn hosts(&self) -> Hosts {
+        Hosts { local: self.client.clone(), remotes: Vec::new(), copy_to_self: self.chrome.copy_to_self }
+    }
+
+    /// Whether "Copy to host…" has anywhere to go for an agent on `host`.
+    pub(crate) fn can_copy(&self, host: Option<&str>) -> bool {
+        !self.hosts().copy_targets(host).is_empty()
+    }
+
+    /// AGENT-008.
+    pub(crate) fn open_export(&mut self, t: AgentTarget, window: &mut Window, cx: &mut Context<Self>) {
+        self.chrome.menu = None;
+        self.chrome.agent_dialog = None;
+        let (hosts, sessions, app) = (self.hosts(), self.sessions.clone(), crate::transfer::app_data(&self.roster.store, &t));
+        let d = cx.new(|cx| ExportDialog::new(t, &hosts, sessions, app, window, cx));
+        #[cfg(feature = "screenshot")]
+        d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
+        let sub = cx.subscribe_in(&d, window, |this, _, ev: &ExportEvent, window, cx| match ev {
+            ExportEvent::Close => {
+                this.chrome.export_dialog = None;
+                this.composer_focus(window, cx);
+                cx.notify();
+            }
+        });
+        self.chrome.export_dialog = Some((d, sub));
+        cx.notify();
+    }
+
+    /// AGENT-009 (`file` = Some skips the open-file dialog: the probe).
+    pub(crate) fn open_import(&mut self, file: Option<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_transfer(None, file, window, cx);
+    }
+
+    /// AGENT-010.
+    pub(crate) fn open_copy(&mut self, t: AgentTarget, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_transfer(Some(t), None, window, cx);
+    }
+
+    fn open_transfer(&mut self, copy: Option<AgentTarget>, file: Option<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.chrome.menu = None;
+        self.chrome.agent_dialog = None;
+        let app = copy.as_ref().and_then(|t| crate::transfer::app_data(&self.roster.store, t));
+        let (hosts, sessions) = (self.hosts(), self.sessions.clone());
+        let d = cx.new(|cx| ImportDialog::new(copy, hosts, sessions, app, file, window, cx));
+        #[cfg(feature = "screenshot")]
+        d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
+        let sub = cx.subscribe_in(&d, window, |this, _, ev: &ImportEvent, window, cx| this.on_import(ev, window, cx));
+        self.chrome.import_dialog = Some((d, sub));
+        cx.notify();
+    }
+
+    fn on_import(&mut self, ev: &ImportEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match ev {
+            // The face, linked to the new agent; the Team section lists it.
+            ImportEvent::Imported { character } => {
+                self.roster.store.add_character((**character).clone());
+                self.roster_store_changed(cx);
+                self.refresh_agents(cx);
+            }
+            ImportEvent::Finish { open, delete_original } => {
+                self.chrome.import_dialog = None;
+                if let Some(c) = open {
+                    self.open_agent(c, cx);
+                }
+                // The usual delete confirmation for the original (unticked by default).
+                if let Some(t) = delete_original {
+                    self.ask_delete_agent(t.id.clone(), window, cx);
+                } else if open.is_none() {
+                    self.composer_focus(window, cx);
+                }
+            }
+            ImportEvent::Close => {
+                self.chrome.import_dialog = None;
+                self.composer_focus(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// The session list changed: the busy checks follow it.
+    pub(crate) fn transfer_sessions_changed(&mut self, cx: &mut Context<Self>) {
+        let s = self.sessions.clone();
+        if let Some((d, _)) = &self.chrome.export_dialog {
+            let s = s.clone();
+            d.update(cx, |d, cx| {
+                d.sessions = s;
+                cx.notify();
+            });
+        }
+        if let Some((d, _)) = &self.chrome.import_dialog {
+            d.update(cx, |d, _| d.sessions = s);
+        }
     }
 
     // ── dialog events ────────────────────────────────────────────────────────
@@ -284,6 +437,9 @@ impl Workspace {
                 self.composer_focus(window, cx);
             }
             AgentDialogEvent::AskDelete { id } => self.ask_delete_agent(id.clone(), window, cx),
+            // "Move to another host" (AGENT-008 / AGENT-010).
+            AgentDialogEvent::Export { id } => self.open_export(AgentTarget { id: id.clone(), host: None }, window, cx),
+            AgentDialogEvent::Copy { id } => self.open_copy(AgentTarget { id: id.clone(), host: None }, window, cx),
             AgentDialogEvent::SignIn(account) => self.open_login((**account).clone(), window, cx),
             AgentDialogEvent::Close => {
                 self.chrome.agent_dialog = None;
@@ -317,6 +473,18 @@ impl Workspace {
         } else if let Some((d, _)) = &self.chrome.delete_dialog {
             (d.clone().into_any_element(), |this, cx| {
                 if let Some(d) = this.chrome.delete_dialog.as_ref().map(|(d, _)| d.clone()) {
+                    d.update(cx, |d, cx| d.cancel(cx));
+                }
+            })
+        } else if let Some((d, _)) = &self.chrome.import_dialog {
+            (d.clone().into_any_element(), |this, cx| {
+                if let Some(d) = this.chrome.import_dialog.as_ref().map(|(d, _)| d.clone()) {
+                    d.update(cx, |d, cx| d.cancel(cx));
+                }
+            })
+        } else if let Some((d, _)) = &self.chrome.export_dialog {
+            (d.clone().into_any_element(), |this, cx| {
+                if let Some(d) = this.chrome.export_dialog.as_ref().map(|(d, _)| d.clone()) {
                     d.update(cx, |d, cx| d.cancel(cx));
                 }
             })

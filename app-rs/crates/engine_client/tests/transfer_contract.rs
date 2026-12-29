@@ -46,11 +46,8 @@ fn export_import_round_trip() {
     // An agent with a non-ASCII name, a non-ASCII allowed folder and a face.
     let folder = sb.make_dir("dự-án – ⌘").unwrap();
     let gone = sb.make_dir("sẽ-xoá").unwrap();
-    let settings = AgentEdit {
-        folders: vec![folder.to_string_lossy().into(), gone.to_string_lossy().into()],
-        allow_gh: true,
-        account_id: None,
-    };
+    let settings =
+        AgentEdit { folders: vec![folder.to_string_lossy().into(), gone.to_string_lossy().into()], allow_gh: true, account_id: None };
     let made = c.create_agent_with(NAME, "Dời đồ giữa các máy", &settings).unwrap();
     let src = made.agent;
     // createAgent runs `git init` in the background.

@@ -14,6 +14,7 @@ mod roster;
 mod stress;
 mod tasks;
 mod theme;
+mod transfer;
 
 use crate::composer::Composer;
 use crate::workspace::Workspace;
@@ -166,6 +167,8 @@ pub fn run(cx: &mut App) {
             theme::steps(&mut p, cx).await;
         } else if which == "links" {
             links::steps(&mut p, cx).await;
+        } else if which == "transfer" {
+            transfer::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {
