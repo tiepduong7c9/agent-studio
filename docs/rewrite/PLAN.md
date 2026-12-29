@@ -553,8 +553,19 @@ other badges (captures, links). Export / import is last, as asked.
   (`exportAgent`, `readTransfer`, `beginImport`, `writeImport`, `inspectImport`,
   `importAgent`, `closeTransfer`), fixture `agent-transfer.json`. Copy to another host needs
   a second host, so its full test waits for Phase 3 (local → local import is testable now).
-- *Exit:* transfer contract tests from `engine_client` (the engine half exists on
-  `feat/agent-export-import`).
+- *Exit:* transfer contract tests from `engine_client` (the engine half came to `main` with
+  PR #105).
+- **Done 2026-12-29** (`feat/app-rs-p2-m8`; `app-rs/docs/p2-m8-acceptance.md`): `main` merged
+  in (PR #105 / #106); D22 recorded; `studio_core::transfer` on `agent-transfer.json` (23 → 54
+  cases: the dialogs' inline logic transcribed in `tests/unit/agent-transfer.mjs`); the
+  engine_client transfer calls + `engine_client::transfer` (chunked download / upload,
+  stage) with `transfer_contract.rs` (export → import round trip on a sandboxed daemon); the
+  Export, Import and Copy dialogs (gpui's native save / open dialogs), menus as Electron's
+  (a front chat's Export agent… / Copy agent to host…, the gear's Import Agent…, the Team
+  "…" menu, Agent settings' "Move to another host"). **No engine change, no new crate.**
+  Probe `AGENT_STUDIO_PROBE=transfer` (53 checks). Copy to host and importing onto an SSH
+  host wait for Phase 3 (Copy shows disabled: "Remote hosts come with Phase 3").
+  **Phase 2 summary:** `app-rs/docs/phase2-summary.md`.
 
 Phase 1 partials not in Phase 2: SESS-002 / SESS-012 remote parts (Phase 3), CHAT-011 opening
 files, MEDIA-006 Open file, PERM-003 Open in tab, WIN-006 Maximize (Phase 4).
