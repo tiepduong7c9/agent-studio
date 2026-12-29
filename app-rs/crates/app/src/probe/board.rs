@@ -1,6 +1,6 @@
 //! `AGENT_STUDIO_PROBE=board` (P2-M4): the frameless title bar and the
 //! activity bar (WIN-001…003, NAV-002), the board (BOARD-001…013: columns,
-//! ordering, idle collapse, filters, search with captures and tags, Review /
+//! ordering, idle collapse, filters, search with captures, Review /
 //! Later, the pinned strip with "+N more" and an offline pin, card badge fit),
 //! pins and unread from the title bar and the session menu (WIN-006,
 //! SESS-006, COMP-008, PREF-002), the roster's "Open the board" (ROSTER-002),
@@ -218,7 +218,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.key(cx, "escape");
     p.until(cx, "BOARD-001 second Escape closes the board", |p, cx| !p.board_open(cx)).await;
 
-    // Captures (the Electron store, P2-M7 draws them elsewhere) and the imported "bug" tag.
+    // Captures (put straight into the capture store) and the imported "bug" tag (ignored, D21).
     let Some(plain) = cx.update(|cx| p.named_sid(cx, crate::workspace::TEAM_PLAIN_RUNNING)) else {
         p.check("the demo's plain running session", false, "");
         return;
@@ -240,7 +240,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         for i in 0..7 {
             list.push(cap(&format!("WOLF-12{i}45"), "ticket"));
         }
-        ws.board.captures.insert(v2, list);
+        ws.links.store.captures_by_sid.insert(v2, list);
         cx.notify();
     });
     p.key(cx, &p.mod_key("space"));
@@ -260,11 +260,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.key(cx, "escape");
     p.type_text(cx, "BUG");
     let pl = plain.clone();
-    p.until(cx, "BOARD-009 search by tag name (the imported 'Bug' tag)", move |p, cx| {
-        // "bug" also matches the title "fix-login-bug".
+    p.until(cx, "BOARD-009 a tag name no longer matches (tags dropped, D21): only titles with 'bug'", move |p, cx| {
+        // The plain session carries Electron's "bug" tag; "bug" still matches the title "fix-login-bug".
         p.bmodel(cx).is_some_and(|m| {
-            m.columns[0].cards.iter().any(|c| c.id == pl && c.tag.as_deref() == Some("bug"))
-                && m.columns[0].cards.iter().all(|c| c.id == pl || c.tooltip.to_lowercase().contains("bug"))
+            !m.columns[0].cards.is_empty()
+                && m.columns[0].cards.iter().all(|c| c.tooltip.to_lowercase().contains("bug"))
+                && m.columns[0].cards.iter().all(|c| c.id != pl || c.tooltip.to_lowercase().contains("bug"))
         })
     })
     .await;

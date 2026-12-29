@@ -5698,10 +5698,12 @@ dependencies = [
 name = "studio_core"
 version = "0.1.0"
 dependencies = [
+ "fancy-regex",
  "pulldown-cmark",
  "serde",
  "serde_json",
  "syntect",
+ "url",
 ]
 
 [[package]]

@@ -111,13 +111,13 @@ fn compacted_tables_are_read() {
         let opts = rusty_leveldb::Options { write_buffer_size: 16 * 1024, compressor: 1, ..Default::default() };
         let mut db = rusty_leveldb::DB::open(&ldb, opts).unwrap();
         db.put(b"VERSION", b"1").unwrap();
-        db.put(&key("agent-studio.tags"), &latin1("old")).unwrap();
+        db.put(&key("agent-studio.captures"), &latin1("old")).unwrap();
         // Enough other origins' data to make real tables.
         for i in 0..3000 {
             db.put(format!("_http://localhost:5173\x00\x01k{i}").as_bytes(), &latin1(&"x".repeat(200))).unwrap();
         }
         db.flush().unwrap();
-        db.put(&key("agent-studio.tags"), &latin1("new")).unwrap();
+        db.put(&key("agent-studio.captures"), &latin1("new")).unwrap();
         db.put(&key("agent-studio.characters"), &utf16("Tiếng ⌘")).unwrap();
         db.flush().unwrap();
         db.put(&key("studio.colorTheme"), &latin1("dark-modern")).unwrap();
@@ -127,7 +127,7 @@ fn compacted_tables_are_read() {
     let tables = std::fs::read_dir(&ldb).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".ldb")).count();
     assert!(tables > 0, "expected table files");
     let got = host::electron_data::read_leveldb(&ldb).unwrap();
-    assert_eq!(got.get("agent-studio.tags"), Some("new"));
+    assert_eq!(got.get("agent-studio.captures"), Some("new"));
     assert_eq!(got.get("agent-studio.characters"), Some("Tiếng ⌘"));
     assert_eq!(got.get("studio.colorTheme"), None);
     assert_eq!(got.map.len(), 2);

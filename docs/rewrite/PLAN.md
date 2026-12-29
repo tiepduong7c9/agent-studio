@@ -3,7 +3,7 @@
 Status: agreed 2026-12-26 (decisions D1–D9 in §5). Decision already taken: the desktop app is rewritten in
 Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
 
-Inputs: [FEATURES.md](FEATURES.md) (315 feature IDs, 310 to port, 5 dropped; AGENT-008…AGENT-010 added 2026-12-28),
+Inputs: [FEATURES.md](FEATURES.md) (315 feature IDs, 287 to port, 28 dropped — 5 on 2026-12-25, 18 in D18, 5 in D21; AGENT-008…AGENT-010 added 2026-12-28),
 [ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md), [ACCEPTANCE.md](ACCEPTANCE.md),
 [fixtures/](fixtures/), and the spike in [`app-rs/`](../../app-rs/README.md) (verdict: GO —
 12.5 MB binary, ~41 MB idle, engine contract tests pass from Rust).
@@ -321,9 +321,9 @@ local sessions.
 
 - **Goal:** manage many sessions and agents the way the user does today.
 - **IDs:** WIN-004, WIN-007, WIN-008, WIN-010…WIN-012; NAV-002, NAV-004, NAV-007, NAV-009,
-  NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001, THEME-004; PREF-002…PREF-004;
+  NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001; PREF-002…PREF-004;
   NOTIF-001…NOTIF-005; STATUS-001, STATUS-004…STATUS-006; SESS-006, SESS-010, SESS-013,
-  SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-001…TAG-006;
+  SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-005, TAG-006;
   AGENT-001…AGENT-010; CHAR-001…CHAR-007; ACCT-001…ACCT-007; LINK-001…LINK-005;
   CHAT-023; PERM-006; STUDIO-001…STUDIO-008; GIT-011, GIT-012.
 - **Key work:** port `needs-you`, `roster-groups`, `recent-sessions`, `session-format`,
@@ -362,12 +362,13 @@ Sizes are working days for one developer with an agent.
 | P2-M4 | Board, pins, unread, palette, switcher, activity bar, shortcuts | 24 (+5) | 7–8 d |
 | P2-M5 | Accounts, sign-in, usage, status bar | 10 | 5 d |
 | P2-M6 | Notifications, dock badge, theme picker, safe pruning | 9 (+2) | 4 d |
-| P2-M7 | Tags, ticket patterns, capture badges, session links, git info | 15 (+3) | 5 d |
+| P2-M7 | Ticket patterns, capture badges, session links, git info (tags dropped, D21) | 10 (+3) | 3–4 d |
 | P2-M8 | Agent export / import / copy to host | 4 | 4 d |
 
-Total ≈ 43–47 working days (~9 weeks), more than the 5–6 weeks first estimated: Phase 2 grew
+Total ≈ 41–46 working days (~9 weeks), more than the 5–6 weeks first estimated: Phase 2 grew
 to 109 IDs (AGENT-008…010) and it takes over the Phase 0 items it needs (prefs import in M2,
-theme in M6, the frameless title bar in M4), which Phase 1 skipped. Every ID of the Phase 2
+theme in M6, the frameless title bar in M4), which Phase 1 skipped. D21 (2026-12-29) dropped
+tags (TAG-001…TAG-004, THEME-004): 104 IDs now, P2-M7 1–2 days shorter. Every ID of the Phase 2
 list is in at least one milestone's *IDs* below and nothing else is (checked by
 `tests/unit/docs.test.mjs`). IDs marked "(part)" are done over several milestones (ROSTER-005,
 ROSTER-007, CHAR-007, SESS-006) or finish later (NAV-007 in Phase 4, SESS-013 grows with each milestone). "(+N)" in
@@ -419,7 +420,8 @@ other badges (captures, links). Export / import is last, as asked.
   MEDIA-003 (run against a real agent).
 - *Scope:* New agent / Agent settings / Delete agent dialogs (folders editor, gh, account
   select), Characters dialog and the Character submenu, the gear menu and About; the Electron
-  prefs import (characters, view prefs; tags/captures are read in, used from M4/M7).
+  prefs import (characters, view prefs; captures are read in, used from M4/M7; tags were read
+  in too until D21 dropped them — the import now ignores them).
 - **Done 2026-12-28** (`feat/app-rs-p2-m2`; `app-rs/docs/p2-m2-acceptance.md`): the dialogs,
   Character submenu with faces, gear menu (with a Rust-only "Re-import from Agent Studio
   (Electron)"), About; the Electron export (`src/renderer/src/electron-export*.ts`, IPC
@@ -475,7 +477,8 @@ other badges (captures, links). Export / import is last, as asked.
   Linux keeps the system frame for now). New fixtures `board.json` and `navigation.json`
   (`studio_core::{board, navigation}`); no engine change, no new crate. Probe
   `AGENT_STUDIO_PROBE=board` (73 checks). Remote columns, reconnect and host actions wait for
-  SSH (Phase 3); tag icons, worktree chips, links / tag buttons for P2-M7; activity-bar views,
+  SSH (Phase 3); worktree chips and the links button for P2-M7 (tag icons / button dropped,
+  D21); activity-bar views,
   Quick Open, Mod+N / Mod+S for Phase 4.
 
 **P2-M5 — Accounts, sign-in, usage, status bar** (5 d)
@@ -522,14 +525,17 @@ other badges (captures, links). Export / import is last, as asked.
   app with an attach generation; a fixed press point landing on a tool header — fixed in the
   probe).
 
-**P2-M7 — Tags, ticket patterns, capture badges, session links, git info** (5 d)
-- *IDs:* TAG-001…TAG-006, THEME-004, LINK-001…LINK-005, GIT-011, GIT-012, SESS-006 (part:
-  Tag ▸).
-- *Also:* the Phase 1 partials WIN-006 (links and tag buttons), BROW-003 (browser picker in
-  the links menu), WIN-005 (capture badges).
-- *Scope:* tag submenu + manage dialog, ticket patterns dialog and PR / ticket badges,
-  session links button + dialog + right-click menu, worktree chip and repo link via the `git`
-  CLI.
+**P2-M7 — Ticket patterns, capture badges, session links, git info** (3–4 d; was 5 d with tags)
+- *IDs:* TAG-005, TAG-006, LINK-001…LINK-005, GIT-011, GIT-012, SESS-006 (part: the finished
+  menu — Tag ▸ is dropped, D21, so the menu is complete without it).
+- *Also:* the Phase 1 partials WIN-006 (links button), BROW-003 (browser picker in the links
+  menu), WIN-005 (capture badges).
+- *Dropped (D21, 2026-12-29):* TAG-001…TAG-004 and THEME-004 — the tag submenu, tag button,
+  Tags dialog, tag icons and colours; the gear's "Tags" item is removed; the Electron import
+  ignores tags.
+- *Scope:* ticket patterns dialog and PR / ticket badges (capturing from the thread, the pill,
+  board cards, the switcher), session links button + dialog + right-click menu, worktree chip
+  and repo link via the `git` CLI.
 
 **P2-M8 — Agent export / import / copy to host** (4 d)
 - *IDs:* AGENT-008, AGENT-009, AGENT-010, ROSTER-007 (part: its menu items Export… / Copy to
@@ -803,7 +809,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D21 on 2026-12-29)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -826,6 +832,8 @@ free and is the fallback if russh misbehaves with a host.
 | D17 | P2-M5 differences (`app-rs/docs/p2-m5-acceptance.md` "Differences"): (1) the sign-in terminal is a minimal plain-text pane, not xterm.js; (2) the login command is typed after the shell has drawn its prompt (2 s at the latest); (3) the sign-in dialog blocks the app shortcuts (Mod+Shift+P, Mod+E, Mod+Space); (4) an unparseable reset time shows no "Resets …" line; (5) emails are shortened by characters, not UTF-16 units. | Accept all five. | **Decided (2026-12-28): all five accepted** — (1) superseded by D19 (no visible terminal at all). |
 | D18 | Scope cut (user, 2026-12-28): features the user rarely uses are not ported. | Drop them; keep their IDs marked "DROPPED (not ported)". | **Decided (2026-12-28): dropped from the rewrite** — the integrated terminal TERM-001…TERM-008 and the status bar's Graph / Terminal buttons STATUS-003 (the only PTY left is the hidden one of the sign-in dialog), Source Control and the Git Graph GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007 (branch in the status bar), GIT-011 / GIT-012 (a session's branch / worktree, remote URL), TOOL-005 (tool output in chat). Phase 4 shrinks from 7–8 to 5–6 weeks (§3); §4.3's terminal plan and the alacritty_terminal option are gone. |
 | D19 | Sign-in without a visible terminal (user, 2026-12-28), including when a login expires. | The login command still runs in the hidden PTY; the dialog shows only "Open sign-in page", the code field, status lines and Start again / Done, with the raw output behind a collapsed "Details"; an expired login shows a card in that chat with "Sign in" and, afterwards, "Retry". | **Decided (2026-12-28)** — built on `feat/app-rs-p2-m6` (`app-rs/docs/p2-m6-acceptance.md`, "Sign-in without a terminal"). |
+| D20 | P2-M6 differences (`app-rs/docs/p2-m6-acceptance.md` "Differences"): (1) a third theme choice "System (Light / Dark Modern)", stored as `"system"`, following the OS appearance live; (2) the Electron import takes the theme only while the Rust app has none; (3) Light Modern's secondary text is dimmer (one "dim" colour, 75 % of the foreground, where Electron dims some labels with CSS opacity); (4) each notification has its own tag carrying the session id, so a click on one left over from an earlier run still opens its session; (5) no Linux launcher badge yet. | Accept all five. | **Decided (2026-12-29): all five accepted** — (5) until a D-Bus crate is needed anyway (Phase 3/4), then ask. (The palette icon, the expired-login card and the terminal-free sign-in were asked for by the user: D19.) |
+| D21 | Scope cut (user, 2026-12-29): tags are dropped from the rewrite — the user doesn't use them. | Drop session tags and their colours; keep ticket patterns and capture badges (they classify a session's links, not tags). | **Decided (2026-12-29): dropped** — TAG-001…TAG-004 (tag a session, built-in tags, manage custom tags, tag display) and THEME-004 (tag colour palette), marked "DROPPED (not ported)" like D18. No Tag ▸ in the session menu, no title-bar tag button, no gear "Tags" item, no tag icon on cards, no board search by tag name, no tags store; the Electron import ignores tags (the global tag list and each session's tag). Kept: TAG-005, TAG-006, LINK-001…LINK-005, GIT-011, GIT-012. P2-M7 shrinks from 15 (+3) IDs / 5 d to 10 (+3) / 3–4 d; Phase 2 from 109 to 104 IDs. |
 
 ---
 
@@ -903,7 +911,7 @@ Base: `feat/gpui-spike` (or `main` once the spike and docs are merged). Branch:
 
 Every feature ID in [FEATURES.md](FEATURES.md) appears exactly once below (checked by
 `tests/unit/docs.test.mjs`). `X-001…X-005` means the whole range. Columns P0–P6 are the
-phases of §3; "Dropped" are the 23 IDs not ported (5 decided 2026-12-25, 18 in D18). Nothing is deferred beyond Phase 5: the
+phases of §3; "Dropped" are the 28 IDs not ported (5 decided 2026-12-25, 18 in D18, 5 in D21). Nothing is deferred beyond Phase 5: the
 features that may end up as a fallback instead of full parity are marked † (decided in §4,
 recorded in FEATURES.md when chosen).
 
@@ -912,14 +920,14 @@ recorded in FEATURES.md when chosen).
 | WIN | WIN-001…WIN-003, WIN-015…WIN-017, WIN-019 | WIN-005, WIN-006, WIN-013, WIN-014 | WIN-004, WIN-007, WIN-008, WIN-010…WIN-012 | | WIN-009, WIN-018 | | |
 | NAV | NAV-001 | | NAV-002, NAV-004, NAV-007, NAV-009, NAV-011…NAV-014, NAV-017, NAV-018 | | NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016 | | |
 | UI | UI-007 | UI-001…UI-005 | UI-006 | | UI-008, UI-009 | | |
-| THEME | THEME-002, THEME-003 | | THEME-001, THEME-004 | | | | |
+| THEME | THEME-002, THEME-003 | | THEME-001 | | | | THEME-004 |
 | PREF | PREF-001, PREF-005 | | PREF-002…PREF-004 | | | | |
 | NOTIF | | | NOTIF-001…NOTIF-005 | | | | |
 | STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-007 | | STATUS-003 |
 | SESS | | SESS-001, SESS-002, SESS-004, SESS-007…SESS-009, SESS-011, SESS-012 | SESS-006, SESS-010, SESS-013, SESS-014 | | | | SESS-003, SESS-005 |
 | ROSTER | | | ROSTER-001…ROSTER-014 | | | | ROSTER-015, ROSTER-016 |
 | BOARD | | | BOARD-001…BOARD-013 | | | | |
-| TAG | | | TAG-001…TAG-006 | | | | |
+| TAG | | | TAG-005, TAG-006 | | | | TAG-001…TAG-004 |
 | AGENT | | | AGENT-001…AGENT-010 | | | | |
 | CHAR | | | CHAR-001…CHAR-007 | | | | |
 | ACCT | | | ACCT-001…ACCT-007 | | | | |
@@ -944,7 +952,7 @@ recorded in FEATURES.md when chosen).
 
 Phase 6 owns no feature IDs (cut-over work only).
 
-Counts: P0 13 · P1 78 · P2 109 · P3 12 · P4 70 · P5 10 · Dropped 23 → 292 + 23 = 315.
+Counts: P0 13 · P1 78 · P2 104 · P3 12 · P4 70 · P5 10 · Dropped 28 → 287 + 28 = 315.
 
 Interim behaviour of features whose full version comes later: LINK-003 "Open in app" →
 system browser until P5; PERM-003 "Open in tab" uses the native markdown view from P1;

@@ -19,6 +19,7 @@ mod chrome;
 mod composer;
 mod images;
 mod import;
+mod links;
 mod load_trace;
 mod login;
 mod notifications;

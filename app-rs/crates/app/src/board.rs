@@ -14,12 +14,11 @@ use gpui::{
 use gpui_component::input::{Escape, InputEvent, Textarea, TextareaState};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 use studio_core::board::{
     board_button_title, board_filters, board_model, fit_count, idle_split, pinned_metas, pins_limit, BoardInput, Capture, CardView, Column,
-    Filter, HostMenuItem, OfflinePin, PinView, TagDef, PIN_GAP, PIN_W,
+    Filter, HostMenuItem, OfflinePin, PinView, PIN_GAP, PIN_W,
 };
 use studio_core::session::{now_ms, Lane};
 use ui::assets::icon;
@@ -49,10 +48,6 @@ pub struct Board {
     /// The pinned row's width, measured at paint (BOARD-011).
     pub pins_width: Rc<Cell<f32>>,
     tick_gen: u64,
-    /// PR / ticket captures (`agent-studio.captures.json`, read-only until P2-M7).
-    pub captures: HashMap<String, Vec<Capture>>,
-    /// Tag definitions (`agent-studio.tags.json`, read-only until P2-M7).
-    pub tags: Vec<TagDef>,
     /// What the last frame drew (probe).
     pub last: Option<studio_core::board::BoardModel>,
     /// Cards drawn per column / pins drawn in the last frame (probe).
@@ -64,23 +59,6 @@ pub struct Board {
 
 fn host_key(h: Option<&str>) -> String {
     h.unwrap_or("local").to_string()
-}
-
-/// The built-in tags (`tags-store.ts` DEFAULT_TAGS), when no tags were imported.
-fn default_tags() -> Vec<TagDef> {
-    [("bug", "Bug"), ("feature", "Feature"), ("review", "In review"), ("blocked", "Blocked"), ("experiment", "Experiment")]
-        .into_iter()
-        .map(|(id, name)| TagDef { id: id.into(), name: name.into() })
-        .collect()
-}
-
-impl Board {
-    /// Captures and tags as the Electron import left them.
-    pub fn load_stores(&mut self, data_dir: Option<&Path>) {
-        let read = |f: &str| data_dir.and_then(|d| std::fs::read_to_string(d.join(f)).ok());
-        self.captures = read("agent-studio.captures.json").map(|t| studio_core::board::captures_from_json(&t)).unwrap_or_default();
-        self.tags = read("agent-studio.tags.json").and_then(|t| studio_core::board::tags_from_json(&t)).unwrap_or_else(default_tags);
-    }
 }
 
 fn tip(text: String) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
@@ -163,6 +141,8 @@ impl Workspace {
             }
         }));
         self.start_board_tick(cx);
+        // GIT-011: the cards' worktree chips (probed now, then every minute).
+        self.start_git_refresh(cx);
         cx.notify();
     }
 
@@ -271,9 +251,7 @@ impl Workspace {
             engine_status,
             filter: self.board.filter,
             query: self.board.query.clone(),
-            captures: self.board.captures.clone(),
-            tags: self.board.tags.clone(),
-            session_tag: self.roster.prefs.session_tag(),
+            captures: self.links.captures(),
             current: self.selected.clone(),
             busy: self.chrome.busy.iter().map(|(k, v)| (k.clone(), v.to_string())).collect(),
         }
@@ -788,51 +766,65 @@ impl Workspace {
                         .child(c.chip.clone()),
                 );
             }
-            let caps = self.board.captures.get(&c.id).cloned().unwrap_or_default();
+            let caps: Vec<Capture> = self.links.store.captures_by_sid.get(&c.id).cloned().unwrap_or_default();
             self.board.fit.insert(c.id.clone(), (k.min(caps.len()), caps.len()));
-            for cap in caps.iter().take(k) {
-                let color = if cap.kind == "pr" { GREEN() } else { ACCENT() };
+            // TAG-006: a badge opens its URL in a new browser window (the card stays shut).
+            for (i, cap) in caps.iter().take(k).enumerate() {
+                let (key, url) = (format!("bcard-badge-{}-{i}", c.id), cap.url.clone());
                 row = row.child(
-                    div()
-                        .flex_none()
-                        .px(px(5.))
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(rgb(mix(color, BG(), 0.35)))
-                        .font_family(ui::markdown_view::MONO)
-                        .text_size(px(10.5))
-                        .text_color(rgb(color))
-                        .child(cap.label.clone()),
+                    crate::links::badge_el(SharedString::from(key.clone()), &cap.label, &cap.kind)
+                        .children(self.roster.hit(key))
+                        .tooltip(tip(cap.url.clone()))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.open_link("window", &url, cx);
+                        })),
                 );
             }
             if k < caps.len() {
                 let rest: Vec<String> = caps[k..].iter().map(|c| c.label.clone()).collect();
-                row = row.child(
-                    div()
-                        .id(SharedString::from(format!("bcard-more-{}", c.id)))
-                        .flex_none()
-                        .px(px(5.))
-                        .rounded_sm()
-                        .border_1()
-                        .border_color(rgb(SURFACE()))
-                        .font_family(ui::markdown_view::MONO)
-                        .text_size(px(10.5))
-                        .text_color(rgb(DIM()))
-                        .tooltip(tip(rest.join(", ")))
-                        .child(format!("+{}", caps.len() - k)),
-                );
+                row = row.child(crate::links::more_el(
+                    SharedString::from(format!("bcard-more-{}", c.id)),
+                    &format!("+{}", caps.len() - k),
+                    rest.join(", "),
+                ));
             }
             row
         });
+        // GIT-011: a linked worktree's repo, braced after the folder.
+        let host = self.sessions.iter().find(|m| m.id == c.id).and_then(|m| m.host.clone());
+        let chip = self.worktree_chip_for(&c.cwd, host.as_deref()).map(|w| {
+            div()
+                .id(SharedString::from(format!("bcard-wt-{}", c.id)))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(2.))
+                .text_color(rgb(FAINT()))
+                .tooltip(tip(w.title.clone()))
+                .child("(")
+                .child(icon("git-branch", px(11.), rgb(FAINT())))
+                .child(div().max_w(px(110.)).truncate().text_color(rgb(DIM())).child(w.repo.clone()))
+                .child(")")
+        });
         let project = div()
-            .id(SharedString::from(format!("bcard-proj-{}", c.id)))
             .flex()
             .items_center()
             .gap_1()
             .min_w_0()
-            .tooltip(tip(c.cwd.clone()))
-            .child(icon("folder", px(12.), rgb(DIM())))
-            .child(div().min_w_0().truncate().child(c.project.clone()));
+            .child(
+                div()
+                    .id(SharedString::from(format!("bcard-proj-{}", c.id)))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .min_w_0()
+                    .tooltip(tip(c.cwd.clone()))
+                    .child(icon("folder", px(12.), rgb(DIM())))
+                    .child(div().min_w_0().truncate().child(c.project.clone())),
+            )
+            .children(chip);
         let pulse = (c.status.as_ref().is_some_and(|s| s.cls == "running")).then(|| self.roster_pulse()).flatten();
         let meta: Vec<AnyElement> = match (&c.status, &c.idle_text) {
             (Some(s), _) => vec![

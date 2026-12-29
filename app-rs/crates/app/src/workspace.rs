@@ -115,6 +115,8 @@ pub struct Workspace {
     pub(crate) roster: crate::roster::Roster,
     /// P2-M4: the sessions board, pins, unread, captures / tags read in.
     pub(crate) board: crate::board::Board,
+    /// P2-M7: session links, ticket patterns and captures, git info.
+    pub(crate) links: crate::links::LinksCtl,
     _activation: gpui::Subscription,
     /// P2-M2: the Electron data import.
     pub(crate) import: crate::import::ImportCtl,
@@ -314,8 +316,8 @@ impl Workspace {
         let appearance = cx.observe_window_appearance(window, |this, window, cx| this.theme_on_appearance(window.appearance(), cx));
         let notify = crate::notifications::NotifyCtl::new(s.sandbox.is_some());
         crate::notifications::register_click_handler(cx.entity().downgrade(), window.window_handle(), cx);
-        let mut board = crate::board::Board::default();
-        board.load_stores(data_dir.as_deref());
+        let board = crate::board::Board::default();
+        let links = crate::links::LinksCtl::load(data_dir.as_deref(), s.sandbox.is_some());
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = window.is_window_active();
         #[cfg(feature = "screenshot")]
@@ -355,6 +357,7 @@ impl Workspace {
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
             roster,
             board,
+            links,
             _activation: activation,
             import,
             _studio_sub: studio_sub,
@@ -424,6 +427,8 @@ impl Workspace {
         self.sync_composer(cx);
         // D19: an expired login ends this turn → the card.
         self.signed_out_check(cx);
+        // P2-M7: links and captures (LINK-004, TAG-006).
+        self.links_sync(cx);
     }
 
     /// Working/waiting, context meter, advertised commands, conversation id.
@@ -861,6 +866,8 @@ impl Workspace {
                 self.sync_composer(cx);
                 // D19: the status change that ends a failed turn (no new items).
                 self.signed_out_check(cx);
+                // TAG-006: a turn that ends without new items is captured too.
+                self.links_sync(cx);
             }
         }
         let bytes = self.client.bytes_received();
@@ -900,6 +907,7 @@ impl Workspace {
                     if before != self.bookmarks {
                         self.save_bookmarks();
                     }
+                    self.links_prune(&live, cx);
                 }
                 // The open session was deleted: close its chat (SESS-011).
                 if self.selected.as_ref().is_some_and(|s| !live.contains(s)) {
@@ -1050,6 +1058,8 @@ impl Workspace {
         self.push_task_sessions(cx);
         self.roster_on_view(old.as_deref(), cx);
         self.usage_on_select(cx);
+        // P2-M7: the previous session's links go; the repo link is fetched.
+        self.links_sync(cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
         if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {

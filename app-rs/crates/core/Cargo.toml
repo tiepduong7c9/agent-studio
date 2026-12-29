@@ -21,3 +21,9 @@ pulldown-cmark = { version = "0.13", default-features = false }
 # MIT. Bundled Sublime syntaxes (~370 KB packdump) + pure-Rust fancy-regex: no C
 # toolchain, no oniguruma, no themes (colours come from ui::theme).
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"], optional = true }
+# P2-M7 (session links, ticket patterns): both already linked into the app
+# (gpui uses url, syntect fancy-regex) — no new crate. url (MIT/Apache-2.0):
+# the WHATWG URL parser Node's `URL` implements; fancy-regex (MIT): user
+# ticket patterns with JS-like lookaround / backreferences.
+url = "2.5"
+fancy-regex = "0.16"

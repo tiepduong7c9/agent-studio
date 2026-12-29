@@ -1,8 +1,10 @@
 //! View preferences (`view-prefs-store.ts`, persisted as
 //! `agent-studio.view-prefs`: `{ state, version: 2 }`). P2-M1 uses the
 //! roster's visibility and width (ROSTER-001, WIN-007, NAV-007) and the
-//! last-viewed times (PREF-003); every other key (pins, tags, unread …) is kept
+//! last-viewed times (PREF-003); every other key (pins, unread …) is kept
 //! as read so later milestones and the Electron import see it unchanged.
+//! Electron's `sessionTag` is dropped on load: tags are not in the rewrite
+//! (PLAN D21).
 
 use crate::board::PinnedMeta;
 use crate::recent::stamp_viewed;
@@ -53,6 +55,8 @@ impl ViewPrefs {
             p.last_viewed =
                 lv.into_iter().filter_map(|(k, v)| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).map(|t| (k, t))).collect();
         }
+        // D21: no tags in the Rust app.
+        state.remove(SESSION_TAG);
         p.other = state;
         p
     }
@@ -71,8 +75,8 @@ impl ViewPrefs {
     }
 
     /// `pruneSessions` (SESS-013 / PREF-004): pins, pin metadata, unread
-    /// flags, tags and last-viewed times of gone sessions. A pin cached on a
-    /// remote host is kept (with its unread flag and tag): the Rust app can't
+    /// flags and last-viewed times of gone sessions. A pin cached on a
+    /// remote host is kept (with its unread flag): the Rust app can't
     /// connect SSH hosts until Phase 3, so their sessions are never listed —
     /// Electron's guard (every remembered host connected) never holds.
     /// `keep_remote: false` is Electron's prune exactly (fixture).
@@ -87,7 +91,7 @@ impl ViewPrefs {
         let n = self.last_viewed.len();
         self.last_viewed.retain(|k, _| live.contains(k));
         let mut changed = n != self.last_viewed.len();
-        for key in [PINNED, PINNED_META, UNREAD, SESSION_TAG] {
+        for key in [PINNED, PINNED_META, UNREAD] {
             if let Some(Value::Object(m)) = self.other.get_mut(key) {
                 let n = m.len();
                 m.retain(|k, _| keep(k));
@@ -176,19 +180,12 @@ impl ViewPrefs {
             self.map_mut(UNREAD).insert(sid.to_string(), json!(true));
         }
     }
-
-    /// `sessionTag` (read-only until P2-M7).
-    pub fn session_tag(&self) -> std::collections::HashMap<String, String> {
-        match self.other.get(SESSION_TAG) {
-            Some(Value::Object(m)) => m.iter().filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_string()))).collect(),
-            _ => Default::default(),
-        }
-    }
 }
 
 pub const PINNED: &str = "pinnedSessions";
 pub const PINNED_META: &str = "pinnedMeta";
 pub const UNREAD: &str = "unreadSessions";
+/// Electron's tag per session, dropped on load (PLAN D21).
 pub const SESSION_TAG: &str = "sessionTag";
 
 #[cfg(test)]

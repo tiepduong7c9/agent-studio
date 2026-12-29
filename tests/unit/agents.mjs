@@ -135,7 +135,7 @@ export function sessionMenu(s, st) {
   return [
     { label: st.pinned ? 'Unpin' : 'Pin' },
     { label: st.unread ? 'Mark as read' : 'Mark as unread' },
-    { label: 'Tag', submenu: true },
+    // Electron's "Tag ▸" here: tags are dropped from the rewrite (PLAN D21).
     { label: 'Character', submenu: true },
     ...(s.agentId ? [{ label: 'Agent settings…' }] : []),
     ...(s.agentId && !s.agentTask ? [{ label: 'Delete agent…' }] : []),
@@ -154,7 +154,7 @@ export const gearMenu = () => [
   { label: 'New Agent…' },
   { separator: true },
   { label: 'Skills' },
-  { label: 'Tags' },
+  // Electron's "Tags" here: tags are dropped from the rewrite (PLAN D21).
   { label: 'Characters' },
   { label: 'Ticket Patterns' },
   { label: 'Remote Hosts' },

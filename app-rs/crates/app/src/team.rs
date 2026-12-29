@@ -11,7 +11,7 @@ use crate::chrome::Dialog;
 use crate::import::{import_files, Outcome};
 use crate::workspace::Workspace;
 use gpui::{div, prelude::*, AnyElement, Context, MouseButton, Pixels, Point, Window};
-use studio_core::agents::{character_menu, gear_menu, session_menu_now, SessionMenuState};
+use studio_core::agents::{character_menu, gear_menu, session_menu, SessionMenuState};
 use studio_core::characters::{new_character_id, random_look, AgentRef, Character};
 use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 
@@ -19,7 +19,6 @@ use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 fn later_dialog(label: &str) -> Option<&'static str> {
     match label {
         "Skills" => Some("Skills manager: Phase 4"),
-        "Tags" | "Ticket Patterns" => Some("Comes with P2-M7"),
         "Remote Hosts" => Some("SSH hosts: Phase 3"),
         _ => None,
     }
@@ -122,6 +121,7 @@ impl Workspace {
         match id {
             "New Agent…" => self.open_new_agent(window, cx),
             "Characters" => self.open_characters(None, window, cx),
+            "Ticket Patterns" => self.open_patterns(window, cx),
             "About" => self.open_about(cx),
             "reimport" => self.electron_check(true, cx),
             _ => {}
@@ -135,7 +135,7 @@ impl Workspace {
         let Some(m) = self.sessions.iter().find(|m| m.id == sid) else { return Vec::new() };
         let busy = self.chrome.busy.contains_key(sid);
         let st = SessionMenuState { busy, pinned: self.roster.prefs.is_pinned(sid), unread: self.roster.prefs.is_unread(sid) };
-        session_menu_now(m, &st)
+        session_menu(m, &st)
             .iter()
             .map(|e| {
                 if e.is_separator() {
@@ -331,6 +331,18 @@ impl Workspace {
                 this.chrome.characters = None;
                 cx.notify();
             })
+        } else if let Some((d, _)) = &self.links.patterns {
+            // TAG-005: Escape / backdrop / Done close it.
+            (d.clone().into_any_element(), |this, cx| {
+                this.links.patterns = None;
+                cx.notify();
+            })
+        } else if let Some((d, _)) = &self.links.dialog {
+            // LINK-002: Escape / × / backdrop close it.
+            (d.clone().into_any_element(), |this, cx| {
+                this.links.dialog = None;
+                cx.notify();
+            })
         } else {
             return None;
         };
@@ -411,6 +423,7 @@ impl Workspace {
         let (Some(data), Some(electron)) = (self.import.data_dir.clone(), self.import.electron.clone()) else { return };
         // Pending writes first, so the merge starts from what's on screen.
         self.flush_prefs_now();
+        self.links.save_now();
         self.import.stamp = crate::import::stamp(&electron);
         match import_files(&data, &electron, force) {
             Outcome::Imported(report) => {
@@ -449,7 +462,8 @@ impl Workspace {
             self.roster.prefs = studio_core::view_prefs::ViewPrefs::from_json(&t);
         }
         self.reload_bookmarks(text(crate::import::BOOKMARKS_FILE), cx);
-        self.board.load_stores(Some(&data));
+        self.links.reload();
+        self.links_sync(cx);
         if let Some(t) = text(crate::import::RECENT_FILE) {
             if let Ok(r) = serde_json::from_str(&t) {
                 self.set_recent_commands(r, cx);

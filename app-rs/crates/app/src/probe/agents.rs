@@ -11,7 +11,7 @@ use super::P;
 use crate::agents::AgentMode;
 use crate::workspace::{Workspace, ELECTRON_CHARACTER, ELECTRON_MIA_LOOK, TEAM_AGENT, TEAM_IDLE_AGENT, TEAM_PLAIN_RUNNING};
 use gpui::{point, px, App, AsyncApp, Bounds, Entity, Modifiers, MouseButton, MouseDownEvent, Pixels, PlatformInput};
-use studio_core::agents::{gear_menu, session_menu_now, SessionMenuState};
+use studio_core::agents::{gear_menu, session_menu, SessionMenuState};
 use studio_core::electron_data::SourceKind;
 use studio_core::roster::{roster_model, HeadView, Motion};
 use studio_core::session::now_ms;
@@ -149,12 +149,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
         let sid = p.named_sid(cx, TEAM_PLAIN_RUNNING).unwrap_or_default();
         p.ws.read(cx).roster.chars.session_character(&sid).name == ELECTRON_CHARACTER
     });
-    p.expect(cx, "PREF-005 pins / tags per session kept for later milestones; files in the Rust data dir", |p, cx| {
+    p.expect(cx, "PREF-005 pins kept, tags ignored (D21); files in the Rust data dir", |p, cx| {
         let ws = p.ws.read(cx);
         let data = ws.import.data_dir.clone().unwrap_or_default();
         ws.roster.prefs.other.contains_key("pinnedSessions")
-            && ws.roster.prefs.other.contains_key("sessionTag")
-            && data.join("agent-studio.tags.json").is_file()
+            && !ws.roster.prefs.other.contains_key("sessionTag")
+            && !data.join("agent-studio.tags.json").exists()
             && data.join("electron-import.json").is_file()
             && ws.probe_characters_file().contains("electron-scout")
     });
@@ -188,7 +188,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.check("NAV-004 click the gear (real click)", clicked, "not painted");
     p.expect(
         cx,
-        "NAV-004 New Agent…, —, Skills, Tags, Characters, Ticket Patterns, Remote Hosts, —, (re-import, —), About",
+        "NAV-004 New Agent…, —, Skills, Characters, Ticket Patterns, Remote Hosts, —, (re-import, —), About (no Tags, D21)",
         |p, cx| {
             let got = p.menu_labels_now(cx);
             let mut want: Vec<String> =
@@ -295,7 +295,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     let labels = |p: &P, cx: &App, sid: &str| -> (Vec<String>, Vec<String>) {
         let ws = p.ws.read(cx);
         let m = ws.sessions.iter().find(|m| m.id == sid).cloned().unwrap_or_default();
-        let want = session_menu_now(&m, &SessionMenuState::default())
+        let want = session_menu(&m, &SessionMenuState::default())
             .iter()
             .map(|e| if e.is_separator() { "—".to_string() } else { e.text().to_string() })
             .collect();

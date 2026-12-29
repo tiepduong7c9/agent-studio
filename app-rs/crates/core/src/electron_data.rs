@@ -10,12 +10,14 @@
 //!
 //! [`merge`] then folds those values into the Rust app's own stores. It never
 //! loses Rust-side data: characters are matched by id (Electron's version
-//! wins), assignments and bookmarks are unioned, pins / tags / unread (not
-//! edited in the Rust app before P2-M4 / P2-M7) come from Electron.
+//! wins), assignments, bookmarks, pins and unread are unioned, ticket patterns
+//! and captures merged ([`CaptureStore::merge_from`]). Tags are ignored: they
+//! are not in the rewrite (PLAN D21).
 
 use crate::bookmarks::BookmarkStore;
 use crate::characters::CharacterStore;
 use crate::composer::{RecentCommands, RECENT_COMMANDS_MAX};
+use crate::links::CaptureStore;
 use crate::view_prefs::ViewPrefs;
 use serde::Serialize;
 use serde_json::Value;
@@ -27,14 +29,18 @@ pub const EXPORT_FILE: &str = "electron-export.json";
 
 pub const KEY_THEME: &str = "studio.colorTheme";
 pub const KEY_VIEW_PREFS: &str = "agent-studio.view-prefs";
-pub const KEY_TAGS: &str = "agent-studio.tags";
 pub const KEY_CHARACTERS: &str = "agent-studio.characters";
 pub const KEY_CAPTURES: &str = "agent-studio.captures";
 pub const KEY_RECENT: &str = "agent-studio.recent-commands";
 pub const KEY_BOOKMARKS: &str = "agent-studio.bookmarks";
 
-/// The keys the export carries (`EXPORT_KEYS`, PREF-005).
-pub const KEYS: [&str; 7] = [KEY_THEME, KEY_VIEW_PREFS, KEY_TAGS, KEY_CHARACTERS, KEY_CAPTURES, KEY_RECENT, KEY_BOOKMARKS];
+/// The keys the import reads (`EXPORT_KEYS`, PREF-005, without
+/// `agent-studio.tags`: tags are not in the rewrite, PLAN D21).
+pub const KEYS: [&str; 6] = [KEY_THEME, KEY_VIEW_PREFS, KEY_CHARACTERS, KEY_CAPTURES, KEY_RECENT, KEY_BOOKMARKS];
+
+/// The keys the Electron app writes into its export (`EXPORT_KEYS`), tags included.
+pub const EXPORT_KEYS: [&str; 7] =
+    [KEY_THEME, KEY_VIEW_PREFS, "agent-studio.tags", KEY_CHARACTERS, KEY_CAPTURES, KEY_RECENT, KEY_BOOKMARKS];
 
 /// The origin a packaged Electron app's localStorage lives under.
 pub const ORIGIN: &str = "file://";
@@ -157,10 +163,9 @@ pub struct RustData {
     pub fresh_prefs: bool,
     pub bookmarks: BookmarkStore,
     pub recent: RecentCommands,
-    /// Kept as Electron stores them until the milestones that use them
-    /// (tags P2-M7, captures P2-M7, theme P2-M6).
-    pub tags: Option<String>,
-    pub captures: Option<String>,
+    /// Ticket patterns and captures (TAG-005 / TAG-006).
+    pub captures: CaptureStore,
+    /// The theme id (P2-M6).
     pub theme: Option<String>,
 }
 
@@ -174,7 +179,6 @@ pub struct Report {
     pub bookmarks: usize,
     pub prefs: bool,
     pub recent: bool,
-    pub tags: bool,
     pub captures: bool,
     pub theme: bool,
 }
@@ -195,13 +199,8 @@ impl Report {
         if self.bookmarks > 0 {
             parts.push(format!("{} bookmark(s)", self.bookmarks));
         }
-        for (on, what) in [
-            (self.prefs, "view prefs"),
-            (self.recent, "recent commands"),
-            (self.tags, "tags"),
-            (self.captures, "captures"),
-            (self.theme, "theme"),
-        ] {
+        for (on, what) in [(self.prefs, "view prefs"), (self.recent, "recent commands"), (self.captures, "captures"), (self.theme, "theme")]
+        {
             if on {
                 parts.push(what.to_string());
             }
@@ -222,8 +221,7 @@ pub struct Imported {
     pub prefs: Option<ViewPrefs>,
     pub bookmarks: Option<BookmarkStore>,
     pub recent: Option<RecentCommands>,
-    pub tags: Option<String>,
-    pub captures: Option<String>,
+    pub captures: Option<CaptureStore>,
     pub theme: Option<String>,
 }
 
@@ -237,8 +235,7 @@ pub fn read_values(v: &Values) -> Imported {
             let list = j.pointer("/state/recent")?.as_array()?;
             Some(RecentCommands { recent: list.iter().filter_map(|x| x.as_str().map(str::to_string)).collect() })
         }),
-        tags: v.get(KEY_TAGS).map(str::to_string),
-        captures: v.get(KEY_CAPTURES).map(str::to_string),
+        captures: v.get(KEY_CAPTURES).map(CaptureStore::from_json),
         theme: v.get(KEY_THEME).map(str::to_string),
     }
 }
@@ -248,12 +245,13 @@ pub fn read_values(v: &Values) -> Imported {
 ///   Electron's order); characters made in the Rust app stay. Assignments:
 ///   Electron's for its sessions, the Rust app's for the rest.
 /// - view prefs: pins, pin metadata and unread flags are unioned (Electron's
-///   join the Rust app's); the keys the Rust app doesn't edit yet (tags per
-///   session, …) are Electron's; last-viewed times take the later of the
+///   join the Rust app's); the other keys are Electron's (its `sessionTag`
+///   is dropped on load, D21); last-viewed times take the later of the
 ///   two; roster visibility and width only when the Rust app had none.
 /// - bookmarks: per session, the Rust app's plus Electron's for other items.
 /// - recent commands: the Rust app's first, then Electron's others (max 12).
-/// - tags, captures: Electron's (unused until P2-M7).
+/// - ticket patterns and captures: [`CaptureStore::merge_from`] (P2-M7).
+/// - tags: ignored (PLAN D21).
 /// - theme: Electron's only while the Rust app has none (P2-M6).
 pub fn merge(rust: &mut RustData, src: &Imported) -> Report {
     let mut r = Report::default();
@@ -331,11 +329,8 @@ pub fn merge(rust: &mut RustData, src: &Imported) -> Report {
             r.recent = true;
         }
     }
-    for (slot, value, flag) in [(&mut rust.tags, &src.tags, &mut r.tags), (&mut rust.captures, &src.captures, &mut r.captures)] {
-        if value.is_some() && slot != value {
-            *slot = value.clone();
-            *flag = true;
-        }
+    if let Some(c) = &src.captures {
+        r.captures = rust.captures.merge_from(c);
     }
     // THEME-002 (P2-M6): Electron's choice only while the Rust app has none of
     // its own — a theme picked here must survive the next import, which any
@@ -402,11 +397,12 @@ mod tests {
         assert!(parse_export("{").is_err());
         assert!(parse_export(r#"{"format":"x","version":1,"localStorage":{}}"#).is_err());
         assert!(parse_export(r#"{"format":"agent-studio.electron-export","localStorage":{}}"#).is_err());
-        let v = parse_export(r#"{"format":"agent-studio.electron-export","version":2,"localStorage":{"agent-studio.tags":"t","x":"y","studio.colorTheme":null}}"#).unwrap();
+        let v = parse_export(r#"{"format":"agent-studio.electron-export","version":2,"localStorage":{"agent-studio.captures":"t","x":"y","studio.colorTheme":null}}"#).unwrap();
         assert_eq!(v.map.len(), 1);
     }
 
-    /// P2-M4: pins, pin metadata and unread are unioned; other keys are Electron's.
+    /// P2-M4: pins, pin metadata and unread are unioned; other keys are
+    /// Electron's; D21: sessionTag dropped.
     #[test]
     fn merge_unions_pins_and_unread() {
         let mut rust = RustData {
@@ -425,7 +421,7 @@ mod tests {
         assert_eq!(rust.prefs.pinned().keys().collect::<Vec<_>>(), ["e", "r"]);
         assert_eq!(rust.prefs.pinned_meta().keys().collect::<Vec<_>>(), ["e", "r"]);
         assert_eq!(rust.prefs.unread().keys().collect::<Vec<_>>(), ["e", "r"]);
-        assert_eq!(rust.prefs.session_tag().keys().collect::<Vec<_>>(), ["e"]);
+        assert!(!rust.prefs.other.contains_key("sessionTag"));
     }
 
     #[test]

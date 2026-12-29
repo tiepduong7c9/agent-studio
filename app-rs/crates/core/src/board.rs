@@ -19,8 +19,8 @@ pub const PIN_W: f64 = 212.0;
 pub const PIN_MORE_W: f64 = 98.0;
 pub const PIN_GAP: f64 = 8.0;
 
-/// A PR / ticket captured from a session's links (`capture-store.ts`; the
-/// badges themselves come with P2-M7, the board searches them already).
+/// A PR / ticket captured from a session's links (`capture-store.ts`; TAG-006,
+/// `crate::links` finds them).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
@@ -32,14 +32,6 @@ pub struct Capture {
     pub label: String,
     #[serde(default)]
     pub url: String,
-}
-
-/// A tag definition (`tags-store.ts`; only its name matters to the board).
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-pub struct TagDef {
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
 }
 
 /// The cached metadata of a pinned session (`PinnedMeta`, PREF-002).
@@ -88,10 +80,6 @@ pub struct BoardInput {
     #[serde(default)]
     pub captures: HashMap<String, Vec<Capture>>,
     #[serde(default)]
-    pub tags: Vec<TagDef>,
-    #[serde(default)]
-    pub session_tag: HashMap<String, String>,
-    #[serde(default)]
     pub current: Option<String>,
     /// The session action running per session ("restarting", …).
     #[serde(default)]
@@ -132,7 +120,6 @@ pub struct CardView {
     pub schedule: Option<String>,
     pub project: String,
     pub cwd: String,
-    pub tag: Option<String>,
     pub captures: Vec<String>,
     pub status: Option<Status>,
     pub time: String,
@@ -370,7 +357,6 @@ fn card_view(c: &Card, input: &BoardInput, now: f64) -> CardView {
         schedule: s.schedule.as_ref().filter(|v| !v.is_null()).map(|v| schedule_label(v, now)),
         project: project_label(&s.cwd),
         cwd: s.cwd.clone(),
-        tag: input.session_tag.get(&s.id).cloned(),
         captures: input.captures.get(&s.id).map(|l| l.iter().map(|c| c.label.clone()).collect()).unwrap_or_default(),
         status,
         time,
@@ -409,13 +395,10 @@ fn has(text: &str, q: &str) -> bool {
 pub fn board_model(input: &BoardInput, now: f64) -> BoardModel {
     let q = input.query.trim().to_lowercase();
     let searching = !q.is_empty();
-    let tag_name =
-        |sid: &str| input.session_tag.get(sid).and_then(|t| input.tags.iter().find(|d| &d.id == t)).map(|d| d.name.trim().to_lowercase());
     let matches = |s: &SessionMeta| {
         !searching
             || [s.name.as_str(), s.cwd.as_str(), &host_label(s.host.as_deref())].iter().any(|t| has(t, &q))
             || input.captures.get(&s.id).is_some_and(|l| l.iter().any(|c| has(&c.id, &q) || has(&c.label, &q)))
-            || tag_name(&s.id).is_some_and(|n| n.contains(&q))
     };
     let passes = |c: &Card| match input.filter {
         Filter::All => true,
@@ -577,12 +560,6 @@ pub fn pins_limit(width: f64, count: usize, expanded: bool) -> PinsLimit {
 pub fn captures_from_json(text: &str) -> HashMap<String, Vec<Capture>> {
     let v: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
     v.pointer("/state/capturesBySid").and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default()
-}
-
-/// The tag definitions from the persisted tags store (`{ state: { tags }, version }`).
-pub fn tags_from_json(text: &str) -> Option<Vec<TagDef>> {
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    serde_json::from_value(v.pointer("/state/tags")?.clone()).ok()
 }
 
 /// BOARD-005 (`CaptureBadges max="fit"`): how many badges fit in `avail` px,

@@ -358,7 +358,7 @@ impl Workspace {
     pub(crate) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.chrome.menu = None;
         self.chrome.palette = None;
-        let (sessions, captures, chars) = (self.sessions.clone(), self.board.captures.clone(), self.roster.chars.clone());
+        let (sessions, captures, chars) = (self.sessions.clone(), self.links.captures(), self.roster.chars.clone());
         let sw = cx.new(|cx| SessionSwitcher::new(sessions, captures, chars, window, cx));
         let sub = cx.subscribe_in(&sw, window, |this, _, ev: &SwitcherEvent, window, cx| {
             this.chrome.switcher = None;

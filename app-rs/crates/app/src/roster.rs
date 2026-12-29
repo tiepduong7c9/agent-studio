@@ -174,6 +174,17 @@ impl Roster {
     pub fn hit(&self, _key: String) -> Option<AnyElement> {
         None
     }
+
+    /// The hit map for a dialog opening over the roster (probe builds only).
+    #[cfg(feature = "screenshot")]
+    pub fn hits_for_dialog(&self) -> Option<Hits> {
+        Some(self.hits.clone())
+    }
+
+    #[cfg(not(feature = "screenshot"))]
+    pub fn hits_for_dialog(&self) -> Option<Hits> {
+        None
+    }
 }
 
 /// Where probe-clickable elements were painted (the roster's map, shared with

@@ -1,5 +1,5 @@
 {
-  "description": "The sessions board (SessionsBoard.tsx: countsLabel, cardStatus, pinStatus, byUrgency, the columns / pins / offline pins memo, BoardCard / PinTile texts, BoardColumn idle collapse, empty text and host menu, PinnedStrip fit, BoardFilters), the activity bar board button tooltip (ActivityBar.tsx), the rememberPinned effect (App.tsx) and the view-prefs store itself (togglePin, toggleUnread, rememberPinned, pruneSessions). Inline logic transcribed in tests/unit/board.mjs. input = { sessions, attention, chars, pinned, pinnedMeta, unread, remoteHosts, engineStatus, filter, query, captures, tags, sessionTag, current, busy }.",
+  "description": "The sessions board (SessionsBoard.tsx: countsLabel, cardStatus, pinStatus, byUrgency, the columns / pins / offline pins memo, BoardCard / PinTile texts, BoardColumn idle collapse, empty text and host menu, PinnedStrip fit, BoardFilters), the activity bar board button tooltip (ActivityBar.tsx), the rememberPinned effect (App.tsx) and the view-prefs store itself (togglePin, toggleUnread, rememberPinned, pruneSessions). Inline logic transcribed in tests/unit/board.mjs. input = { sessions, attention, chars, pinned, pinnedMeta, unread, remoteHosts, engineStatus, filter, query, captures, current, busy }. Tags are dropped from the rewrite (PLAN D21, 2026-12-29): no tag on cards, no search by tag name, the view-prefs ops leave sessionTag out.",
   "generatedBy": "tests/unit/gen-fixtures.mjs",
   "cases": [
     {
@@ -442,23 +442,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -506,7 +489,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -531,7 +513,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -556,7 +537,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -581,7 +561,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "done",
@@ -606,7 +585,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "snoozed",
@@ -631,7 +609,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -656,7 +633,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -681,7 +657,6 @@
                 "schedule": "Looping — next check in 5m: watch CI",
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "scheduled",
@@ -706,7 +681,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "30m",
@@ -728,7 +702,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "done",
@@ -753,7 +726,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "idle",
@@ -778,7 +750,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "busy",
@@ -803,7 +774,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [
                   "#4002"
                 ],
@@ -827,7 +797,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [
                   "#4102",
                   "WOLF-45"
@@ -852,7 +821,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "1d",
@@ -874,7 +842,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": "blocked",
                 "captures": [],
                 "status": null,
                 "time": "1d",
@@ -896,7 +863,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": "bug",
                 "captures": [],
                 "status": null,
                 "time": "1d",
@@ -918,7 +884,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": "deleted-tag",
                 "captures": [],
                 "status": null,
                 "time": "1d",
@@ -940,7 +905,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "1d",
@@ -962,7 +926,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "2d",
@@ -984,7 +947,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "2d",
@@ -1006,7 +968,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "2d",
@@ -1028,7 +989,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "2d",
@@ -1050,7 +1010,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "2d",
@@ -1101,7 +1060,6 @@
                 "schedule": null,
                 "project": "log",
                 "cwd": "/var/log",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "12h",
@@ -1182,7 +1140,6 @@
                 "schedule": null,
                 "project": "api",
                 "cwd": "/srv/api",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -1207,7 +1164,6 @@
                 "schedule": null,
                 "project": "app",
                 "cwd": "/home/me/app/",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "8h",
@@ -1689,23 +1645,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -1753,7 +1692,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -1778,7 +1716,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -1803,7 +1740,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -1828,7 +1764,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "done",
@@ -1853,7 +1788,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "snoozed",
@@ -1878,7 +1812,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -1903,7 +1836,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -1928,7 +1860,6 @@
                 "schedule": "Looping — next check in 5m: watch CI",
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "scheduled",
@@ -2040,7 +1971,6 @@
                 "schedule": null,
                 "project": "api",
                 "cwd": "/srv/api",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "running",
@@ -2501,23 +2431,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -2565,7 +2478,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -2590,7 +2502,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -2615,7 +2526,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "needs",
@@ -2640,7 +2550,6 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [],
                 "status": {
                   "cls": "done",
@@ -3170,23 +3079,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -3234,586 +3126,12 @@
                 "schedule": null,
                 "project": "w",
                 "cwd": "/w",
-                "tag": null,
                 "captures": [
                   "#4002"
                 ],
                 "status": null,
                 "time": "16h",
                 "idleText": "idle · 16h"
-              }
-            ]
-          },
-          {
-            "host": "ops@alpha",
-            "label": "alpha",
-            "tooltip": "ops@alpha",
-            "state": "reconnecting",
-            "dotTitle": "Reconnecting…",
-            "total": 1,
-            "summary": "reconnecting…",
-            "emptyText": "No matches",
-            "footer": {
-              "kind": "new",
-              "text": "+ New session on alpha",
-              "enabled": false
-            },
-            "menu": [
-              {
-                "label": "New session here",
-                "enabled": false
-              },
-              {
-                "separator": true
-              },
-              {
-                "label": "Disconnect"
-              }
-            ],
-            "cards": []
-          },
-          {
-            "host": "ops@beta",
-            "label": "beta",
-            "tooltip": "ops@beta",
-            "state": "offline",
-            "dotTitle": "Disconnected",
-            "total": 0,
-            "summary": "offline",
-            "emptyText": null,
-            "footer": {
-              "kind": "reconnect",
-              "text": "Reconnect host"
-            },
-            "menu": [
-              {
-                "label": "New session here",
-                "enabled": false
-              },
-              {
-                "separator": true
-              },
-              {
-                "label": "Reconnect"
-              },
-              {
-                "label": "Forget host"
-              }
-            ],
-            "cards": []
-          },
-          {
-            "host": "me@vm1",
-            "label": "vm1",
-            "tooltip": "me@vm1",
-            "state": "connected",
-            "dotTitle": "Connected",
-            "total": 2,
-            "summary": "1 running · 1 idle",
-            "emptyText": "No matches",
-            "footer": {
-              "kind": "new",
-              "text": "+ New session on vm1",
-              "enabled": true
-            },
-            "menu": [
-              {
-                "label": "New session here",
-                "enabled": true
-              },
-              {
-                "separator": true
-              },
-              {
-                "label": "Disconnect"
-              }
-            ],
-            "cards": []
-          }
-        ],
-        "pins": [],
-        "offlinePins": [],
-        "pinTotal": 4
-      }
-    },
-    {
-      "fn": "boardModel",
-      "name": "search by tag name",
-      "args": [
-        {
-          "sessions": [
-            {
-              "id": "mia-front",
-              "name": "Mia",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T06:00:00.000Z",
-              "agentId": "mia",
-              "claudeStatus": "waiting",
-              "lastAttachedAt": "2026-12-25T11:00:00.000Z"
-            },
-            {
-              "id": "mia-t1",
-              "name": "Mia · Fix the build #42",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T09:00:00.000Z",
-              "agentId": "mia",
-              "agentTask": "k1",
-              "claudeStatus": "waiting"
-            },
-            {
-              "id": "mia-t2",
-              "name": "Mia - Release notes",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T08:00:00.000Z",
-              "agentId": "mia",
-              "agentTask": "k2",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "mia-t3",
-              "name": "Mia: tidy",
-              "mode": "acp",
-              "status": "exited",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T07:00:00.000Z",
-              "agentId": "mia",
-              "agentTask": "k3"
-            },
-            {
-              "id": "bo-front",
-              "name": "Bo Builder",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T16:00:00.000Z",
-              "agentId": "bo",
-              "claudeStatus": "working",
-              "lastAttachedAt": "2026-12-25T10:00:00.000Z"
-            },
-            {
-              "id": "bo-t1",
-              "name": "Bo Builder · Port the roster",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T10:30:00.000Z",
-              "agentId": "bo",
-              "agentTask": "k4",
-              "claudeStatus": "working"
-            },
-            {
-              "id": "dotted",
-              "name": "Sửa lỗi đăng nhập",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/home/me/app/",
-              "createdAt": "2026-12-25T04:00:00.000Z",
-              "claudeStatus": "idle",
-              "host": "me@vm1"
-            },
-            {
-              "id": "plain-x",
-              "name": "exited one",
-              "mode": "acp",
-              "status": "exited",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T06:00:00.000Z"
-            },
-            {
-              "id": "sched",
-              "name": "nightly",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T05:00:00.000Z",
-              "claudeStatus": "idle",
-              "schedule": {
-                "loop": {
-                  "at": 1798200300000,
-                  "reason": "watch CI"
-                },
-                "crons": []
-              }
-            },
-            {
-              "id": "snz",
-              "name": "snoozed prompt",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T03:00:00.000Z",
-              "claudeStatus": "waiting"
-            },
-            {
-              "id": "done-plain",
-              "name": "finished while away",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T02:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old0",
-              "name": "old session 0",
-              "mode": "acp",
-              "status": "suspended",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T01:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old1",
-              "name": "old session 1",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T20:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old2",
-              "name": "old session 2",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T15:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old3",
-              "name": "old session 3",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T10:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old4",
-              "name": "old session 4",
-              "mode": "acp",
-              "status": "suspended",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T05:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old5",
-              "name": "old session 5",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-24T00:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old6",
-              "name": "old session 6",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-23T19:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old7",
-              "name": "old session 7",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-23T14:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old8",
-              "name": "old session 8",
-              "mode": "acp",
-              "status": "suspended",
-              "cwd": "/w",
-              "createdAt": "2026-12-23T09:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old9",
-              "name": "old session 9",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-23T04:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old10",
-              "name": "old session 10",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-22T23:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old11",
-              "name": "old session 11",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-22T18:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "old12",
-              "name": "old session 12",
-              "mode": "acp",
-              "status": "suspended",
-              "cwd": "/w",
-              "createdAt": "2026-12-22T13:00:00.000Z",
-              "claudeStatus": "idle"
-            },
-            {
-              "id": "ctl",
-              "name": "Controller – điều phối ⌘",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/w",
-              "createdAt": "2026-12-25T11:30:00.000Z",
-              "claudeStatus": "idle",
-              "controller": true
-            },
-            {
-              "id": "vm-run",
-              "name": "deploy on vm 🚀",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/srv/api",
-              "createdAt": "2026-12-25T10:00:00.000Z",
-              "claudeStatus": "working",
-              "host": "me@vm1"
-            },
-            {
-              "id": "vm2-idle",
-              "name": "logs",
-              "mode": "acp",
-              "status": "running",
-              "cwd": "/var/log",
-              "createdAt": "2026-12-25T00:00:00.000Z",
-              "claudeStatus": "idle",
-              "host": "ops@alpha"
-            }
-          ],
-          "attention": {
-            "done": {
-              "mia-t2": 1798196400000,
-              "done-plain": 1798192800000
-            },
-            "seenExited": {},
-            "snoozed": {
-              "snz": true
-            }
-          },
-          "chars": {
-            "characters": [
-              {
-                "id": "c-mia",
-                "name": "Mia",
-                "role": "Release",
-                "look": "fox",
-                "agent": {
-                  "id": "mia",
-                  "host": null
-                }
-              },
-              {
-                "id": "c-bo",
-                "name": "Bo Builder",
-                "role": "",
-                "look": "bear",
-                "agent": {
-                  "id": "bo",
-                  "host": null
-                }
-              },
-              {
-                "id": "c-cy",
-                "name": "Cy",
-                "role": "Docs",
-                "look": "otter",
-                "agent": {
-                  "id": "cy",
-                  "host": "me@vm1"
-                }
-              },
-              {
-                "id": "c-dot",
-                "name": "Dot",
-                "role": "",
-                "look": "duck"
-              },
-              {
-                "id": "c-unused",
-                "name": "",
-                "role": "",
-                "look": "cow"
-              }
-            ],
-            "assignments": {
-              "mia-front": "c-mia",
-              "mia-t1": "c-mia",
-              "mia-t2": "c-mia",
-              "mia-t3": "c-mia",
-              "bo-front": "c-bo",
-              "bo-t1": "c-bo",
-              "dotted": "c-dot"
-            }
-          },
-          "pinned": {
-            "mia-front": true,
-            "ctl": true,
-            "vm-run": true,
-            "gone-remote": true,
-            "gone-local": true,
-            "off-host": true
-          },
-          "pinnedMeta": {
-            "vm-run": {
-              "name": "deploy on vm 🚀",
-              "cwd": "/srv/api",
-              "host": "me@vm1"
-            },
-            "gone-remote": {
-              "name": "Phiên cũ – máy chủ",
-              "cwd": "/srv/old",
-              "host": "ops@beta"
-            },
-            "off-host": {
-              "name": "unknown host pin",
-              "cwd": "/x",
-              "host": "nobody@nowhere"
-            },
-            "gone-local": {
-              "name": "gone local",
-              "cwd": "/w",
-              "host": null
-            }
-          },
-          "unread": {
-            "old3": true,
-            "mia-front": true
-          },
-          "remoteHosts": [
-            "ops@beta",
-            "me@vm1",
-            "ops@alpha"
-          ],
-          "engineStatus": {
-            "ssh:me@vm1": "connected",
-            "ssh:ops@beta": "lost",
-            "ssh:ops@alpha": "reconnecting"
-          },
-          "filter": "all",
-          "query": "BLOCKED",
-          "captures": {
-            "old1": [
-              {
-                "patternId": "gh-pr",
-                "kind": "pr",
-                "id": "4002",
-                "label": "#4002",
-                "url": "https://github.com/o/r/pull/4002"
-              }
-            ],
-            "old2": [
-              {
-                "patternId": "gh-pr",
-                "kind": "pr",
-                "id": "4102",
-                "label": "#4102",
-                "url": "https://github.com/o/r/pull/4102"
-              },
-              {
-                "patternId": "jira",
-                "kind": "ticket",
-                "id": "WOLF-45",
-                "label": "WOLF-45",
-                "url": "https://x/WOLF-45"
-              }
-            ]
-          },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
-          "current": "mia-front",
-          "busy": {
-            "old0": "restarting"
-          }
-        }
-      ],
-      "now": 1798200000000,
-      "expected": {
-        "searching": true,
-        "columns": [
-          {
-            "host": null,
-            "label": "local",
-            "tooltip": "This machine",
-            "state": "connected",
-            "dotTitle": "Connected",
-            "total": 24,
-            "summary": "2 running · 5 needs you · 1 scheduled · 16 idle",
-            "emptyText": null,
-            "footer": {
-              "kind": "new",
-              "text": "+ New session on local",
-              "enabled": true
-            },
-            "menu": [
-              {
-                "label": "New session here",
-                "enabled": true
-              }
-            ],
-            "cards": [
-              {
-                "id": "old4",
-                "lane": "idle",
-                "snoozed": false,
-                "pinned": false,
-                "unread": false,
-                "asking": false,
-                "current": false,
-                "suspended": true,
-                "title": "old session 4",
-                "tooltip": "old session 4",
-                "chip": "",
-                "controller": false,
-                "schedule": null,
-                "project": "w",
-                "cwd": "/w",
-                "tag": "blocked",
-                "captures": [],
-                "status": null,
-                "time": "1d",
-                "idleText": "suspended · 1d"
               }
             ]
           },
@@ -4317,23 +3635,6 @@
                 "url": "https://x/WOLF-45"
               }
             ]
-          },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
           },
           "current": "mia-front",
           "busy": {
@@ -4875,23 +4176,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -5025,7 +4309,6 @@
                 "schedule": null,
                 "project": "app",
                 "cwd": "/home/me/app/",
-                "tag": null,
                 "captures": [],
                 "status": null,
                 "time": "8h",
@@ -5448,23 +4731,6 @@
               }
             ]
           },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
-          },
           "current": "mia-front",
           "busy": {
             "old0": "restarting"
@@ -5696,23 +4962,6 @@
                 "url": "https://x/WOLF-45"
               }
             ]
-          },
-          "tags": [
-            {
-              "id": "bug",
-              "name": "Bug",
-              "color": "red"
-            },
-            {
-              "id": "blocked",
-              "name": " Blocked ",
-              "color": "amber"
-            }
-          ],
-          "sessionTag": {
-            "old4": "blocked",
-            "old5": "bug",
-            "old6": "deleted-tag"
           },
           "current": "mia-front",
           "busy": {
@@ -6695,10 +5944,6 @@
             }
           },
           "unreadSessions": {},
-          "sessionTag": {
-            "a": "bug",
-            "z": "bug"
-          },
           "lastViewed": {
             "a": 1,
             "z": 2
@@ -6758,9 +6003,6 @@
         },
         "unreadSessions": {
           "b": true
-        },
-        "sessionTag": {
-          "a": "bug"
         },
         "lastViewed": {
           "a": 1
@@ -6835,7 +6077,6 @@
           }
         },
         "unreadSessions": {},
-        "sessionTag": {},
         "lastViewed": {}
       }
     }

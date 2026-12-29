@@ -34,6 +34,11 @@ Companion documents:
   Source Control panel and Git Graph, GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007 (branch in
   the status bar), GIT-011 / GIT-012 (a session's branch / worktree and remote URL), TOOL-005
   (tool output in chat). Marked the same way.
+- **Dropped — not ported** (decision 2026-12-29, PLAN D21; the user doesn't use tags): session
+  tags TAG-001…TAG-004 (tag a session, built-in tags, manage custom tags, tag display) and the
+  tag colour palette THEME-004. The Rust app has no Tag ▸ submenu, tag button, Tags dialog, tag
+  icon or tags store; an Electron import ignores tags. Kept: TAG-005 / TAG-006 (ticket patterns
+  and PR / ticket capture badges — they classify links, not tags). Marked the same way.
 
 ## Counts
 
@@ -43,7 +48,7 @@ Companion documents:
 | 2. Sessions, roster, board, agents, accounts | SESS 14, ROSTER 16, BOARD 13, TAG 6, AGENT 10, CHAR 7, ACCT 7, LINK 5 | 78 |
 | 3. Chat thread and composer | CHAT 23, MEDIA 10, TOOL 6, PERM 6, COMP 9, CMD 7, MODEL 5, MCP 8, STUDIO 8 | 82 |
 | 4. Projects, files, editors, git, terminal, browser, SSH, skills | PROJ 7, FILE 15, EDIT 18, GIT 12, TERM 8, BROW 3, SSH 12, SKILL 13 | 88 |
-| **Total** | | **315** (292 to port, 23 dropped) |
+| **Total** | | **315** (287 to port, 28 dropped) |
 
 ## Hard in GPUI (29)
 
@@ -166,7 +171,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only (session data from the sessions store; rename/menu actions belong to the sessions area)
 
 ### WIN-006 Title bar: session actions
-- **What:** To the right of the pill, in order: session links button, tag button, Pin toggle (filled icon when pinned, tooltip Pin/Unpin), roster toggle (WIN-007), Maximize editor / Restore panels toggle (NAV-008), and "More actions" (…), which opens the same session menu as right-clicking the pill.
+- **What:** To the right of the pill, in order: session links button, tag button, Pin toggle (filled icon when pinned, tooltip Pin/Unpin), roster toggle (WIN-007), Maximize editor / Restore panels toggle (NAV-008), and "More actions" (…), which opens the same session menu as right-clicking the pill. (Rust app: no tag button — tags are dropped, PLAN D21, 2026-12-29.)
 - **Where:** `src/renderer/src/components/TitleBar.tsx` (`SessionActions`); `SessionLinksButton.tsx`, `session-actions.tsx` (other areas)
 - **Uses:** `agent-studio.view-prefs` (pin); renderer only
 
@@ -254,7 +259,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only
 
 ### NAV-004 Manage (gear) menu
-- **What:** The gear opens a menu beside it, bottom-aligned with it: "New Agent…", a separator, "Skills", "Tags", "Characters", "Ticket Patterns", "Remote Hosts", a separator, "About". Each item opens its dialog: About is UI-006; the others belong to other areas.
+- **What:** The gear opens a menu beside it, bottom-aligned with it: "New Agent…", a separator, "Skills", "Tags", "Characters", "Ticket Patterns", "Remote Hosts", a separator, "About". Each item opens its dialog: About is UI-006; the others belong to other areas. (Rust app: no "Tags" item — tags are dropped, PLAN D21.)
 - **Where:** `src/renderer/src/components/ActivityBar.tsx`
 - **Uses:** `window.studio.getVersion` → `app:version` (fetched once on mount for About)
 
@@ -393,7 +398,8 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only
 - **GPUI:** hard in GPUI — depends on VS Code's colour registry and derivation functions shipped inside monaco-editor; the defaults table and transforms (transparent, lighten, ifDefinedThenElse…) must be ported, and the Monaco token mapping replaced
 
-### THEME-004 Session tag colour palette per theme
+### THEME-004 Session tag colour palette per theme — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Nine tag colours (red, orange, amber, green, teal, blue, purple, pink, grey) are registered as theme colours `studio.tag.<name>`. Each has a dark value and a darker light value chosen for at least 4.3:1 contrast on light sidebars. High-contrast themes reuse their base's values.
 - **Where:** `src/renderer/src/theme/tag-colors.ts` (consumed by `tags-store.ts`, sessions area)
 - **Uses:** renderer only
@@ -533,7 +539,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `acp:create` → engine `create({cwd,name})`; `window.studio.acp.resumeConversation` → `acp:resumeConversation` → engine `resumeConversation`
 
 ### SESS-006 Session context menu
-- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27.)
+- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27; it has no Tag ▸ — tags are dropped, D21, 2026-12-29.)
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`useSessionMenu`), `src/renderer/src/components/SessionRoster.tsx`, `src/renderer/src/components/SessionsBoard.tsx`, `src/renderer/src/components/TitleBar.tsx`
 - **Uses:** renderer only (items call the IPCs in SESS-007..011, BOARD-012, BOARD-013, TAG-001, CHAR-003, AGENT-004/005)
 
@@ -685,7 +691,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** renderer only
 
 ### BOARD-005 Board card content
-- **What:** A card shows avatar, a mail icon if marked unread, a pin icon if pinned, the title (agent-name prefix stripped, `#123` mono, full name in tooltip), controller badge, alarm icon with schedule tooltip; a badge row with the character name chip and as many PR/ticket badges as fit then "+N"; a project line with tag icon, folder name (cwd tooltip) and worktree chip; and a status line with relative time (done cards use the completion time). Idle cards show "idle · 5m" / "suspended · 2h" instead. The current session's card is highlighted; waiting cards are styled "asking". Relative times re-render every 30s; worktree info refreshes every 60s.
+- **What:** A card shows avatar, a mail icon if marked unread, a pin icon if pinned, the title (agent-name prefix stripped, `#123` mono, full name in tooltip), controller badge, alarm icon with schedule tooltip; a badge row with the character name chip and as many PR/ticket badges as fit then "+N"; a project line with tag icon, folder name (cwd tooltip) and worktree chip; and a status line with relative time (done cards use the completion time). Idle cards show "idle · 5m" / "suspended · 2h" instead. The current session's card is highlighted; waiting cards are styled "asking". Relative times re-render every 30s; worktree info refreshes every 60s. (Rust app: no tag icon — tags are dropped, PLAN D21.)
 - **Where:** `src/renderer/src/components/SessionsBoard.tsx` (`BoardCard`), `src/renderer/src/components/SessionsBoard.css`
 - **Uses:** renderer only (worktree probe via git-info store)
 - **GPUI:** hard in GPUI — running status dots pulse with CSS keyframes; badge "fit" counting measures DOM widths with ResizeObserver
@@ -706,7 +712,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** renderer only
 
 ### BOARD-009 Board search
-- **What:** The title bar search ("Search sessions, projects, hosts", autofocus, clear ×) filters cards and pins case-insensitively by session name, full cwd, host label, captured PR/ticket id or label, or tag name. Offline pins match by cached name/cwd/host. The query persists while the app runs.
+- **What:** The title bar search ("Search sessions, projects, hosts", autofocus, clear ×) filters cards and pins case-insensitively by session name, full cwd, host label, captured PR/ticket id or label, or tag name (Rust app: not by tag name — tags are dropped, PLAN D21). Offline pins match by cached name/cwd/host. The query persists while the app runs.
 - **Where:** `src/renderer/src/components/SessionsBoard.tsx` (`BoardSearch`)
 - **Uses:** renderer only
 
@@ -732,22 +738,26 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 
 ## Tags and ticket patterns
 
-### TAG-001 Tag a session
+### TAG-001 Tag a session — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The Tag submenu (session menu, or the title bar tag button which drops it below) lists every tag with its coloured icon as a radio group, then "No tag" and "Manage tags…". Picking a tag replaces the current one; picking the current tag or "No tag" clears it. One tag per session, persisted. The title bar button shows the current tag's icon/colour (tooltip "Tag: <name>" or "Tag this session").
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`tagMenuItems`, `TagButton`), `src/renderer/src/view-prefs-store.ts` (`setSessionTag`)
 - **Uses:** localStorage `agent-studio.view-prefs` (`sessionTag`)
 
-### TAG-002 Built-in tags
+### TAG-002 Built-in tags — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Six fixed tags always listed first: Bug (red), Feature (blue), In review (purple), Blocked (amber), Experiment (teal), Urgent (orange), each with its own glyph. They can't be renamed, recoloured or deleted (shown locked in the manager).
 - **Where:** `src/renderer/src/tags-store.ts` (`BUILTIN_TAGS`)
 - **Uses:** renderer only
 
-### TAG-003 Manage custom tags
+### TAG-003 Manage custom tags — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The Tags dialog (gear menu → Tags, or "Manage tags…") lists built-ins read-only and "Your tags" ("None yet — …" when empty). "Add tag" appends a tag with an empty name (focused) and the first colour no tag uses (cycling once all 9 are used); each row has a name field (max 24, placeholder "Name (e.g. Refactor)"), 9 swatches (Red, Orange, Amber, Green, Teal, Blue, Purple, Pink, Grey) and delete, which also clears it from every session. Edits apply immediately. Unnamed tags display as "Untitled". Escape, backdrop or Done closes.
 - **Where:** `src/renderer/src/components/TagsDialog.tsx`, `src/renderer/src/tags-store.ts`, `src/renderer/src/components/ActivityBar.tsx`
 - **Uses:** localStorage `agent-studio.tags` (custom tags only; legacy hex colours mapped to ids on load)
 
-### TAG-004 Tag display on sessions
+### TAG-004 Tag display on sessions — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A tagged session shows the tag as a bare coloured icon (name in tooltip) leading the project line on board cards (and legacy rows/offline rows). Custom tags use a generic tag glyph. Colours are theme colours with per-theme values. A tag id whose definition was deleted renders nothing.
 - **Where:** `src/renderer/src/components/SessionsPanel.tsx` (`SessionTagIcon`), `src/renderer/src/tags-store.ts` (`tagColorVar`)
 - **Uses:** renderer only

@@ -43,11 +43,28 @@ import * as accounts from './accounts.mjs';
 import * as theme from './theme.mjs';
 import * as notify from './notify.mjs';
 import * as signIn from './sign-in.mjs';
+import * as links from './session-links.mjs';
 import * as taskCards from './task-cards.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
+  'session-links.json': {
+    extractLinks: ([events]) => links.extractLinks(events),
+    classifyUrl: ([url, patterns]) => links.classifyUrl(url, patterns),
+    extractCaptures: ([events, patterns]) => links.extractCaptures(events, patterns),
+    isValidRegex: ([srcs]) => srcs.map(links.isValidRegex),
+    hasCaptureGroup: ([srcs]) => srcs.map(links.hasCaptureGroup),
+    patternHint: ([srcs]) => srcs.map(links.patternHint),
+    repoWebUrl: ([remotes]) => remotes.map(links.repoWebUrl),
+    linksView: ([events, remote]) => links.linksView(events, remote),
+    targetMenu: ([browsers]) => links.targetMenu(browsers),
+    pillBadges: ([captures]) => links.pillBadges(captures),
+    worktreeChip: ([info]) => links.worktreeChip(info),
+    syncCaptures: ([events, status, patterns]) => links.syncCaptures(events, status, patterns),
+    // Async: the runner awaits it (the store rehydrates from localStorage).
+    captureStoreOps: ([persisted, ops]) => links.captureStoreOps(persisted, ops),
+  },
   'theme.json': {
     resolveThemeVariables: ([id]) => theme.resolve(id),
     toMonacoRules: ([id]) => theme.monacoRules(id),
@@ -204,6 +221,7 @@ export const SUBJECTS = {
     // Inputs use the real separators: NUL for status (-z), \x1f/\x1e for log.
     parseGitStatus: ([out]) => parseGitStatus(out),
     parseGitLog: ([out]) => parseGitLog(out),
+    parseWorktreeInfo: ([revParse, short]) => links.parseWorktreeInfo(revParse, short),
   },
   'session-format.json': {
     sessionActivity: ([s]) => sessionActivity(s),
@@ -355,8 +373,9 @@ export const SUBJECTS = {
         else if (op === 'rememberPinned') st().rememberPinned(a);
         else if (op === 'pruneSessions') st().pruneSessions(new Set(a));
       }
-      const { pinnedSessions, pinnedMeta, unreadSessions, sessionTag, lastViewed } = st();
-      return { pinnedSessions, pinnedMeta, unreadSessions, sessionTag, lastViewed };
+      // sessionTag left out: tags are dropped from the rewrite (PLAN D21).
+      const { pinnedSessions, pinnedMeta, unreadSessions, lastViewed } = st();
+      return { pinnedSessions, pinnedMeta, unreadSessions, lastViewed };
     },
   },
   'navigation.json': {

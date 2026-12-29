@@ -49,7 +49,6 @@ fn prefs_state(p: &ViewPrefs) -> Value {
         "pinnedSessions": get("pinnedSessions"),
         "pinnedMeta": get("pinnedMeta"),
         "unreadSessions": get("unreadSessions"),
-        "sessionTag": get("sessionTag"),
         "lastViewed": p.last_viewed,
     })
 }
@@ -102,7 +101,7 @@ fn board_fixture() {
         }
         other => panic!("unknown fn {other}"),
     });
-    assert_eq!(n, 19);
+    assert_eq!(n, 18);
 }
 
 #[test]
@@ -165,9 +164,10 @@ fn prune_keeps_remote_pins() {
         "unreadSessions": { "r": true, "gone": true },
         "sessionTag": { "r": "bug" }
     }));
+    // D21: tags are dropped — an old saved sessionTag is gone on load.
+    assert!(!p.other.contains_key("sessionTag"));
     assert!(p.prune_sessions(&["a".to_string()].into_iter().collect(), true));
     assert_eq!(p.pinned().keys().collect::<Vec<_>>(), ["a", "r"]);
     assert_eq!(p.unread().keys().collect::<Vec<_>>(), ["r"]);
-    assert_eq!(p.session_tag().get("r").map(String::as_str), Some("bug"));
     assert_eq!(p.pinned_meta().keys().collect::<Vec<_>>(), ["r"]);
 }

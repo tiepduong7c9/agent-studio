@@ -5,7 +5,8 @@
 //! system setting says. Linux keeps the system frame until client-side
 //! resize edges exist (Differences). Three modes: the board (WIN-008:
 //! breadcrumb, search, filters, "+ New"), a session (WIN-005/006: the pill
-//! opening the switcher, Pin, the roster toggle, "…"), or none (WIN-004).
+//! opening the switcher with its PR / ticket badges, links, Pin, the roster
+//! toggle, "…"), or none (WIN-004).
 
 use crate::chrome::{rename_field, RenameAt};
 use crate::workspace::Workspace;
@@ -177,6 +178,7 @@ impl Workspace {
         let frame = self.roster.frame_for(&m.id, None);
         let unread = self.roster.prefs.is_unread(&m.id);
         let pinned = self.roster.prefs.is_pinned(&m.id);
+        let badges = self.render_pill_badges(&m.id, cx);
         let pill = div()
             .id("session-pill")
             .relative()
@@ -216,6 +218,8 @@ impl Workspace {
                         .child(icon("mail", px(12.), rgb(ACCENT()))),
                 )
             })
+            // TAG-006: PR / ticket badges (2, then "+N").
+            .children(badges)
             .child(div().flex_none().text_size(px(11.5)).text_color(rgb(status_color)).child(status.text.clone()))
             .child(icon("chevron-down", px(12.), rgb(FAINT())))
             // Click (not while renaming) opens the switcher (NAV-013).
@@ -249,6 +253,8 @@ impl Workspace {
                 this.open_session_menu(sid2.clone(), gpui::point(p.x - px(150.), p.y + px(14.)), window, cx);
             }))
             .into_any_element();
-        (None, pill, vec![pin, toggle, more])
+        // LINK-001: the links button leads (no tag button: tags are dropped, D21).
+        let links = self.render_links_button(cx);
+        (None, pill, vec![links, pin, toggle, more])
     }
 }

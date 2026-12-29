@@ -15,9 +15,11 @@ pub mod electron_data;
 pub mod engine_guard;
 pub mod file_refs;
 pub mod fuzzy;
+pub mod git_info;
 #[cfg(feature = "highlight")]
 pub mod highlight;
 pub mod html;
+pub mod links;
 pub mod markdown;
 pub mod media;
 pub mod models;

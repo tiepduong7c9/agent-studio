@@ -25,9 +25,9 @@ pub const PREFS_FILE: &str = "agent-studio.view-prefs.json";
 pub const BOOKMARKS_FILE: &str = "agent-studio.bookmarks.json";
 pub const RECENT_FILE: &str = "recent-commands.json";
 const STATE_FILE: &str = "electron-import.json";
-const TAGS_FILE: &str = "agent-studio.tags.json";
-const CAPTURES_FILE: &str = "agent-studio.captures.json";
+use crate::links::CAPTURES_FILE;
 use crate::theme_ctl::THEME_FILE;
+use studio_core::links::CaptureStore;
 
 /// Where the Electron app's data is read from.
 pub fn electron_dir(sandbox_root: Option<&Path>) -> Option<PathBuf> {
@@ -105,8 +105,7 @@ pub fn import_files(data_dir: &Path, electron: &Path, force: bool) -> Outcome {
         prefs: prefs_text.map(|t| ViewPrefs::from_json(&t)).unwrap_or_default(),
         bookmarks: text(BOOKMARKS_FILE).map(|t| BookmarkStore::from_json(&t)).unwrap_or_default(),
         recent: text(RECENT_FILE).and_then(|t| serde_json::from_str::<RecentCommands>(&t).ok()).unwrap_or_default(),
-        tags: text(TAGS_FILE),
-        captures: text(CAPTURES_FILE),
+        captures: text(CAPTURES_FILE).map(|t| CaptureStore::from_json(&t)).unwrap_or_default(),
         theme: text(THEME_FILE).and_then(|t| serde_json::from_str::<String>(&t).ok()),
     };
     let report = merge(&mut rust, &read_values(&read.values));
@@ -123,10 +122,8 @@ pub fn import_files(data_dir: &Path, electron: &Path, force: bool) -> Outcome {
     if report.recent {
         w(RECENT_FILE, &serde_json::to_string(&rust.recent).unwrap_or_default());
     }
-    for (on, file, value) in [(report.tags, TAGS_FILE, &rust.tags), (report.captures, CAPTURES_FILE, &rust.captures)] {
-        if let (true, Some(v)) = (on, value) {
-            w(file, v);
-        }
+    if report.captures {
+        w(CAPTURES_FILE, &rust.captures.to_json());
     }
     if let (true, Some(t)) = (report.theme, &rust.theme) {
         w(THEME_FILE, &serde_json::to_string(t).unwrap_or_default());

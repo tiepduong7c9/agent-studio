@@ -504,6 +504,111 @@ const git = {
     ['parseGitStatus', 'detached, nothing changed', [`# branch.oid abc${NUL}# branch.head (detached)${NUL}`]],
     ['parseGitLog', 'three commits', [logOut]],
     ['parseGitLog', 'empty', ['']],
+    // GIT-011 (P2-M7): worktree.ts parseWorktreeInfo(revParse, shortSha) — the
+    // output of `rev-parse --path-format=absolute --show-toplevel --git-common-dir
+    // --git-dir --abbrev-ref HEAD` and `rev-parse --short HEAD`.
+    ['parseWorktreeInfo', 'main checkout on a branch', ['/Users/me/dự-án/app\n/Users/me/dự-án/app/.git\n/Users/me/dự-án/app/.git\nmain\n', 'a1b2c3d\n']],
+    ['parseWorktreeInfo', 'linked worktree (agent task)', ['/Users/me/.agent-studio/agents/mia/work/fix-readme-ab12\n/Users/me/dự-án/app/.git\n/Users/me/dự-án/app/.git/worktrees/fix-readme-ab12\nfeat/sửa-lỗi–🚀\n', 'deadbee']],
+    ['parseWorktreeInfo', 'detached HEAD', ['/r\n/r/.git\n/r/.git\nHEAD\n', '0123abc\n']],
+    ['parseWorktreeInfo', 'no commits yet (no short sha)', ['/r\n/r/.git\n/r/.git\nmain\n', '']],
+    ['parseWorktreeInfo', 'bare repo common dir', ['/srv/wt\n/srv/repo.git\n/srv/repo.git/worktrees/wt\ntopic\n', 'fff0000']],
+    ['parseWorktreeInfo', 'trailing slashes and CRLF', ['C:/w/x\r\nC:\\w\\x\\.git\\\r\nC:\\w\\x\\.git\\\r\nmain\r\n', 'abc\r\n']],
+    ['parseWorktreeInfo', 'not a repo (empty)', ['', '']],
+    ['parseWorktreeInfo', 'missing git dir line', ['/r\n/r/.git\n', 'abc']],
+  ],
+};
+
+// ── session links, ticket patterns, capture badges (P2-M7) ──────────────────
+const lu = (seq, text) => ({ type: 'acp_update', seq, update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } } });
+const thought = (seq, text) => ({ type: 'acp_update', seq, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } });
+const JIRA = { id: 'user:jira', name: 'Jira', kind: 'ticket', urlRegex: 'atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)', label: '$1' };
+const CLACHAN = { id: 'user:clachan', name: 'Clachan', kind: 'ticket', urlRegex: '^https://clachan\\.example/w/(\\d+)', label: 'W-$1' };
+const NO_GROUP = { id: 'user:nogroup', name: 'Whole match', kind: 'ticket', urlRegex: 'linear\\.app/[a-z]+/issue/[A-Z]+-\\d+', label: '[$1]' };
+const BAD = { id: 'user:bad', name: 'Broken', kind: 'pr', urlRegex: 'gitlab\\.com/(', label: '!$1' };
+const PR = { id: 'builtin:github-pr', name: 'GitHub PR', kind: 'pr', urlRegex: '^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)', label: '#$1', builtin: true };
+const linkThread = [
+  userEv(1, 'Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104.'),
+  chunk(2, 'Mình đã mở https://github.com/o'),
+  chunk(3, 'wner/repo/pull/'),
+  chunk(4, '42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!'),
+  toolEv(5, 't1', 'Fetch https://tool.example/should-not-count', 'completed'),
+  chunk(6, 'Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**.'),
+  thought(7, 'thinking about https://thought.example/x'),
+  lu(8, 'replayed prompt https://replay.example/a'),
+  lu(9, '/b ⌘'),
+];
+const linkCases = {
+  description: 'Session links (LINK-001…005), ticket patterns and capture badges (TAG-005/006): src/renderer/src/session-links.ts (extractLinks, extractCaptures, classifyUrl, isValidRegex, hasCaptureGroup, repoWebUrl) and capture-store.ts driven directly, plus the inline logic of SessionLinksButton.tsx, SessionsPanel.tsx (CaptureBadges with max 2, WorktreeChip), CapturePatternsDialog.tsx and App.tsx useCaptureSync, transcribed in tests/unit/session-links.mjs. Events are raw engine events (acp_user / acp_update …). Patterns are { id, name, kind: pr|ticket, urlRegex (JS regex source), label ($1 template), builtin? }. captureStoreOps(persisted JSON or null, ops) returns the store state after loading and after each op; ids made by addPattern read "new:<n>". linksView(events, remote): remote = `git remote get-url` output or null.',
+  cases: [
+    ['extractLinks', 'a URL split across streamed chunks is joined; sources; tool calls and thoughts end a run', [linkThread]],
+    ['extractLinks', 'a prompt is scanned whole, never spliced with the next chunk', [[userEv(1, 'see https://a.example'), chunk(2, '/x and https://b.example/y')]]],
+    ['extractLinks', 'trailing punctuation, markdown and wrappers', [[chunk(1, 'One **https://x.example/a**. Two (https://y.example/b), [link](https://z.example/c) `https://code.example/d` "https://q.example/e" end https://t.example/f?!… and https://u.example/g;:')]]],
+    ['extractLinks', 'fragments dropped except hash routes', [[chunk(1, 'https://d.example/page#L42. https://d.example/page https://app.example/#/settings https://app.example/#!/x https://app.example/#top')]]],
+    ['extractLinks', 'only real hosts count', [[chunk(1, 'https://… https://example http://localhost:3000/x http://127.0.0.1:8080/y https://例え.jp/パス https://sub.domain.co.uk/z ftp://f.example https://user:pw@auth.example/p https://a.b http://[::1]:80/ https://999.1.1.1/ https://x.123')]]],
+    ['extractLinks', 'case, word boundaries and non-ASCII around links', [[userEv(1, 'HTTPS://UPPER.EXAMPLE/X xhttps://glued.example éhttps://accent.example/a ⌘https://cmd.example/b –https://dash.example/c 🚀https://emoji.example/d https://e.example/x–y'), chunk(2, '\u00a0https://nbsp.example/a\u00a0b https://bom.example/q\ufeffz https://nel.example/r\u0085s')]]],
+    ['extractLinks', 'duplicates keep the first source', [[chunk(1, 'https://same.example/p'), userEv(2, 'https://same.example/p again'), chunk(3, 'https://same.example/p')]]],
+    ['extractLinks', 'nothing', [[]]],
+    ['classifyUrl', 'GitHub PR', ['https://github.com/o/r/pull/42/files', [PR, JIRA]]],
+    ['classifyUrl', 'first matching pattern wins; invalid regex skipped', ['https://acme.atlassian.net/browse/AB-7', [BAD, JIRA, { ...JIRA, id: 'user:jira2', label: 'J:$1' }]]],
+    ['classifyUrl', 'no capture group → the whole match; $1 replaced every time', ['https://linear.app/team/issue/ENG-12/x', [{ ...NO_GROUP, label: '$1 / $1' }]]],
+    ['classifyUrl', 'an optional group that did not take part → the whole match', ['https://x.example/t/abc', [{ id: 'user:opt', name: 'Opt', kind: 'ticket', urlRegex: 'x\\.example/t/(\\d+)?', label: '$1' }]]],
+    ['classifyUrl', 'no match', ['https://gitlab.com/o/r/-/merge_requests/3', [PR, JIRA]]],
+    ['classifyUrl', 'non-ASCII label and id', ['https://clachan.example/w/123', [{ ...CLACHAN, label: 'Việc – $1 🚀' }]]],
+    ['extractCaptures', 'deduped by pattern + id, in first-seen order', [linkThread, [PR, JIRA]]],
+    ['extractCaptures', 'no patterns → none', [linkThread, []]],
+    ['extractCaptures', 'one URL, two patterns: the first wins', [[chunk(1, 'https://github.com/o/r/pull/7 https://github.com/o/r/pull/7/files https://github.com/x/y/pull/7')], [PR, { ...PR, id: 'user:dup', builtin: undefined, label: 'PR $1' }]]],
+    ['isValidRegex', 'valid, invalid, empty', [['^https?://a\\.example/(\\d+)', 'gitlab\\.com/(', '', '(?:a|b)+', '[unclosed', 'x{2,1}', '(?<id>\\d+)']]],
+    ['hasCaptureGroup', 'groups, escaped and non-capturing parens', [['a/(\\d+)', 'a/\\(\\d+\\)', 'a/(?:\\d+)', '(?<id>\\d+)', 'a/[(]x', '(', '', 'x(?=y)', '((a)b)']]],
+    ['patternHint', 'the regex field hints', [['', '   ', 'gitlab\\.com/(', 'atlassian\\.net/browse/[A-Z]+-\\d+', 'atlassian\\.net/browse/([A-Z]+-\\d+)']]],
+    ['repoWebUrl', 'remotes → browsable https', [[
+      'git@github.com:tiepduong7c9/agent-studio.git',
+      'https://github.com/tiepduong7c9/agent-studio.git',
+      'https://user:tok@gitlab.example.com:8443/grp/sub/proj.git/',
+      'ssh://git@github.com:22/o/r.git',
+      'git://git.example.org/o/r',
+      'http://forge.local:3000/o/r',
+      '  git@bitbucket.org:team/repo.git\n',
+      '/srv/git/repo.git',
+      'file:///srv/git/repo.git',
+      'git@localhost:o/r.git',
+      'git@nodot:o/r.git',
+      '',
+      'https://github.com/o/dự-án.git',
+      'ssh://git@[::1]/o/r',
+    ]]],
+    ['linksView', 'repo first; the chat copy of it dropped; host / rest', [[chunk(1, 'PR https://github.com/tiepduong7c9/agent-studio/pull/104 and https://github.com/tiepduong7c9/agent-studio and https://www.example.com/ and https://www.example.com/a?b=1#/r')], 'git@github.com:tiepduong7c9/agent-studio.git']],
+    ['linksView', 'no remote, no links', [[], null]],
+    ['linksView', 'a remote that is not a web URL', [[userEv(1, 'https://vi.wikipedia.org/wiki/Việt_Nam')], '/srv/git/repo.git']],
+    ['targetMenu', 'default only, then detected browsers', [[{ id: 'default', name: 'System default' }, { id: 'firefox', name: 'Firefox' }, { id: 'google-chrome', name: 'Google Chrome' }]]],
+    ['pillBadges', 'two shown, the rest in +N', [[{ patternId: 'builtin:github-pr', kind: 'pr', id: '1', label: '#1', url: 'https://github.com/o/r/pull/1' }, { patternId: 'user:jira', kind: 'ticket', id: 'AB-7', label: 'AB-7', url: 'https://a.atlassian.net/browse/AB-7' }, { patternId: 'builtin:github-pr', kind: 'pr', id: '3', label: '#3', url: 'https://github.com/o/r/pull/3' }, { patternId: 'user:c', kind: 'ticket', id: '9', label: 'Việc – 9', url: 'https://clachan.example/w/9' }]]],
+    ['pillBadges', 'two or fewer', [[{ patternId: 'builtin:github-pr', kind: 'pr', id: '1', label: '#1', url: 'https://github.com/o/r/pull/1' }]]],
+    ['pillBadges', 'none', [[]]],
+    ['worktreeChip', 'linked worktree on a branch', [{ root: '/h/agents/mia/work/fix-ab12', repo: 'dự-án', repoRoot: '/Users/me/dự-án', branch: 'feat/sửa-lỗi', head: 'deadbee', linked: true }]],
+    ['worktreeChip', 'linked, detached', [{ root: '/w/x', repo: 'repo.git', repoRoot: '/srv/repo.git', branch: null, head: '0123abc', linked: true }]],
+    ['worktreeChip', 'main checkout → none', [{ root: '/r', repo: 'r', repoRoot: '/r', branch: 'main', head: 'abc', linked: false }]],
+    ['worktreeChip', 'not a repo → none', [null]],
+    ['syncCaptures', 'working → not scanned', [linkThread, 'working', [PR]]],
+    ['syncCaptures', 'idle → scanned', [linkThread, 'idle', [PR]]],
+    ['syncCaptures', 'waiting → scanned', [linkThread, 'waiting', [PR, JIRA]]],
+    ['captureStoreOps', 'fresh store: the built-in only', [null, []]],
+    ['captureStoreOps', 'load puts the built-in first and drops a saved copy of it', [JSON.stringify({ state: { patterns: [JIRA, { ...PR, label: 'old' }], capturesBySid: { s1: [{ patternId: 'builtin:github-pr', kind: 'pr', id: '5', label: '#5', url: 'https://github.com/o/r/pull/5' }] } }, version: 0 }), []]],
+    ['captureStoreOps', 'garbage and missing keys', ['{"state":{"patterns":"x"},"version":0}', []]],
+    ['captureStoreOps', 'add / edit / remove patterns; the built-in is locked', [null, [
+      ['addPattern', { name: '', kind: 'ticket', urlRegex: '', label: '$1' }],
+      ['updatePattern', 'new:1', { name: 'Jira – Việt 🚀', urlRegex: 'atlassian\\.net/browse/([A-Z]+-\\d+)' }],
+      ['addPattern', { name: 'Second', kind: 'pr', urlRegex: 'x/(\\d+)', label: '!$1' }],
+      ['updatePattern', 'builtin:github-pr', { label: 'hacked' }],
+      ['removePattern', 'builtin:github-pr'],
+      ['removePattern', 'new:1'],
+    ]]],
+    ['captureStoreOps', 'setCaptures: unchanged is a no-op, empty drops the key; prune', [null, [
+      ['setCaptures', 's1', [{ patternId: 'builtin:github-pr', kind: 'pr', id: '1', label: '#1', url: 'https://github.com/o/r/pull/1' }]],
+      ['setCaptures', 's2', [{ patternId: 'user:jira', kind: 'ticket', id: 'AB-7', label: 'AB-7', url: 'https://a.atlassian.net/browse/AB-7' }]],
+      ['setCaptures', 's1', [{ patternId: 'builtin:github-pr', kind: 'pr', id: '1', label: 'PR 1', url: 'https://github.com/o/r/pull/1' }]],
+      ['setCaptures', 's3', []],
+      ['setCaptures', 's2', []],
+      ['pruneCaptures', ['s2', 's3']],
+    ]]],
   ],
 };
 
@@ -988,7 +1093,6 @@ const bSessions = [
   meta('vm-run', { name: 'deploy on vm 🚀', claudeStatus: 'working', host: 'me@vm1', cwd: '/srv/api', createdAt: t(2) }),
   meta('vm2-idle', { name: 'logs', claudeStatus: 'idle', host: 'ops@alpha', cwd: '/var/log', createdAt: t(12) }),
 ];
-const bTags = [{ id: 'bug', name: 'Bug', color: 'red' }, { id: 'blocked', name: ' Blocked ', color: 'amber' }];
 const bCaptures = {
   'old1': [{ patternId: 'gh-pr', kind: 'pr', id: '4002', label: '#4002', url: 'https://github.com/o/r/pull/4002' }],
   'old2': [{ patternId: 'gh-pr', kind: 'pr', id: '4102', label: '#4102', url: 'https://github.com/o/r/pull/4102' }, { patternId: 'jira', kind: 'ticket', id: 'WOLF-45', label: 'WOLF-45', url: 'https://x/WOLF-45' }],
@@ -1010,21 +1114,18 @@ const bInput = (extra = {}) => ({
   filter: 'all',
   query: '',
   captures: bCaptures,
-  tags: bTags,
-  sessionTag: { old4: 'blocked', old5: 'bug', 'old6': 'deleted-tag' },
   current: 'mia-front',
   busy: { old0: 'restarting' },
   ...extra,
 });
 const boardCases = {
-  description: 'The sessions board (SessionsBoard.tsx: countsLabel, cardStatus, pinStatus, byUrgency, the columns / pins / offline pins memo, BoardCard / PinTile texts, BoardColumn idle collapse, empty text and host menu, PinnedStrip fit, BoardFilters), the activity bar board button tooltip (ActivityBar.tsx), the rememberPinned effect (App.tsx) and the view-prefs store itself (togglePin, toggleUnread, rememberPinned, pruneSessions). Inline logic transcribed in tests/unit/board.mjs. input = { sessions, attention, chars, pinned, pinnedMeta, unread, remoteHosts, engineStatus, filter, query, captures, tags, sessionTag, current, busy }.',
+  description: 'The sessions board (SessionsBoard.tsx: countsLabel, cardStatus, pinStatus, byUrgency, the columns / pins / offline pins memo, BoardCard / PinTile texts, BoardColumn idle collapse, empty text and host menu, PinnedStrip fit, BoardFilters), the activity bar board button tooltip (ActivityBar.tsx), the rememberPinned effect (App.tsx) and the view-prefs store itself (togglePin, toggleUnread, rememberPinned, pruneSessions). Inline logic transcribed in tests/unit/board.mjs. input = { sessions, attention, chars, pinned, pinnedMeta, unread, remoteHosts, engineStatus, filter, query, captures, current, busy }. Tags are dropped from the rewrite (PLAN D21, 2026-12-29): no tag on cards, no search by tag name, the view-prefs ops leave sessionTag out.',
   cases: [
     ['countsLabel', 'non-zero lanes, running first; none', [[{ needs: 1, running: 1, scheduled: 0, idle: 5 }, { needs: 0, running: 0, scheduled: 2, idle: 0 }, { needs: 0, running: 0, scheduled: 0, idle: 0 }]]],
     ['boardModel', 'all: host columns, ordering, cards, pins, offline pins', [bInput()], NOW],
     ['boardModel', 'Active only', [bInput({ filter: 'active' })], NOW],
     ['boardModel', 'Needs me (snoozed left out; offline pins hidden)', [bInput({ filter: 'needs' })], NOW],
     ['boardModel', 'search by PR number', [bInput({ query: ' 4002 ' })], NOW],
-    ['boardModel', 'search by tag name', [bInput({ query: 'BLOCKED' })], NOW],
     ['boardModel', 'search by host label (cards and offline pins)', [bInput({ query: 'beta' })], NOW],
     ['boardModel', 'search by folder fragment, Vietnamese title', [bInput({ query: 'đăng' })], NOW],
     ['boardModel', 'search with no matches', [bInput({ query: 'zzzz' })], NOW],
@@ -1037,7 +1138,7 @@ const boardCases = {
     ['boardButtonTitle', 'open / closed, 0 / 1 / 3', [[[false, 0], [true, 0], [false, 1], [true, 3]]]],
     ['pinnedMetas', 'pinned live sessions only', [bSessions, { 'vm-run': true, ctl: true, nope: true }]],
     ['viewPrefsOps', 'pin / unpin drops the cache; unread toggles; prune keeps live', [
-      { pinnedSessions: { a: true }, pinnedMeta: { a: { name: 'A', cwd: '/a', host: null } }, unreadSessions: {}, sessionTag: { a: 'bug', z: 'bug' }, lastViewed: { a: 1, z: 2 } },
+      { pinnedSessions: { a: true }, pinnedMeta: { a: { name: 'A', cwd: '/a', host: null } }, unreadSessions: {}, lastViewed: { a: 1, z: 2 } },
       [['togglePin', 'b'], ['rememberPinned', [{ id: 'b', name: 'Bé – ⌘', cwd: '/b', host: 'me@vm1' }]], ['togglePin', 'a'], ['toggleUnread', 'b'], ['toggleUnread', 'c'], ['toggleUnread', 'c'], ['pruneSessions', ['b', 'a']]],
     ]],
     ['viewPrefsOps', 'rememberPinned: unchanged metadata is a no-op; prune drops gone pins and their cache', [
@@ -1458,6 +1559,7 @@ const signInCases = {
 };
 
 export const INPUTS = {
+  'session-links.json': linkCases,
   'sign-in.json': signInCases,
   'theme.json': themeCases,
   'notifications.json': notificationCases,

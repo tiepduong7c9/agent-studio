@@ -84,7 +84,6 @@ function cardView(c, input) {
     schedule: s.schedule ? scheduleLabel(s.schedule) : null,
     project: projectLabel(s.cwd),
     cwd: s.cwd,
-    tag: input.sessionTag[s.id] ?? null,
     captures: (input.captures[s.id] ?? []).map((x) => x.label),
     status,
     time,
@@ -118,14 +117,15 @@ function pinView(c, input) {
 
 // SessionsBoard: the columns / pins / offlinePins / pinTotal memo.
 export function boardModel(input) {
-  const { sessions, attention, pinned, pinnedMeta, remoteHosts, engineStatus, filter, query, captures, tags, sessionTag } = input;
+  const { sessions, attention, pinned, pinnedMeta, remoteHosts, engineStatus, filter, query, captures } = input;
   const q = query.trim().toLowerCase();
   const searching = q.length > 0;
+  // Electron also matches the session's tag name; tags are dropped from the
+  // rewrite (PLAN D21, 2026-12-29), so the Rust port's search doesn't.
   const matches = (s) =>
     !searching ||
     [s.name, s.cwd, hostLabel(s.host)].some((t) => t.toLowerCase().includes(q)) ||
-    (captures[s.id] ?? []).some((c) => c.id.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)) ||
-    (tags.find((t) => t.id === sessionTag[s.id])?.name.trim().toLowerCase().includes(q) ?? false);
+    (captures[s.id] ?? []).some((c) => c.id.toLowerCase().includes(q) || c.label.toLowerCase().includes(q));
   const passes = (c) => filter === 'all' || (filter === 'needs' ? c.lane === 'needs' && !c.snoozed : c.lane !== 'idle');
 
   const pins = [];

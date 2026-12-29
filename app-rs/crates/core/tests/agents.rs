@@ -68,25 +68,12 @@ fn agents_fixture() {
     assert_eq!(n, 44);
 }
 
-/// The Rust app's session menu is Electron's minus the later milestones' items.
+/// D21: no tag items anywhere (the fixture's menus come without them too).
 #[test]
-fn session_menu_now_is_electrons_minus_later_items() {
-    let fx = fixture("agents.json");
-    for c in fx["cases"].as_array().unwrap().iter().filter(|c| c["fn"] == "sessionMenu") {
-        let a = c["args"].as_array().unwrap();
-        let s = session(&a[0]);
-        let st: SessionMenuState = de(&a[1]);
-        let electron: Vec<String> = c["expected"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| e["label"].as_str().unwrap_or("").to_string())
-            .filter(|l| !later_session_item(l))
-            .skip_while(String::is_empty)
-            .collect();
-        let ours: Vec<String> = session_menu_now(&s, &st).iter().map(|e| e.text().to_string()).collect();
-        assert_eq!(ours, electron, "{}", c["name"]);
-    }
+fn menus_have_no_tags() {
+    let s = SessionMeta { id: "s".into(), ..Default::default() };
+    assert!(!session_menu(&s, &SessionMenuState::default()).iter().any(|e| e.text().contains("Tag")));
+    assert!(!gear_menu().iter().any(|e| e.text() == "Tags"));
 }
 
 #[test]
@@ -96,7 +83,7 @@ fn electron_export_fixture() {
         // reader, then compare our view of the export with the TS output.
         "buildElectronExport" => {
             let storage = a[0].as_object().unwrap();
-            let map = ed::KEYS
+            let map = ed::EXPORT_KEYS
                 .iter()
                 .map(|k| (k.to_string(), storage.get(*k).cloned().unwrap_or(Value::Null)))
                 .collect::<serde_json::Map<_, _>>();
@@ -110,7 +97,7 @@ fn electron_export_fixture() {
         }
         "exportKey" => {
             let storage = a[0].as_object().unwrap();
-            let map = ed::KEYS
+            let map = ed::EXPORT_KEYS
                 .iter()
                 .map(|k| (k.to_string(), storage.get(*k).cloned().unwrap_or(Value::Null)))
                 .collect::<serde_json::Map<_, _>>();
@@ -149,7 +136,9 @@ fn every_exported_file_parses() {
     let fx = fixture("electron-export.json");
     for c in fx["cases"].as_array().unwrap().iter().filter(|c| c["fn"] == "buildElectronExport") {
         let v = parse_export(&c["expected"].to_string()).unwrap_or_else(|e| panic!("{}: {e}", c["name"]));
-        let set = c["expected"]["localStorage"].as_object().unwrap().values().filter(|v| !v.is_null()).count();
+        // D21: the tags key is not read.
+        let set =
+            c["expected"]["localStorage"].as_object().unwrap().iter().filter(|(k, v)| !v.is_null() && *k != "agent-studio.tags").count();
         assert_eq!(v.map.len(), set, "{}", c["name"]);
     }
 }
@@ -169,17 +158,20 @@ fn import_into_an_empty_rust_app() {
     assert_eq!(bo.look, studio_core::characters::to_animal(&json!({ "body": "character-a", "head": "head-b" })));
     assert_eq!(rust.characters.get("c1").unwrap().agent.as_ref().unwrap().id, "mia-x1");
     assert_eq!(rust.characters.assignments["s1"], "c1");
-    // View prefs: pins / tags per session kept, layout taken (the Rust app had none).
+    // View prefs: pins kept, tags dropped (D21), layout taken (the Rust app had none).
     assert_eq!(rust.prefs.other["pinnedSessions"], json!({ "s1": true }));
-    assert_eq!(rust.prefs.other["sessionTag"], json!({ "s1": "bug" }));
+    assert!(!rust.prefs.other.contains_key("sessionTag"));
     assert!(!rust.prefs.roster_visible);
     assert_eq!(rust.prefs.roster_width, 260.0);
     assert_eq!(rust.prefs.last_viewed["s1"], 1_766_880_000_000);
     assert_eq!(rust.bookmarks.get("s1").len(), 1);
     assert_eq!(rust.recent.recent, ["review", "compact"]);
     assert_eq!(rust.theme.as_deref(), Some("dark-modern"));
-    assert!(rust.tags.as_deref().unwrap().contains("\"bug\""));
-    assert!(r.prefs && r.recent && r.tags && r.captures && r.theme && r.bookmarks == 1 && r.assignments == 2);
+    // Ticket patterns and captures (P2-M7): an empty Electron store changes nothing
+    // (the merge itself: links::tests::merge_keeps_rust_sessions_and_takes_electron_patterns).
+    assert_eq!(rust.captures, studio_core::links::CaptureStore::default());
+    assert!(!r.captures);
+    assert!(r.prefs && r.recent && r.theme && r.bookmarks == 1 && r.assignments == 2);
     // A second import of the same data changes nothing.
     assert!(!merge(&mut rust, &src).changed());
 }

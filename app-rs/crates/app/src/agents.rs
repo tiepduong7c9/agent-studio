@@ -70,12 +70,12 @@ impl Ticker {
     }
 }
 
-fn input(window: &mut Window, cx: &mut App, placeholder: &str) -> Entity<TextareaState> {
+pub(crate) fn input(window: &mut Window, cx: &mut App, placeholder: &str) -> Entity<TextareaState> {
     let p = placeholder.to_string();
     cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 1).placeholder(p))
 }
 
-fn field_box(input: &Entity<TextareaState>, disabled: bool) -> gpui::Div {
+pub(crate) fn field_box(input: &Entity<TextareaState>, disabled: bool) -> gpui::Div {
     div()
         .px_2()
         .py_1()
@@ -91,7 +91,7 @@ fn label(text: &str) -> gpui::Div {
     div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT())).child(text.to_string())
 }
 
-fn help(text: impl Into<SharedString>) -> gpui::Div {
+pub(crate) fn help(text: impl Into<SharedString>) -> gpui::Div {
     div().text_size(px(11.5)).text_color(rgb(DIM())).child(text.into())
 }
 
@@ -99,7 +99,7 @@ fn error_line(text: &str) -> gpui::Div {
     div().px_2().py_1().rounded_md().bg(rgb(ERROR_BG())).text_size(px(12.)).text_color(rgb(RED())).child(text.to_string())
 }
 
-fn primary(id: &str, text: &str, enabled: bool, danger: bool) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn primary(id: &str, text: &str, enabled: bool, danger: bool) -> gpui::Stateful<gpui::Div> {
     let c = if !enabled {
         FAINT()
     } else if danger {
@@ -110,7 +110,7 @@ fn primary(id: &str, text: &str, enabled: bool, danger: bool) -> gpui::Stateful<
     button(id.to_string(), text.to_string(), c)
 }
 
-fn modal_shell(id: &'static str, width: f32) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn modal_shell(id: &'static str, width: f32) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .key_context("Dialog")

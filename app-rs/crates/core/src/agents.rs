@@ -417,12 +417,12 @@ pub struct SessionMenuState {
     pub busy: bool,
 }
 
-/// SESS-006: every item Electron's menu has, in order.
+/// SESS-006: Electron's menu, in order, without "Tag ▸" (tags are dropped
+/// from the rewrite, PLAN D21) — the whole menu since P2-M7.
 pub fn session_menu(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
     let mut out = vec![
         MenuEntry::item(if st.pinned { "Unpin" } else { "Pin" }),
         MenuEntry::item(if st.unread { "Mark as read" } else { "Mark as unread" }),
-        MenuEntry::item("Tag").sub(),
         MenuEntry::item("Character").sub(),
     ];
     if s.agent_id.is_some() {
@@ -446,26 +446,10 @@ pub fn session_menu(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
     out
 }
 
-/// The items of [`session_menu`] that come with later milestones (P2-M7 tags;
-/// pins and unread came with P2-M4, the controller role with P2-M3).
-pub fn later_session_item(label: &str) -> bool {
-    matches!(label, "Tag")
-}
-
-/// The session menu as this milestone shows it: [`session_menu`] without the
-/// later items (a separator left at the top is dropped).
-pub fn session_menu_now(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
-    let mut out: Vec<MenuEntry> = session_menu(s, st).into_iter().filter(|e| !later_session_item(e.text())).collect();
-    while out.first().is_some_and(MenuEntry::is_separator) {
-        out.remove(0);
-    }
-    out
-}
-
-/// NAV-004: the gear (Manage) menu.
+/// NAV-004: the gear (Manage) menu — Electron's without "Tags" (PLAN D21).
 pub fn gear_menu() -> Vec<MenuEntry> {
     let mut out = vec![MenuEntry::item("New Agent…"), MenuEntry::sep()];
-    for l in ["Skills", "Tags", "Characters", "Ticket Patterns", "Remote Hosts"] {
+    for l in ["Skills", "Characters", "Ticket Patterns", "Remote Hosts"] {
         out.push(MenuEntry::item(l));
     }
     out.push(MenuEntry::sep());
@@ -502,9 +486,9 @@ mod tests {
     }
 
     #[test]
-    fn menu_now_drops_later_items() {
+    fn menu_has_no_tag_item() {
         let s = SessionMeta { id: "s".into(), agent_id: Some("a".into()), ..Default::default() };
-        let labels: Vec<String> = session_menu_now(&s, &SessionMenuState::default()).iter().map(|e| e.text().to_string()).collect();
+        let labels: Vec<String> = session_menu(&s, &SessionMenuState::default()).iter().map(|e| e.text().to_string()).collect();
         assert_eq!(
             labels,
             [
@@ -524,8 +508,8 @@ mod tests {
         );
         // SESS-010: a remote session has no controller item; the controller reads "Remove".
         let remote = SessionMeta { host: Some("me@vm".into()), ..s.clone() };
-        assert!(!session_menu_now(&remote, &SessionMenuState::default()).iter().any(|e| e.text().contains("Controller")));
+        assert!(!session_menu(&remote, &SessionMenuState::default()).iter().any(|e| e.text().contains("Controller")));
         let ctl = SessionMeta { controller: Some(true), ..s };
-        assert!(session_menu_now(&ctl, &SessionMenuState::default()).iter().any(|e| e.text() == "Remove Controller Role"));
+        assert!(session_menu(&ctl, &SessionMenuState::default()).iter().any(|e| e.text() == "Remove Controller Role"));
     }
 }

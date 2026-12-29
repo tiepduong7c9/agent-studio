@@ -80,6 +80,10 @@ icons!(
     // P2-M3: controller badge, task-update cards.
     "network",
     "list-checks",
+    // P2-M7: session links, worktree chip, ticket patterns.
+    "link",
+    "git-branch",
+    "hash",
 );
 
 macro_rules! animals {

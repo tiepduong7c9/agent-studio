@@ -21,7 +21,11 @@ by a native one), record the decision next to the ID instead of deleting it.
 SESS-003, SESS-005, ROSTER-015, ROSTER-016 and PROJ-006 are dropped from the
 rewrite (marked "DROPPED (not ported)" below). Since 2026-12-28 (PLAN D18) so
 are STATUS-003, GIT-001…GIT-006, GIT-008…GIT-010 and TERM-001…TERM-008 (the
-user rarely uses them). Skip them and record them as "Not-ported".
+user rarely uses them), and since 2026-12-29 (PLAN D21) session tags TAG-001…TAG-004 and the
+tag colour palette THEME-004 (the user doesn't use tags; TAG-005 / TAG-006, ticket patterns and
+capture badges, stay). Skip them and record them as "Not-ported". In the Rust app, steps
+elsewhere that tag a session or look for a tag (button, Tag ▸, gear "Tags", tag icon, search by
+tag name) are skipped too.
 
 ## How to record a run
 
@@ -83,7 +87,7 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
 
 ### WIN-006 Title bar: session actions
 1. With a session open, look right of the pill.
-   - **Expect:** In order: links, tag, pin, roster toggle, maximize, "…" (more actions), then the window controls.
+   - **Expect:** In order: links, tag, pin, roster toggle, maximize, "…" (more actions), then the window controls. (Rust app: no tag button, D21.)
 2. Click Pin.
    - **Expect:** The icon fills and its tooltip changes to "Unpin". Click again to unpin.
 3. Click "…".
@@ -217,7 +221,7 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
 
 ### NAV-004 Manage (gear) menu
 1. Click the gear.
-   - **Expect:** A menu opens to the right of it with: New Agent…, separator, Skills, Tags, Characters, Ticket Patterns, Remote Hosts, separator, About.
+   - **Expect:** A menu opens to the right of it with: New Agent…, separator, Skills, Tags, Characters, Ticket Patterns, Remote Hosts, separator, About. (Rust app: no Tags, D21.)
 2. Click each item in turn.
    - **Expect:** The matching dialog opens; About shows the version (UI-006).
 
@@ -445,7 +449,8 @@ Code has been used in, so that a session can be started. "Mod" means Cmd on macO
 2. Look at native form controls and scrollbars.
    - **Expect:** They follow the theme's light/dark scheme.
 
-### THEME-004 Session tag colour palette
+### THEME-004 Session tag colour palette — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-29, user doesn't use tags (PLAN D21). Not run against the Rust app; record it as "Not-ported".
 1. Tag sessions with each of the nine tag colours. View them in Light Modern, then Dark Modern.
    - **Expect:** In light, each tag colour is a darker shade and clearly readable on the light sidebar. In dark, they are the brighter originals.
 
@@ -634,7 +639,7 @@ connected. "Session menu" = right-click on a roster row or board card.
 
 ### SESS-006 Session context menu
 1. Right-click a plain local session card.
-   - **Expect:** items in order: Pin, Mark as unread, Tag ▸, Character ▸, separator, Rename, Regenerate title, Restart session, Make Controller Session, separator, Delete Session.
+   - **Expect:** items in order: Pin, Mark as unread, Tag ▸, Character ▸, separator, Rename, Regenerate title, Restart session, Make Controller Session, separator, Delete Session. (Rust app: no Tag ▸, D21.)
 2. Right-click an agent's front chat.
    - **Expect:** also "Agent settings…" and "Delete agent…" after Character.
 3. Right-click an agent task session.
@@ -840,7 +845,7 @@ connected. "Session menu" = right-click on a roster row or board card.
 
 ### BOARD-005 Board card content
 1. Pin, mark unread, tag and assign a character to a session in a git worktree that mentioned a GitHub PR link.
-   - **Expect:** the card shows avatar, mail icon, pin icon, title, character chip, "#<pr>" badge, tag icon, folder name, worktree chip "(⑂ repo)", status/time.
+   - **Expect:** the card shows avatar, mail icon, pin icon, title, character chip, "#<pr>" badge, tag icon, folder name, worktree chip "(⑂ repo)", status/time. (Rust app: no tagging and no tag icon, D21.)
 2. Leave the board open for a few minutes.
    - **Expect:** relative times update.
 
@@ -867,7 +872,7 @@ connected. "Session menu" = right-click on a roster row or board card.
 ### BOARD-009 Board search
 1. Search a PR number captured in a session ("123").
    - **Expect:** that session's card is shown.
-2. Search a tag name ("blocked"), a folder path fragment, a hostname.
+2. Search a tag name ("blocked"; Rust app: skip, D21), a folder path fragment, a hostname.
    - **Expect:** matching sessions shown; others hidden; columns without matches say "No matches".
 
 ### BOARD-010 Column host actions
@@ -902,7 +907,8 @@ connected. "Session menu" = right-click on a roster row or board card.
 3. Session menu → Mark as read.
    - **Expect:** icon gone; state survives restart either way.
 
-### TAG-001 Tag a session
+### TAG-001 Tag a session — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-29, user doesn't use tags (PLAN D21). Not run against the Rust app; record it as "Not-ported".
 1. Session menu → Tag → Bug.
    - **Expect:** Bug is checked; a red bug icon appears on the card.
 2. Tag → Bug again.
@@ -910,11 +916,13 @@ connected. "Session menu" = right-click on a roster row or board card.
 3. Use the title-bar tag button → Blocked.
    - **Expect:** button shows the amber icon with tooltip "Tag: Blocked"; only one tag set.
 
-### TAG-002 Built-in tags
+### TAG-002 Built-in tags — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-29, user doesn't use tags (PLAN D21). Not run against the Rust app; record it as "Not-ported".
 1. Open the Tags dialog.
    - **Expect:** Bug, Feature, In review, Blocked, Experiment, Urgent listed with a lock, not editable.
 
-### TAG-003 Manage custom tags
+### TAG-003 Manage custom tags — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-29, user doesn't use tags (PLAN D21). Not run against the Rust app; record it as "Not-ported".
 1. Gear menu → Tags → Add tag.
    - **Expect:** a new row with focused empty name and a colour not used by any other tag.
 2. Type "Refactor" (try more than 24 characters), pick Pink.
@@ -924,7 +932,8 @@ connected. "Session menu" = right-click on a roster row or board card.
 4. Restart.
    - **Expect:** custom tags persist.
 
-### TAG-004 Tag display on sessions
+### TAG-004 Tag display on sessions — DROPPED (not ported)
+**SKIP — dropped, not ported.** Dropped from the rewrite 2026-12-29, user doesn't use tags (PLAN D21). Not run against the Rust app; record it as "Not-ported".
 1. Hover a tagged card's tag icon.
    - **Expect:** tooltip shows the tag name.
 2. Switch theme light/dark.

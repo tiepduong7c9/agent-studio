@@ -6,6 +6,7 @@
 
 pub mod badge;
 pub mod electron_data;
+pub mod git;
 pub mod media;
 pub mod motion;
 
