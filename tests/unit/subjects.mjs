@@ -46,6 +46,7 @@ import * as notify from './notify.mjs';
 import * as signIn from './sign-in.mjs';
 import * as links from './session-links.mjs';
 import * as taskCards from './task-cards.mjs';
+import * as transfer from './agent-transfer.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
@@ -124,6 +125,20 @@ export const SUBJECTS = {
     importOptions: ([name, accountId, allowGh, rows]) => importOptions(name, accountId, allowGh, rows),
     copyTargets: ([source, hosts]) => copyTargets(source, hosts),
     busyReason: ([agent, sessions]) => busyReason(agent, sessions),
+    // The dialogs' inline logic (P2-M8, tests/unit/agent-transfer.mjs).
+    hostName: ([hs]) => hs.map(transfer.hostName),
+    exportFileName: ([ns]) => ns.map(transfer.exportFileName),
+    sizeLabel: ([ns]) => ns.map(transfer.sizeLabel),
+    transferError: ([ms]) => ms.map(transfer.transferError),
+    skippedRow: ([ss]) => ss.map(transfer.skippedRow),
+    exportTexts: ([name, host, done]) => transfer.exportTexts(name, host, done),
+    flagText: ([r, host, flagged]) => transfer.flagText(r, host, flagged),
+    importChrome: ([name, copying, phase]) => transfer.importChrome(name, copying, phase),
+    importNotes: ([n, acct, match, taken, host]) => transfer.importNotes(n, acct, match, taken, host),
+    doneText: ([agent, host]) => transfer.doneText(agent, host),
+    importedCharacter: ([agent, app]) => transfer.importedCharacter(agent, app),
+    previewLook: ([cs]) => cs.map(([app, name]) => transfer.previewLook(app, name)),
+    appData: ([cs]) => cs.map(transfer.appData),
   },
   'needs-you.json': {
     laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
@@ -464,6 +479,8 @@ export const SUBJECTS = {
     characterMenu: ([characters, current]) => agents.characterMenu(characters, current),
     sessionMenu: ([s, st]) => agents.sessionMenu(s, st),
     gearMenu: () => agents.gearMenu(),
+    agentRowMenu: () => agents.agentRowMenu(),
+    teamMenu: () => agents.teamMenu(),
     about: ([version]) => agents.about(version),
   },
   // electron-export.ts: the snapshot from a localStorage map (missing keys →

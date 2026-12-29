@@ -39,5 +39,6 @@ pub mod studio;
 pub mod terminal;
 pub mod text;
 pub mod theme;
+pub mod transfer;
 pub mod thread;
 pub mod view_prefs;

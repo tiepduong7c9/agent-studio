@@ -1092,6 +1092,12 @@
           "label": "Agent settings…"
         },
         {
+          "label": "Export agent…"
+        },
+        {
+          "label": "Copy agent to host…"
+        },
+        {
           "label": "Delete agent…"
         },
         {
@@ -1276,6 +1282,9 @@
           "label": "New Agent…"
         },
         {
+          "label": "Import Agent…"
+        },
+        {
           "separator": true
         },
         {
@@ -1295,6 +1304,41 @@
         },
         {
           "label": "About"
+        }
+      ]
+    },
+    {
+      "fn": "agentRowMenu",
+      "name": "not-running agent",
+      "args": [],
+      "expected": [
+        {
+          "label": "Agent settings…"
+        },
+        {
+          "label": "Export…"
+        },
+        {
+          "label": "Copy to host…"
+        },
+        {
+          "separator": true
+        },
+        {
+          "label": "Delete agent…"
+        }
+      ]
+    },
+    {
+      "fn": "teamMenu",
+      "name": "Team header …",
+      "args": [],
+      "expected": [
+        {
+          "label": "New agent…"
+        },
+        {
+          "label": "Import agent…"
         }
       ]
     },

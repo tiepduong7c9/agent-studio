@@ -427,7 +427,10 @@ pub fn session_menu(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
     ];
     if s.agent_id.is_some() {
         out.push(MenuEntry::item("Agent settings…"));
+        // On the agent's front chat (not its tasks): AGENT-008 / 010 / 005.
         if s.agent_task.is_none() {
+            out.push(MenuEntry::item("Export agent…"));
+            out.push(MenuEntry::item("Copy agent to host…"));
             out.push(MenuEntry::item("Delete agent…"));
         }
     }
@@ -448,13 +451,29 @@ pub fn session_menu(s: &SessionMeta, st: &SessionMenuState) -> Vec<MenuEntry> {
 
 /// NAV-004: the gear (Manage) menu — Electron's without "Tags" (PLAN D21).
 pub fn gear_menu() -> Vec<MenuEntry> {
-    let mut out = vec![MenuEntry::item("New Agent…"), MenuEntry::sep()];
+    let mut out = vec![MenuEntry::item("New Agent…"), MenuEntry::item("Import Agent…"), MenuEntry::sep()];
     for l in ["Skills", "Characters", "Ticket Patterns", "Remote Hosts"] {
         out.push(MenuEntry::item(l));
     }
     out.push(MenuEntry::sep());
     out.push(MenuEntry::item("About"));
     out
+}
+
+/// ROSTER-007: a not-running agent's right-click menu.
+pub fn agent_row_menu() -> Vec<MenuEntry> {
+    vec![
+        MenuEntry::item("Agent settings…"),
+        MenuEntry::item("Export…"),
+        MenuEntry::item("Copy to host…"),
+        MenuEntry::sep(),
+        MenuEntry::item("Delete agent…"),
+    ]
+}
+
+/// ROSTER-005 / AGENT-009: the Team header's "…" menu.
+pub fn team_menu() -> Vec<MenuEntry> {
+    vec![MenuEntry::item("New agent…"), MenuEntry::item("Import agent…")]
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -496,6 +515,8 @@ mod tests {
                 "Mark as unread",
                 "Character",
                 "Agent settings…",
+                "Export agent…",
+                "Copy agent to host…",
                 "Delete agent…",
                 "",
                 "Rename",

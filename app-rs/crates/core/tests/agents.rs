@@ -62,10 +62,12 @@ fn agents_fixture() {
         "characterMenu" => json!(character_menu(&de::<Vec<Character>>(&a[0]), a[1].as_str())),
         "sessionMenu" => json!(session_menu(&session(&a[0]), &de(&a[1]))),
         "gearMenu" => json!(gear_menu()),
+        "agentRowMenu" => json!(agent_row_menu()),
+        "teamMenu" => json!(team_menu()),
         "about" => json!(about(a[0].as_str())),
         other => panic!("unknown fn {other}"),
     });
-    assert_eq!(n, 44);
+    assert_eq!(n, 46);
 }
 
 /// D21: no tag items anywhere (the fixture's menus come without them too).

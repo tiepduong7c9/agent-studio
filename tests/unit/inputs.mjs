@@ -656,7 +656,7 @@ const display = {
 const rowsIn = [{ path: '/home/u/app', exists: true }, { path: '/Users/me/site', exists: false }];
 const row = (source, target, exists, removed = false) => ({ source, target, exists, removed });
 const transfer = {
-  description: 'Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting.',
+  description: 'Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting. Trimming / case are JavaScript\'s (String.prototype.trim: NBSP and BOM count, U+0085 does not; toLowerCase). The rest is the dialogs\' inline logic (tests/unit/agent-transfer.mjs: AgentTransferDialog.tsx, acp-ipc.ts): hostName (null = this computer), exportFileName (the save dialog\'s default), sizeLabel (toFixed(1): a tie rounds up), transferError (an engine without the transfer commands → "too old"), skippedRow ("<path> — <why>"), the dialogs\' texts, importedCharacter (look null = pick a random face) and previewLook (toAnimal of the saved look, else of the name), appData.',
   cases: [
     ['folderRows', 'same path, kept', [rowsIn]],
     ['folderRows', 'none', [[]]],
@@ -681,6 +681,39 @@ const transfer = {
     ['busyReason', 'chat and a task', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', status: 'running', claudeStatus: 'working' }, { agentId: 'a1', agentTask: 't2', status: 'running', claudeStatus: 'working' }]]],
     ['busyReason', 'same id on another host', [{ id: 'a1', name: 'Mover', host: 'me@vm1' }, [{ agentId: 'a1', host: null, status: 'running', claudeStatus: 'working' }]]],
     ['busyReason', 'suspended session', [{ id: 'a1', name: 'Mover', host: null }, [{ agentId: 'a1', status: 'suspended', claudeStatus: 'working' }]]],
+    // P2-M8 (the Rust port): non-ASCII names and folders, JS whitespace.
+    ['rowFlagged', 'NBSP / BOM only target', [row('/a', ' ﻿', true)]],
+    ['importBlockers', 'Vietnamese name taken, other case', ['TRỢ LÝ – ⌘ 🚀', ['trợ lý – ⌘ 🚀'], []]],
+    ['importBlockers', 'name of only BOM / NBSP', ['﻿ ', [], []]],
+    ['importOptions', 'non-ASCII folders, root kept', ['Trợ lý 🚀', null, false, [row('/Users/tiếp/dự-án/', '/Users/tiếp/dự-án///', true), row('/', ' / ', true), row('/x', '/Users/tiếp/dự-án', true)]]],
+    ['busyReason', 'Vietnamese name, a task working', [{ id: 'a1', name: 'Trợ lý – ⌘', host: null }, [{ agentId: 'a1', agentTask: 't1', status: 'running', claudeStatus: 'working' }]]],
+    // The dialogs' inline logic (tests/unit/agent-transfer.mjs).
+    ['hostName', 'this computer / a host', [[null, 'me@vm1', 'vm2']]],
+    ['exportFileName', 'names', [['Mover', ' Trợ lý: a/b – ⌘ 🚀 ', '...hidden', '  ', 'a\u0001b|c?', '"*<>"']]],
+    ['sizeLabel', 'sizes', [[0, 1023, 1024, 1280, 1331, 1048575, 1048576, 1572864, 5347737]]],
+    ['transferError', 'messages', [["sessionManager channel: unknown command 'exportAgent'", "Error invoking remote method 'agents:export': Error: Mover is busy. Wait until its chat and tasks are idle, then try again.", 'Not an Agent Studio agent file (not gzip).', 'Unknown agent a1']]],
+    ['skippedRow', 'rows', [['repos — cloned again on the first task', 'state/.env — looks like a credential — left out', 'dự-án/ghi chú.md']]],
+    ['exportTexts', 'before', ['Trợ lý 🚀', null, null]],
+    ['exportTexts', 'saved', ['Mover', null, { path: '/Users/tiếp/Tải xuống/Mover.agent-studio-agent', size: 1572864 }]],
+    ['exportTexts', 'unknown agent, remote', [null, 'me@vm1', null]],
+    ['flagText', 'missing', [row('/a', '/a', false), null, true]],
+    ['flagText', 'empty', [row('/a', '  ', true), 'me@vm1', true]],
+    ['flagText', 'not flagged', [row('/a', '/b', false), null, false]],
+    ['importChrome', 'import, form', [null, false, 'form']],
+    ['importChrome', 'import, importing', [null, false, 'importing']],
+    ['importChrome', 'copy, importing', ['Trợ lý 🚀', true, 'importing']],
+    ['importChrome', 'copy, name not loaded', [null, true, 'source']],
+    ['importNotes', 'name taken, account missing', ['Mover', 'Công việc – ⌘', null, true, null]],
+    ['importNotes', 'account matched', ['Mover', 'Work', 'work-ab12', false, 'me@vm1']],
+    ['importNotes', 'own login', ['Mover', null, null, false, null]],
+    ['doneText', 'set up', [{ name: 'Trợ lý 🚀', home: '/Users/tiếp/.agent-studio/agents/tro-ly-ab12cd', setupDone: true }, null]],
+    ['doneText', 'no ROLE.md', [{ name: 'Mover', home: '/h/agents/mover-x1', setupDone: false }, 'me@vm1']],
+    ['importedCharacter', 'face and role from the archive', [{ id: 'tro-ly-ab12cd', name: 'Trợ lý (2)', role: 'engine role', host: null }, { character: { name: 'Trợ lý', role: 'Phát hành 🚀', look: 'panda' } }]],
+    ['importedCharacter', 'legacy look object', [{ id: 'm1', name: 'Mia', role: '', host: null }, { character: { name: 'Mia', role: 7, look: { body: 'character-a', head: 'head-b' } } }]],
+    ['importedCharacter', 'no app data', [{ id: 'm1', name: 'Mia', role: 'Release', host: 'me@vm1' }, null]],
+    ['importedCharacter', 'character without a look', [{ id: 'm1', name: 'Mia', role: 'Release' }, { character: { name: 'Mia' } }]],
+    ['previewLook', 'saved look, else from the name', [[[{ character: { look: 'owl' } }, 'X'], [null, 'Trợ lý 🚀'], [{ character: {} }, 'Mover'], [{ character: { look: 'not-an-animal' } }, 'Mover']]]],
+    ['appData', 'a character / none', [[{ id: 'c1', name: 'Trợ lý', role: '🚀', look: 'panda', agent: { id: 'a', host: null } }, null]]],
   ],
 };
 
@@ -1300,6 +1333,8 @@ const agentsCases = {
     ['sessionMenu', 'remote controller-less', [{ id: 's', name: 'x', cwd: '/p', host: 'me@vm1' }, {}]],
     ['sessionMenu', 'local controller', [{ id: 's', name: 'x', cwd: '/p', controller: true }, {}]],
     ['gearMenu', 'items', []],
+    ['agentRowMenu', 'not-running agent', []],
+    ['teamMenu', 'Team header …', []],
     ['about', 'with a version', ['0.6.6']],
     ['about', 'unknown version', [null]],
   ],

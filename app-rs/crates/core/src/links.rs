@@ -54,7 +54,7 @@ pub struct SessionLink {
 
 /// JS `\s` (WhiteSpace + LineTerminator), not Rust's `char::is_whitespace`
 /// (which counts U+0085 and not U+FEFF).
-fn js_space(c: char) -> bool {
+pub(crate) fn js_space(c: char) -> bool {
     matches!(
         c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'

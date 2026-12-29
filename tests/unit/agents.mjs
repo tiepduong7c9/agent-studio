@@ -138,7 +138,8 @@ export function sessionMenu(s, st) {
     // Electron's "Tag ▸" here: tags are dropped from the rewrite (PLAN D21).
     { label: 'Character', submenu: true },
     ...(s.agentId ? [{ label: 'Agent settings…' }] : []),
-    ...(s.agentId && !s.agentTask ? [{ label: 'Delete agent…' }] : []),
+    // On the agent's front chat (not its tasks): AGENT-008 / AGENT-010 / AGENT-005.
+    ...(s.agentId && !s.agentTask ? [{ label: 'Export agent…' }, { label: 'Copy agent to host…' }, { label: 'Delete agent…' }] : []),
     { separator: true },
     { label: 'Rename' },
     { label: 'Regenerate title', enabled: !busy },
@@ -152,6 +153,7 @@ export function sessionMenu(s, st) {
 // ActivityBar.tsx: the gear (Manage) menu; Dialogs.tsx AboutDialog.
 export const gearMenu = () => [
   { label: 'New Agent…' },
+  { label: 'Import Agent…' },
   { separator: true },
   { label: 'Skills' },
   // Electron's "Tags" here: tags are dropped from the rewrite (PLAN D21).
@@ -161,6 +163,18 @@ export const gearMenu = () => [
   { separator: true },
   { label: 'About' },
 ];
+
+// SessionRoster.tsx AgentRow: a not-running agent's right-click menu (ROSTER-007).
+export const agentRowMenu = () => [
+  { label: 'Agent settings…' },
+  { label: 'Export…' },
+  { label: 'Copy to host…' },
+  { separator: true },
+  { label: 'Delete agent…' },
+];
+
+// SessionRoster.tsx: the Team header's "…" menu (ROSTER-005, AGENT-009).
+export const teamMenu = () => [{ label: 'New agent…' }, { label: 'Import agent…' }];
 
 export const about = (version) => ({
   title: 'Agent Studio',
