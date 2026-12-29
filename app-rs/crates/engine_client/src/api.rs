@@ -66,6 +66,12 @@ pub use studio_core::accounts::UsageDetail;
 /// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
 pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
 
+/// The transfer calls' reply types live in `studio_core::transfer`.
+pub use studio_core::transfer::{ExportResult, ImportOptions, ImportPreview};
+
+/// Export / inspect / import walk a whole agent home (tar, gzip, git).
+pub const TRANSFER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// `createAgent`'s reply.
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreatedAgent {
@@ -251,6 +257,56 @@ impl Client {
     /// false for an unknown id.
     pub fn delete_agent(&self, id: &str) -> Result<bool, EngineError> {
         Ok(self.call(SM, "deleteAgent", Some(json!(id)))?.as_bool().unwrap_or(false))
+    }
+
+    // ── moving agents (AGENT-008…010, ENGINE-PROTOCOL §3.3) ─────────────────
+    // Older engines answer "unknown command" (`transfer::transfer_error`).
+
+    /// AGENT-008: the agent's host writes its archive to a transfer file; read
+    /// it with `read_transfer`, then `close_transfer`. Refused while the agent
+    /// is busy. Commits the home first when history is included, so it may
+    /// take a while for a big home.
+    pub fn export_agent(
+        &self,
+        id: &str,
+        include_history: bool,
+        source_label: Option<&str>,
+        app: Option<&Value>,
+    ) -> Result<ExportResult, EngineError> {
+        let arg = json!({ "id": id, "options": { "includeHistory": include_history, "sourceLabel": source_label, "app": app } });
+        decode(self.call_wire_timeout(SM, "exportAgent", crate::wire::Wire::from_json(&arg), TRANSFER_TIMEOUT)?.into_json())
+    }
+
+    /// Up to `length` bytes (the engine caps it at 4 MB) from `offset`,
+    /// base64; '' at the end.
+    pub fn read_transfer(&self, token: &str, offset: u64, length: usize) -> Result<String, EngineError> {
+        decode(self.call(SM, "readTransfer", Some(json!({ "token": token, "offset": offset, "length": length })))?)
+    }
+
+    /// Deletes the transfer file; false if it was already gone.
+    pub fn close_transfer(&self, token: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "closeTransfer", Some(json!(token)))?.as_bool().unwrap_or(false))
+    }
+
+    /// AGENT-009: an empty transfer file to write an archive into.
+    pub fn begin_import(&self) -> Result<String, EngineError> {
+        decode(self.call(SM, "beginImport", None)?)
+    }
+
+    /// Appends base64 `data`; returns the size so far (refused past 512 MB).
+    pub fn write_import(&self, token: &str, data: &str) -> Result<u64, EngineError> {
+        decode(self.call(SM, "writeImport", Some(json!({ "token": token, "data": data })))?)
+    }
+
+    /// Checks the archive and previews importing it on this host.
+    pub fn inspect_import(&self, token: &str) -> Result<ImportPreview, EngineError> {
+        decode(self.call_wire_timeout(SM, "inspectImport", crate::wire::Wire::from_json(&json!(token)), TRANSFER_TIMEOUT)?.into_json())
+    }
+
+    /// A new agent from the archive (new id, never overwrites; no front chat yet).
+    pub fn import_agent(&self, token: &str, options: &ImportOptions) -> Result<AgentInfo, EngineError> {
+        let arg = json!({ "token": token, "options": options });
+        decode(self.call_wire_timeout(SM, "importAgent", crate::wire::Wire::from_json(&arg), TRANSFER_TIMEOUT)?.into_json())
     }
 
     /// ACCT-001: the Claude accounts on this host (older engines: an error → treat as none).
