@@ -170,4 +170,6 @@
   color: var(--vscode-descriptionForeground);
   cursor: pointer;
 }
+/* Team has two: "…" (New / Import) then "+"; only the first is pushed right. */
+.roster-group-add + .roster-group-add { margin-left: 2px; }
 .roster-group-add:hover { color: var(--vscode-foreground); background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }

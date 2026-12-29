@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
+  AgentImportOptions,
+  AgentImportStage,
   AgentInfo,
   AgentSettings,
   ClaudeAccount,
@@ -298,7 +300,31 @@ const api = {
     /** The agent's front chat, starting a new one if it has none. */
     open: (host: string | null, id: string): Promise<SessionMeta> => ipcRenderer.invoke('agents:open', { host, id }),
     /** Ends its sessions and moves its home to the host's agents/.trash. */
-    remove: (host: string | null, id: string): Promise<boolean> => ipcRenderer.invoke('agents:delete', { host, id })
+    remove: (host: string | null, id: string): Promise<boolean> => ipcRenderer.invoke('agents:delete', { host, id }),
+    /** Moving agents between hosts: export to a file, import a file, copy. */
+    transfer: {
+      /** Asks where to save, then writes its archive there (null = cancelled). */
+      exportToFile: (opts: {
+        host: string | null
+        id: string
+        name: string
+        includeHistory: boolean
+        app?: Record<string, unknown> | null
+      }): Promise<{ path: string; size: number; skipped: string[] } | null> => ipcRenderer.invoke('agents:export', opts),
+      /** Pick an archive file to import (null = cancelled). */
+      pickFile: (): Promise<{ sourceId: string; fileName: string } | null> => ipcRenderer.invoke('agents:importPick'),
+      /** Export the agent from its host into a temp source, for Copy to host. */
+      fromAgent: (host: string | null, id: string, app?: Record<string, unknown> | null): Promise<{ sourceId: string }> =>
+        ipcRenderer.invoke('agents:copySource', { host, id, app }),
+      /** Upload a source to a host and preview the import there. */
+      stage: (sourceId: string, host: string | null): Promise<AgentImportStage & { token: string }> =>
+        ipcRenderer.invoke('agents:stageImport', { sourceId, host }),
+      /** Import the source staged on `host` as a new agent there. */
+      commit: (sourceId: string, host: string | null, options: AgentImportOptions): Promise<AgentInfo> =>
+        ipcRenderer.invoke('agents:importCommit', { sourceId, host, options }),
+      /** Drop a source (and its staged copies, and a Copy's temp file). */
+      discard: (sourceId: string): Promise<void> => ipcRenderer.invoke('agents:discardSource', sourceId)
+    }
   },
   acp: {
     listSessions: (): Promise<SessionMeta[]> => ipcRenderer.invoke('acp:list'),
