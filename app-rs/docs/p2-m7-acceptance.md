@@ -120,6 +120,21 @@ No engine call is new (git runs locally), so no engine contract test was added.
   tooltip names the branch.
 - With Electron's data imported: patterns you made there show up in Ticket Patterns.
 
-## Probes and checks
+## Numbers
 
-See "Numbers" below for the run of every probe on this build.
+- **Release binary 36.73 MB** (P2-M6: 36.29 MB, **+0.44 MB**: `url` and `fancy-regex` were already in the binary through gpui / syntect, now also used by `studio_core`; the new module and dialogs). `Agent Studio GPUI.app` 36.6 MB on disk, ad-hoc signed.
+- **Probes (debug build, sandbox):** composer 47, cards 32, media 15, m5 55, stress 19, roster 43, agents 68, tasks 28, board 75, accounts 76, theme 40, **links 44** — all pass. **load** (release): 23 pass; replay app UI time 43 ms (budget 250; P2-M6 42–43), last byte → settled 123 ms (300), UI behind ≤ 18 ms (250); snapshot 26 ms (150).
+- **The link scan** is coalesced off the event path (200 ms after a change, at most once a second while a turn streams): the first build scanned per event batch and pushed the replay's app time to 52 ms ("other" 1 → 16 ms); now one scan follows the replay, 1.5–6 ms for 4,605 events / 20 MB (`AGENT_STUDIO_DEBUG=1` logs `[links] scan …`).
+- **Two probe failures, causes:** (1) *cards* "no live thought once idle" — the reply lands before the idle status (the fake adapter reports idle ~20 ms after its last chunk) and the check ran at once; it now waits (`until`), 32/32 twice. (2) *roster* hung once (no progress for 3+ min, main thread in back-to-back frame rendering per `sample`) while `npm test` and `electron-vite build` ran at the same time; **not reproduced** in two more runs, one of them with all 8 cores busy. Not explained yet — no retry added; watch for it.
+- `cargo build`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -D warnings` with and without `--features screenshot`, `cargo fmt --check`: pass. Repo root: `npm test` (874 unit + 59 engine), `npx tsc --noEmit -p tsconfig.web.json`, `electron-vite build`: pass.
+- Fixtures: `session-links.json` 40 cases (new), `git-parse.json` +8, `board.json` 18 (the tag-search case removed), `agents.json` (no Tag / Tags items).
+
+![Links dialog: the repo first, You / Repo badges, host and dimmed path; the pill's #104 #105 +1](p2-m7-links-dialog.png)
+
+![A row's menu: Open in app, Open in new window, Open in system default, Copy link](p2-m7-link-menu.png)
+
+![Ticket Patterns: the locked GitHub PR, a Jira pattern being typed](p2-m7-patterns.png)
+
+![Board card with PR and ticket badges](p2-m7-board-badges.png)
+
+![Board card of a linked worktree: (⑂ dự-án-links)](p2-m7-board-worktree.png)
