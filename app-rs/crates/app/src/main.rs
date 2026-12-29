@@ -467,7 +467,19 @@ fn main() {
         #[cfg(feature = "screenshot")]
         if matches!(
             std::env::var("AGENT_STUDIO_PROBE").as_deref(),
-            Ok("composer" | "cards" | "media" | "m5" | "stress" | "load" | "roster" | "agents" | "tasks" | "board" | "accounts" | "theme")
+            Ok("composer"
+                | "cards"
+                | "media"
+                | "m5"
+                | "stress"
+                | "load"
+                | "roster"
+                | "agents"
+                | "tasks"
+                | "board"
+                | "accounts"
+                | "theme"
+                | "links")
         ) {
             probe::run(cx);
         }

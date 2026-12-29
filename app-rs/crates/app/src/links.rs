@@ -659,6 +659,7 @@ impl Render for LinksDialog {
                 cx.stop_propagation();
                 cx.emit(LinksEvent::Close);
             }))
+            .on_action(cx.listener(|_, _: &crate::chrome::DialogCancel, _, cx| cx.emit(LinksEvent::Close)))
             .child(header)
             .child(body)
     }
@@ -856,6 +857,7 @@ impl Render for PatternsDialog {
                 cx.stop_propagation();
                 cx.emit(PatternsEvent::Close);
             }))
+            .on_action(cx.listener(|_, _: &crate::chrome::DialogCancel, _, cx| cx.emit(PatternsEvent::Close)))
             .child(
                 div()
                     .flex()

@@ -23,15 +23,15 @@ impl P {
         self.ws.read(cx).board.open
     }
 
-    fn bmodel(&self, cx: &App) -> Option<studio_core::board::BoardModel> {
+    pub(super) fn bmodel(&self, cx: &App) -> Option<studio_core::board::BoardModel> {
         self.ws.read(cx).board.last.clone()
     }
 
-    fn drawn(&self, cx: &App) -> Vec<String> {
+    pub(super) fn drawn(&self, cx: &App) -> Vec<String> {
         self.ws.read(cx).board.drawn.get("local").cloned().unwrap_or_default()
     }
 
-    fn mod_key(&self, k: &str) -> String {
+    pub(super) fn mod_key(&self, k: &str) -> String {
         if cfg!(target_os = "macos") {
             format!("cmd-{k}")
         } else {
@@ -43,7 +43,7 @@ impl P {
         self.ws.read(cx).chrome.palette.as_ref().map(|p| p.read(cx).probe_rows(cx).into_iter().map(|r| r.0).collect()).unwrap_or_default()
     }
 
-    fn switcher_ids(&self, cx: &App) -> Option<Vec<String>> {
+    pub(super) fn switcher_ids(&self, cx: &App) -> Option<Vec<String>> {
         self.ws.read(cx).chrome.switcher.as_ref().map(|(s, _)| s.read(cx).model(cx).results.into_iter().map(|r| r.id).collect())
     }
 

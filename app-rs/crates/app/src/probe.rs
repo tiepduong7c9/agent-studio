@@ -7,6 +7,7 @@
 mod accounts;
 mod agents;
 mod board;
+mod links;
 mod load;
 mod m5;
 mod roster;
@@ -163,6 +164,8 @@ pub fn run(cx: &mut App) {
             accounts::steps(&mut p, cx).await;
         } else if which == "theme" {
             theme::steps(&mut p, cx).await;
+        } else if which == "links" {
+            links::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {
