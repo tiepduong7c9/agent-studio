@@ -4,6 +4,10 @@
 //! sandbox engine. Prints one PASS/FAIL line per check and quits; exit code 1
 //! when anything failed.
 
+/// The throw-away sshd harness (PLAN D28), shared by the `hosts` and `remote` probes.
+#[path = "../../host/tests/support/sshd.rs"]
+mod sshd;
+
 mod accounts;
 mod agents;
 mod board;

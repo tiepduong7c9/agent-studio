@@ -710,6 +710,17 @@ M4** — M5 / M6 don't block daily use.
   link (engine.tgz ~ MBs; show "Installing Agent Studio on <host>…" progress).
 - *Exit:* contract test green on macOS and Linux CI; probes `ssh` (Remote Hosts dialog,
   statuses, Disconnect / Reconnect / Forget) and all existing probes unchanged.
+- **Done 2026-12-30** (`feat/app-rs-p3-m2`; `app-rs/docs/p3-m2-acceptance.md`): `studio_core::remote`
+  (the scripts verbatim — a unit test checks every line against `ssh-provision.ts`),
+  `host::remote` (named so instead of `engine_client::remote`: it needs `host::ssh`, and
+  `host` already depended on `engine_client` for tests), the tunnel by `ssh -O forward -L`,
+  the remote guard; `host/tests/remote_contract.rs` (6 tests; the "remote" HOME, XDG_RUNTIME_DIR
+  and TMPDIR are temp folders, asserted before the first engine start); the app's Hub
+  (`remote_hosts.rs`: the local `client` stays, SSH hosts in a map — a smaller change than
+  moving the local engine into the map too, same behaviour); Remote Hosts dialog; probe
+  `remote` (47 checks; the probe PLAN called `ssh` is P3-M1's `hosts`, updated). `Hosts`
+  (transfer) is still built with no remotes: Copy to host stays disabled until P3-M5 (D23 (1)),
+  which builds it from the Hub map. Linux CI: not run yet (P3-M6).
 
 **P3-M3 — Remote sessions everywhere** (6–7 d)
 - *IDs:* SSH-010, SSH-011.

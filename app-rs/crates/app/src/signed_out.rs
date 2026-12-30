@@ -151,7 +151,7 @@ impl Workspace {
 
     fn signed_out_retry(&mut self, sid: String, cx: &mut Context<Self>) {
         let Some(text) = self.signed_out.get(&sid).and_then(|e| e.retry.clone()) else { return };
-        let c = self.client.clone();
+        let Some(c) = self.client_or_status(&sid) else { return };
         bg_spawn(cx, move || {
             let _ = c.prompt_text(&sid, &text);
         });
@@ -159,7 +159,7 @@ impl Workspace {
 
     fn signed_out_restart(&mut self, sid: String, cx: &mut Context<Self>) {
         self.signed_out.remove(&sid);
-        let c = self.client.clone();
+        let Some(c) = self.client_or_status(&sid) else { return };
         bg_spawn(cx, move || {
             let _ = c.restart(&sid);
         });

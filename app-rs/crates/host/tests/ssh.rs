@@ -124,11 +124,14 @@ fn new_host_key_is_asked_with_its_fingerprint() {
     let t = r.sshd.target(Some("id_plain"));
     // Refused: no connection, nothing written to known_hosts.
     r.answer(UiAnswer::Cancel);
+    // A connect someone waits for (the dialog) may ask; P3-M2: others never do.
+    r.broker.begin(&t.id, &t.label, None);
     let e = r.ssh.connect(&t).map(|_| ()).unwrap_err();
     assert_eq!(e.kind, ErrorKind::HostKeyRejected, "{e:?}");
     assert_eq!(r.sshd.known_hosts_text(), "");
     // Accepted: ssh writes it, and the next connect asks nothing.
     r.answer(UiAnswer::Yes);
+    r.broker.begin(&t.id, &t.label, None);
     r.ssh.connect(&t).unwrap();
     let asked = r.asked();
     assert_eq!(asked.len(), 2);

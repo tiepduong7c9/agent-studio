@@ -292,7 +292,11 @@ impl Keeper {
             }
         };
         let r = connect_host(&self.ssh, &self.target, setup, &on_step);
-        self.broker.finish(&self.id, r.is_ok());
+        // Stopped meanwhile (a manual Reconnect began its own, interactive
+        // attempt for this host): leave that attempt's questions alone.
+        if !self.stopped() {
+            self.broker.finish(&self.id, r.is_ok());
+        }
         r
     }
 
@@ -835,7 +839,7 @@ impl Workspace {
         if let (Some((msg, _)), false) = (&r.error, r.state == RemoteState::Connected) {
             body = body.child(div().id(("rh-error", i)).text_size(px(11.5)).text_color(rgb(RED())).child(msg.clone()));
             if let Some((_, Some(detail))) = &r.error {
-                body = body.child(help(&studio_core::ssh::stderr_tail(detail, 3)));
+                body = body.child(help(studio_core::ssh::stderr_tail(detail, 3)));
             }
         }
         div()

@@ -11,8 +11,7 @@
 //! config and a memory store). AGENT_STUDIO_PROBE_SHOTS=<dir> saves
 //! screenshots (docs/p3-m1-*.png).
 
-#[path = "../../../host/tests/support/sshd.rs"]
-mod sshd;
+use super::sshd;
 
 use super::P;
 use crate::hosts::{AskDialog, ConnectDialog};

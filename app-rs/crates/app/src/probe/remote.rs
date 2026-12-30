@@ -18,8 +18,7 @@
 //! first engine start. The sandbox stops the remote daemons by pid (command
 //! lines inside its folder) when it is dropped.
 
-#[path = "../../../host/tests/support/sshd.rs"]
-mod sshd;
+use super::sshd;
 
 use super::P;
 use crate::hosts::ConnectDialog;
@@ -202,7 +201,7 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.ws_do(cx, move |ws, window, cx| ws.probe_select(s, window, cx));
     p.until_long(cx, "SSH-005 the remote session opens (snapshot over the tunnel)", |p, cx| {
         let ws = p.ws.read(cx);
-        ws.selected.is_some() && ws.thread.acp_session_id.is_some()
+        ws.selected.is_some() && ws.thread.has_snapshot
     })
     .await;
     p.ws_do(cx, |ws, _, cx| ws.probe_prompt("xin chào máy chủ 🌏", cx));

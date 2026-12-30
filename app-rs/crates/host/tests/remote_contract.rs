@@ -393,9 +393,11 @@ fn prune_removes_old_installs_but_keeps_one_in_use() {
     let base = r.home.join(".agent-studio-server");
     std::fs::create_dir_all(base.join("0.0.1+0ld0ld00/dist")).unwrap();
     std::fs::create_dir_all(base.join("0.0.2+b05yb05y/dist")).unwrap();
-    // A process still naming the busy folder (its $0).
+    // A process still naming the busy folder (a script inside it, kept running).
     let busy_path = base.join("0.0.2+b05yb05y/dist/x.js");
-    let mut busy = std::process::Command::new("/bin/sh").arg("-c").arg("sleep 60").arg(&busy_path).spawn().unwrap();
+    std::fs::write(&busy_path, "setInterval(() => {}, 1 << 30)\n").unwrap();
+    let mut busy = std::process::Command::new(&sb.node).arg(&busy_path).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(200));
     let _link = r.connect().unwrap();
     until("the old install pruned", || (!base.join("0.0.1+0ld0ld00").exists()).then_some(()));
     assert!(base.join("0.0.2+b05yb05y").exists(), "a folder in use is kept");

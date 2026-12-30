@@ -227,14 +227,30 @@ impl Workspace {
         self.roster.prefs.remember_pinned(&metas)
     }
 
-    /// The remote hosts the board knows: until SSH (Phase 3) only the hosts
-    /// of pins cached on one, all of them offline.
+    /// The remote hosts the board knows: the SSH hosts of the Hub (P3-M2; not
+    /// the ones disconnected on purpose) with their transport status, plus the
+    /// hosts of pins cached on one (offline when not connected). The columns'
+    /// host actions come with P3-M3.
     fn board_hosts(&self) -> (Vec<String>, HashMap<String, String>) {
         let mut hosts: Vec<String> =
             self.roster.prefs.pinned_meta().values().filter_map(|m| m.host.clone()).filter(|h| !h.is_empty()).collect();
+        let live: Vec<(&String, studio_core::remote::RemoteState)> = self
+            .hosts
+            .remotes
+            .iter()
+            .filter(|(_, r)| r.state != studio_core::remote::RemoteState::Off)
+            .map(|(id, r)| (id, r.state))
+            .collect();
+        hosts.extend(live.iter().map(|(id, _)| (*id).clone()));
         hosts.sort();
         hosts.dedup();
-        let status = hosts.iter().map(|h| (format!("ssh:{h}"), "lost".to_string())).collect();
+        let status = hosts
+            .iter()
+            .map(|h| {
+                let s = live.iter().find(|(id, _)| *id == h).map_or("lost", |(_, st)| studio_core::remote::gate_status(*st));
+                (format!("ssh:{h}"), s.to_string())
+            })
+            .collect();
         (hosts, status)
     }
 
