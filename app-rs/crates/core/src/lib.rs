@@ -29,6 +29,7 @@ pub mod new_session;
 pub mod notify;
 pub mod overlay;
 pub mod recent;
+pub mod remote;
 pub mod resume;
 pub mod roster;
 pub mod safe;

@@ -680,6 +680,50 @@ impl Host {
         }
     }
 
+    /// P3-M2 (SSH-005): the master forwards the local Unix socket `local` to
+    /// `remote` on the host (`ssh -O forward -L local:remote`). A forward of
+    /// the same socket left from before is cancelled first; the forward ends
+    /// with the master.
+    pub fn forward(self: &Arc<Self>, local: &Path, remote: &str) -> Result<(), SshError> {
+        self.ensure()?;
+        self.cancel_forward(local, remote);
+        let local_s = local.to_string_lossy();
+        let b = self.setup.base(&self.control_path);
+        let mut c = self.setup.command(&logic::forward_args(&self.target, &b, "forward", &local_s, remote));
+        let out = run_capped(&mut c, None, Duration::from_secs(10), 64 * 1024)
+            .map_err(|e| SshError::new(ErrorKind::Other, format!("Couldn't run ssh: {e}")))?;
+        if out.success() && is_socket(local) {
+            return Ok(());
+        }
+        let text = out.stderr_text();
+        let mut e = logic::error_from_stderr(&text, &self.target.label);
+        if e.kind == ErrorKind::Other {
+            e = SshError::new(ErrorKind::NoStreamLocal, format!("Couldn't forward the engine's socket from {}.", self.target.label));
+            e.detail = Some(logic::stderr_tail(&text, 6)).filter(|d| !d.is_empty());
+        }
+        Err(e)
+    }
+
+    /// Ends a forward made by [`Self::forward`] (no-op if there is none).
+    pub fn cancel_forward(&self, local: &Path, remote: &str) {
+        if is_socket(&self.control_path) {
+            let b = self.setup.base(&self.control_path);
+            let mut c = self.setup.command(&logic::forward_args(&self.target, &b, "cancel", &local.to_string_lossy(), remote));
+            let _ = run_capped(&mut c, None, Duration::from_secs(5), 64 * 1024);
+        }
+        let _ = std::fs::remove_file(local);
+    }
+
+    /// The master's last stderr lines (why a forwarded connection was refused:
+    /// "administratively prohibited: open failed" without streamlocal).
+    pub fn master_stderr(&self) -> String {
+        self.master_err
+            .lock()
+            .ok()
+            .and_then(|b| b.as_ref().and_then(|b| b.lock().ok().map(|b| String::from_utf8_lossy(&b).into_owned())))
+            .unwrap_or_default()
+    }
+
     fn session(&self, open: bool) {
         let Ok(mut st) = self.st.lock() else { return };
         if open {

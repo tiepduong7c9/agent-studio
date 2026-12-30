@@ -62,6 +62,10 @@ struct Attempt {
     /// The user cancelled a question: ssh's further ones (it asks for a
     /// password up to three times) are refused without asking again.
     cancelled: bool,
+    /// P3-M2: a reconnect nobody started (launch, background retry, a dead
+    /// master): saved secrets are given, nothing is asked — a question
+    /// refuses and the host shows as lost until the user clicks Reconnect.
+    quiet: bool,
 }
 
 pub struct Broker {
@@ -89,6 +93,13 @@ impl Broker {
         }
     }
 
+    /// Before a connect nobody is waiting for (P3-M2): no questions.
+    pub fn begin_quiet(&self, host: &str, label: &str) {
+        if let Ok(mut m) = self.attempts.lock() {
+            m.insert(host.to_string(), Attempt { label: label.into(), quiet: true, ..Default::default() });
+        }
+    }
+
     /// After a connect: on success the secrets to remember are saved.
     /// Returns a note when saving failed.
     pub fn finish(&self, host: &str, ok: bool) -> Option<String> {
@@ -111,9 +122,9 @@ impl Broker {
         let prompt = classify_prompt(&req.prompt, req.confirm);
         let account = secret_account(&prompt, &req.host);
         // Decide what to do under the lock; ask the user (slow) outside it.
-        let (label, retry, auto) = {
+        let (label, retry, auto, quiet) = {
             let mut m = self.attempts.lock().ok()?;
-            let a = m.entry(req.host.clone()).or_insert_with(|| Attempt { label: req.host.clone(), ..Default::default() });
+            let a = m.entry(req.host.clone()).or_insert_with(|| Attempt { label: req.host.clone(), quiet: true, ..Default::default() });
             if a.cancelled {
                 return None;
             }
@@ -148,10 +159,14 @@ impl Broker {
                     a.save.remove(acct);
                 }
             }
-            (a.label.clone(), retry, auto)
+            (a.label.clone(), retry, auto, a.quiet)
         };
         if auto.is_some() {
             return auto;
+        }
+        if quiet {
+            // Nobody is waiting for this connect: refuse instead of asking.
+            return None;
         }
         let can_remember = self.store.is_some() && account.is_some();
         let ans = (self.ui)(UiRequest { host: req.host.clone(), label, prompt: prompt.clone(), retry, can_remember });
@@ -244,7 +259,36 @@ mod tests {
             }),
         );
         let hk = "The authenticity of host 'h (1.2.3.4)' can't be established.\nED25519 key fingerprint is SHA256:abc.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
+        b.begin("u@h", "h", None);
         assert_eq!(b.answer(&req(hk)).as_deref(), Some("yes"));
         assert_eq!(b.answer(&req("Enter passphrase for key '/k': ")), None);
+    }
+
+    /// P3-M2: reconnects nobody started (launch, background, a dead master)
+    /// use saved secrets but never ask.
+    #[test]
+    fn quiet_attempts_never_ask() {
+        let store = Arc::new(MemoryStore::default());
+        let asked = Arc::new(Mutex::new(0));
+        let a2 = asked.clone();
+        let b = Broker::new(
+            Some(store.clone()),
+            Arc::new(move |_r: UiRequest| {
+                *a2.lock().unwrap() += 1;
+                UiAnswer::Yes
+            }),
+        );
+        let hk = "The authenticity of host 'h (1.2.3.4)' can't be established.\nED25519 key fingerprint is SHA256:abc.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
+        b.begin_quiet("u@h", "h");
+        assert_eq!(b.answer(&req(hk)), None, "an unknown host key is refused, not asked");
+        assert_eq!(b.answer(&req("u@h's password: ")), None);
+        // Without any begin (ssh reconnecting on its own) it is quiet too.
+        b.finish("u@h", false);
+        assert_eq!(b.answer(&req("u@h's password: ")), None);
+        assert_eq!(*asked.lock().unwrap(), 0);
+        // A saved secret is still given.
+        store.set("password u@h", "kept").unwrap();
+        b.begin_quiet("u@h", "h");
+        assert_eq!(b.answer(&req("u@h's password: ")).as_deref(), Some("kept"));
     }
 }

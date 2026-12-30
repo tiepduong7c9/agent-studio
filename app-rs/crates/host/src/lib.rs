@@ -15,6 +15,8 @@ pub mod motion;
 pub mod opener;
 pub mod pty;
 pub mod quiet;
+/// P3-M2: the engine on an SSH host (provisioning, the remote guard, the tunnel).
+pub mod remote;
 pub mod secrets;
 /// P3-M1: SSH through the system OpenSSH client (Unix only: no ControlMaster
 /// on Windows, which stays on Electron, D6).

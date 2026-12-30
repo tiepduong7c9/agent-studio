@@ -235,6 +235,18 @@ pub fn conflict_banner(c: &Conflict) -> String {
     )
 }
 
+/// P3-M2: the remote engine guard refused on an SSH host (another app — or
+/// another version of the Electron app — runs a different engine build there).
+pub fn remote_conflict_message(c: &Conflict, host: &str) -> String {
+    format!(
+        "Another engine build is running on {host} ({}); this app's engine is {}. Connecting would stop it and \
+         suspend its sessions, so this app did not connect. Use the same Agent Studio version on both apps, or \
+         open this app with {ALLOW_RESTART_FLAG} to replace it.",
+        build_list(c),
+        c.selected
+    )
+}
+
 /// Shown when no installed Agent Studio app (and no override) is found.
 pub fn no_engine_screen(looked: &[String]) -> Screen {
     Screen {

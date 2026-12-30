@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// The stand-in Claude SDK's version in [`Sandbox::remote_tarball`].
+pub const FAKE_SDK_VERSION: &str = "0.0.0-agent-studio-test";
+
 pub struct Sandbox {
     pub root: PathBuf,
     pub home: PathBuf,
@@ -236,6 +239,102 @@ impl Sandbox {
             bail!("patching the build id didn't change the engine id ({got})");
         }
         Ok(eng)
+    }
+
+    // ── P3-M2: a "remote" engine behind the test sshd ──────────────────────
+
+    /// An `engine.tgz` like `engine/scripts/pack.mjs` makes (dist, package.json,
+    /// node_modules), from THIS sandbox's engine: the repo's `engine/dist`, the
+    /// fake adapter, and a stand-in `@anthropic-ai/claude-agent-sdk` (version
+    /// [`FAKE_SDK_VERSION`], only its package.json) so the native-binary script
+    /// runs its cache path ([`Sandbox::seed_remote_natives`]) without `npm pack`.
+    /// Made once per sandbox.
+    pub fn remote_tarball(&self) -> Result<PathBuf> {
+        let out = self.root.join("engine-remote.tgz");
+        if out.is_file() {
+            return Ok(out);
+        }
+        // Staged apart: the local sandbox engine keeps no Claude SDK at all.
+        let stage = self.root.join("remote-pack");
+        let sdk = stage.join("node_modules/@anthropic-ai/claude-agent-sdk");
+        fs::create_dir_all(&sdk)?;
+        fs::write(sdk.join("package.json"), format!(r#"{{"name":"@anthropic-ai/claude-agent-sdk","version":"{FAKE_SDK_VERSION}"}}"#))?;
+        let zod_parent = repo_root().join("engine");
+        let tmp = self.root.join("engine-remote.tgz.part");
+        // -h: the sandbox links the ACP SDK from the repo; the tarball carries a copy.
+        // zod: the SDK's peer dependency, next to it in the repo's node_modules.
+        let st = Command::new("tar")
+            .arg("czhf")
+            .arg(&tmp)
+            .arg("-C")
+            .arg(&self.engine_dir)
+            .args(["dist", "package.json", "node_modules"])
+            .arg("-C")
+            .arg(&zod_parent)
+            .arg("node_modules/zod")
+            .arg("-C")
+            .arg(&stage)
+            .arg("node_modules/@anthropic-ai")
+            .status()
+            .context("tar")?;
+        if !st.success() {
+            bail!("tar of the remote engine failed ({st})");
+        }
+        fs::rename(&tmp, &out)?;
+        Ok(out)
+    }
+
+    /// The environment of every command on the "remote" (the test sshd runs as
+    /// this user on this machine, so its home IS the real home): HOME,
+    /// XDG_RUNTIME_DIR and TMPDIR inside `remote_home`, the fake `claude` first
+    /// on PATH, no network (a refusing proxy, npm offline), no idle suspend.
+    pub fn remote_env(&self, remote_home: &Path) -> Vec<(String, String)> {
+        let h = remote_home.display().to_string();
+        let node_dir = self.node.parent().map(|p| p.display().to_string()).unwrap_or_default();
+        vec![
+            ("HOME".into(), h.clone()),
+            ("XDG_RUNTIME_DIR".into(), format!("{h}/run")),
+            ("TMPDIR".into(), format!("{h}/tmp")),
+            ("CLAUDE_CONFIG_DIR".into(), format!("{h}/.claude")),
+            ("PATH".into(), format!("{}:{node_dir}:/usr/bin:/bin", self.root.join("bin").display())),
+            ("SHELL".into(), "/bin/sh".into()),
+            ("NODE_USE_ENV_PROXY".into(), "1".into()),
+            ("HTTPS_PROXY".into(), "http://127.0.0.1:9".into()),
+            ("HTTP_PROXY".into(), "http://127.0.0.1:9".into()),
+            ("NO_PROXY".into(), "".into()),
+            ("npm_config_offline".into(), "true".into()),
+            ("AGENT_STUDIO_IDLE_SUSPEND_MS".into(), "0".into()),
+            ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+        ]
+    }
+
+    /// A temp "remote home" for a test host (created with its run / tmp
+    /// folders), plus the natives cache pre-seeded with the fake `claude`, so
+    /// provisioning never runs `npm pack`.
+    pub fn make_remote_home(&self, name: &str) -> Result<PathBuf> {
+        let h = self.root.join(name);
+        for d in ["run", "tmp", ".claude"] {
+            fs::create_dir_all(h.join(d))?;
+        }
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(h.join("run"), fs::Permissions::from_mode(0o700))?;
+        }
+        self.seed_remote_natives(&h)?;
+        Ok(h)
+    }
+
+    /// `~/.agent-studio-server/natives/claude-agent-sdk-<os>-<arch>-<ver>/claude`
+    /// = the fake `claude`, for this machine's platform.
+    pub fn seed_remote_natives(&self, remote_home: &Path) -> Result<()> {
+        let os = if cfg!(target_os = "macos") { "darwin" } else { "linux" };
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        let dir = remote_home.join(format!(".agent-studio-server/natives/claude-agent-sdk-{os}-{arch}-{FAKE_SDK_VERSION}"));
+        fs::create_dir_all(&dir)?;
+        fs::copy(self.root.join("bin/claude"), dir.join("claude"))?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.join("claude"), fs::Permissions::from_mode(0o755))?;
+        Ok(())
     }
 
     /// Stop every engine daemon on this sandbox's state dir (several builds may run).

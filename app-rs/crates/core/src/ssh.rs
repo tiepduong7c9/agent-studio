@@ -426,6 +426,19 @@ pub fn control_args(t: &Target, b: &Base, op: &str) -> Vec<String> {
     a
 }
 
+/// P3-M2 (SSH-005): `ssh -O forward|cancel -L <local.sock>:<remote.sock>` —
+/// the master listens on a local Unix socket and forwards each connection to
+/// the remote daemon's socket (OpenSSH streamlocal), so the engine client
+/// talks to it as to a local daemon. `StreamLocalBindUnlink` lets a stale
+/// local socket file be replaced.
+pub fn forward_args(t: &Target, b: &Base, op: &str, local: &str, remote: &str) -> Vec<String> {
+    let mut a = head(b);
+    opts(&mut a, &[("StreamLocalBindUnlink", "yes".into())]);
+    a.extend(["-O".to_string(), op.to_string(), "-L".to_string(), format!("{local}:{remote}")]);
+    tail(&mut a, t);
+    a
+}
+
 /// `ssh -G`: what the config makes of a destination (no connection).
 pub fn resolve_args(config_file: Option<&str>, form: &FormTarget) -> Vec<String> {
     let mut a = Vec::new();

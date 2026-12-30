@@ -1043,7 +1043,7 @@ Electron, D6).
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after P3-M4 (~19 weeks on the plan's original scale) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D22 on 2026-12-29, D23–D30 on 2026-12-30)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D22 on 2026-12-29, D23–D31 on 2026-12-30)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -1077,6 +1077,7 @@ Electron, D6).
 | D28 | Testing SSH without real machines. | A throw-away unprivileged `sshd` on 127.0.0.1 per test (tried on this Mac: key login, exec, both socket forwards, a `ForceCommand` wrapper giving a temp HOME so `~/.agent-studio-server` lands in a temp folder); the Linux CI job installs `openssh-server`. Client always with a temp config / key / known_hosts and no agent; the natives cache pre-seeded with the fake `claude` (no `npm pack`, no network). Never the user's hosts, `~/.ssh` or agent. Password login and agent-vm1 are checked by the user by hand at the end. Not Docker, not an in-process russh server (it wouldn't test OpenSSH's behaviour). | **Decided (2026-12-30): tests use a throw-away local `sshd` only.** |
 | D29 | "Remove Agent Studio from this host" (offered in Phase 2, not decided). | **Yes, in P3-M5** (~0.5 d): in the Remote Hosts dialog and a board column's "…" menu; a confirmation; stops the host's daemons (`pkill -f .agent-studio-server/`) and deletes `~/.agent-studio-server`, then forgets the host. Agents and session history (`~/.agent-studio`) stay unless the user ticks "Also delete agents and session history on <host>". | **Decided (2026-12-30): yes, in P3-M5.** |
 | D30 | The Linux run (open since Phase 1) — inside Phase 3 as P3-M6, or later? | **P3-M6**, after the daily-driver point (M4) so it doesn't delay it; the Linux launcher badge comes with it through the `gdbus` tool (no D-Bus crate; D20 (5)). | **Decided (2026-12-30): P3-M6**, with the `gdbus` badge. |
+| D31 | P3-M1 differences (`app-rs/docs/p3-m1-acceptance.md` "Differences" 1–6): (1) Username and Port may stay empty for an `~/.ssh/config` alias (the config's User / Port apply); (2) host keys are checked (a new key asks with its fingerprint, a changed key is refused — D27); (3) the host key is `user@host:port` for a non-22 port (port-22 hosts keep Electron's `user@host`); (4) a Cancel on an ssh question ends that connect; (5) the Connect dialog lists the saved hosts as chips and shows ssh's output behind "Details" under an error; (6) the status bar shows an item per SSH host. | Accept all six; revisit (6) in P3-M2 once the Remote Hosts dialog exists. | **Decided (2026-12-30): all six accepted** — (6) revisited in P3-M2: replaced by one summary item that opens the Remote Hosts dialog (`app-rs/docs/p3-m2-acceptance.md` "Differences"). |
 
 ---
 

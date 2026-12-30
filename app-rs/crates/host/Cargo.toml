@@ -25,6 +25,9 @@ anyhow.workspace = true
 # P3-M1: the askpass helper's one-line JSON messages (already in the workspace).
 serde.workspace = true
 serde_json.workspace = true
+# P3-M2: the remote engine (host::remote) hands its tunnel to the ordinary
+# engine client (a crate of this workspace, already a dev-dependency before).
+engine_client = { path = "../engine_client" }
 
 # NOTIF-005: the dock badge (NSDockTile). The same versions gpui's macOS
 # platform links (no new crate compiled); only the NSDockTile bindings are new.
@@ -36,5 +39,3 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 
 [dev-dependencies]
 serde_json.workspace = true
-# The sign-in test runs the fake login against a sandboxed engine.
-engine_client = { path = "../engine_client" }
