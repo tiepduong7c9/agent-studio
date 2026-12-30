@@ -1,0 +1,378 @@
+{
+  "description": "P3-M1 SSH rules (reference: tests/unit/ssh.mjs, from src/main/ssh-exec.ts, SshDialog.tsx, remote-hosts.ts, ipc.ts, providers/ssh.ts). shellQuote(s): POSIX single quotes with ' → '\\''. portOf(text): parseInt(text, 10) || 22, and outside 1…65535 → 22. keyFor({username, host}): 'user@host'. expandRemote(home, p): '~' / '~/…' against the remote home. joinPosix(dir, name). folderNameOk(name): one path segment (SSH-010's New folder). savedHosts(text): Electron's remote-hosts.json → [{host, port?, username, privateKeyPath?}] — not an array → []; records without a host or username dropped; a port that isn't an integer 1…65535 dropped; passwordEnc never carried (D27).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "shellQuote",
+      "name": "plain",
+      "args": [
+        "ls -la"
+      ],
+      "expected": "'ls -la'"
+    },
+    {
+      "fn": "shellQuote",
+      "name": "empty",
+      "args": [
+        ""
+      ],
+      "expected": "''"
+    },
+    {
+      "fn": "shellQuote",
+      "name": "single quotes",
+      "args": [
+        "it's a 'test'"
+      ],
+      "expected": "'it'\\''s a '\\''test'\\'''"
+    },
+    {
+      "fn": "shellQuote",
+      "name": "shell metacharacters",
+      "args": [
+        "$(rm -rf ~) `x` \"y\" ; & | > *"
+      ],
+      "expected": "'$(rm -rf ~) `x` \"y\" ; & | > *'"
+    },
+    {
+      "fn": "shellQuote",
+      "name": "non-ASCII and newline",
+      "args": [
+        "Việt Nam 🎉 ⌘ –\nline 2"
+      ],
+      "expected": "'Việt Nam 🎉 ⌘ –\nline 2'"
+    },
+    {
+      "fn": "portOf",
+      "name": "default",
+      "args": [
+        "22"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "custom",
+      "args": [
+        "2222"
+      ],
+      "expected": 2222
+    },
+    {
+      "fn": "portOf",
+      "name": "empty",
+      "args": [
+        ""
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "letters",
+      "args": [
+        "abc"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "digits then letters",
+      "args": [
+        "2222abc"
+      ],
+      "expected": 2222
+    },
+    {
+      "fn": "portOf",
+      "name": "surrounding spaces",
+      "args": [
+        "  8022 "
+      ],
+      "expected": 8022
+    },
+    {
+      "fn": "portOf",
+      "name": "zero",
+      "args": [
+        "0"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "negative",
+      "args": [
+        "-5"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "too big",
+      "args": [
+        "70000"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "portOf",
+      "name": "max",
+      "args": [
+        "65535"
+      ],
+      "expected": 65535
+    },
+    {
+      "fn": "portOf",
+      "name": "decimal",
+      "args": [
+        "22.9"
+      ],
+      "expected": 22
+    },
+    {
+      "fn": "keyFor",
+      "name": "plain",
+      "args": [
+        {
+          "username": "tiep",
+          "host": "agent-vm1"
+        }
+      ],
+      "expected": "tiep@agent-vm1"
+    },
+    {
+      "fn": "keyFor",
+      "name": "ip",
+      "args": [
+        {
+          "username": "root",
+          "host": "10.0.0.7"
+        }
+      ],
+      "expected": "root@10.0.0.7"
+    },
+    {
+      "fn": "keyFor",
+      "name": "non-ASCII",
+      "args": [
+        {
+          "username": "người-dùng",
+          "host": "máy-chủ.local"
+        }
+      ],
+      "expected": "người-dùng@máy-chủ.local"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "tilde",
+      "args": [
+        "/home/tiep",
+        "~"
+      ],
+      "expected": "/home/tiep"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "tilde slash",
+      "args": [
+        "/home/tiep",
+        "~/projects/app"
+      ],
+      "expected": "/home/tiep/projects/app"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "home with trailing slash",
+      "args": [
+        "/home/tiep/",
+        "~/x"
+      ],
+      "expected": "/home/tiep/x"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "absolute",
+      "args": [
+        "/home/tiep",
+        "/srv/www"
+      ],
+      "expected": "/srv/www"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "tilde user is left alone",
+      "args": [
+        "/home/tiep",
+        "~other/x"
+      ],
+      "expected": "~other/x"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "relative",
+      "args": [
+        "/home/tiep",
+        "projects"
+      ],
+      "expected": "projects"
+    },
+    {
+      "fn": "expandRemote",
+      "name": "non-ASCII",
+      "args": [
+        "/home/người",
+        "~/Dự án 🎉"
+      ],
+      "expected": "/home/người/Dự án 🎉"
+    },
+    {
+      "fn": "joinPosix",
+      "name": "root",
+      "args": [
+        "/",
+        "etc"
+      ],
+      "expected": "/etc"
+    },
+    {
+      "fn": "joinPosix",
+      "name": "plain",
+      "args": [
+        "/home/tiep",
+        "app"
+      ],
+      "expected": "/home/tiep/app"
+    },
+    {
+      "fn": "joinPosix",
+      "name": "trailing slashes",
+      "args": [
+        "/home/tiep//",
+        "app"
+      ],
+      "expected": "/home/tiep/app"
+    },
+    {
+      "fn": "joinPosix",
+      "name": "non-ASCII",
+      "args": [
+        "/srv/Dự án",
+        "thư mục ⌘"
+      ],
+      "expected": "/srv/Dự án/thư mục ⌘"
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "plain",
+      "args": [
+        "new-folder"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "empty",
+      "args": [
+        ""
+      ],
+      "expected": false
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "slash",
+      "args": [
+        "a/b"
+      ],
+      "expected": false
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "dot",
+      "args": [
+        "."
+      ],
+      "expected": false
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "dot dot",
+      "args": [
+        ".."
+      ],
+      "expected": false
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "dotfile",
+      "args": [
+        ".config"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "folderNameOk",
+      "name": "non-ASCII",
+      "args": [
+        "Thư mục 🎉 – ⌘"
+      ],
+      "expected": true
+    },
+    {
+      "fn": "savedHosts",
+      "name": "Electron's file",
+      "args": [
+        "[\n  {\n    \"host\": \"agent-vm1.example.net\",\n    \"port\": 22,\n    \"username\": \"tiep\",\n    \"privateKeyPath\": \"~/.ssh/id_ed25519\"\n  },\n  {\n    \"host\": \"10.0.0.7\",\n    \"port\": 2222,\n    \"username\": \"build\",\n    \"passwordEnc\": \"djEwAAAA+c2VjcmV0\"\n  },\n  {\n    \"host\": \"máy-chủ.local\",\n    \"username\": \"người-dùng\"\n  },\n  {\n    \"host\": \"no-user.example\"\n  },\n  {\n    \"host\": \"\",\n    \"username\": \"x\"\n  },\n  {\n    \"host\": \"bad-port.example\",\n    \"port\": \"abc\",\n    \"username\": \"u\",\n    \"privateKeyPath\": \"\"\n  },\n  {\n    \"host\": \"big-port.example\",\n    \"port\": 70000,\n    \"username\": \"u\"\n  },\n  null\n]"
+      ],
+      "expected": [
+        {
+          "host": "agent-vm1.example.net",
+          "username": "tiep",
+          "port": 22,
+          "privateKeyPath": "~/.ssh/id_ed25519"
+        },
+        {
+          "host": "10.0.0.7",
+          "username": "build",
+          "port": 2222
+        },
+        {
+          "host": "máy-chủ.local",
+          "username": "người-dùng"
+        },
+        {
+          "host": "bad-port.example",
+          "username": "u"
+        },
+        {
+          "host": "big-port.example",
+          "username": "u"
+        }
+      ]
+    },
+    {
+      "fn": "savedHosts",
+      "name": "empty array",
+      "args": [
+        "[]"
+      ],
+      "expected": []
+    },
+    {
+      "fn": "savedHosts",
+      "name": "not an array",
+      "args": [
+        "{\"host\":\"x\",\"username\":\"y\"}"
+      ],
+      "expected": []
+    },
+    {
+      "fn": "savedHosts",
+      "name": "not JSON",
+      "args": [
+        "not json"
+      ],
+      "expected": []
+    }
+  ]
+}

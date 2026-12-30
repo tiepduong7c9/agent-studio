@@ -50,7 +50,18 @@ import * as transfer from './agent-transfer.mjs';
 import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
+import * as ssh from './ssh.mjs';
+
 export const SUBJECTS = {
+  'ssh.json': {
+    shellQuote: ([s]) => ssh.shellQuote(s),
+    portOf: ([t]) => ssh.portOf(t),
+    keyFor: ([o]) => ssh.keyFor(o),
+    expandRemote: ([home, p]) => ssh.expandRemote(home, p),
+    joinPosix: ([dir, name]) => ssh.joinPosix(dir, name),
+    folderNameOk: ([n]) => ssh.folderNameOk(n),
+    savedHosts: ([text]) => ssh.savedHosts(text),
+  },
   'session-links.json': {
     extractLinks: ([events]) => links.extractLinks(events),
     classifyUrl: ([url, patterns]) => links.classifyUrl(url, patterns),

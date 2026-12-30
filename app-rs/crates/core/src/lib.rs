@@ -35,6 +35,7 @@ pub mod safe;
 pub mod selection;
 pub mod session;
 pub mod signin;
+pub mod ssh;
 pub mod studio;
 pub mod terminal;
 pub mod text;
