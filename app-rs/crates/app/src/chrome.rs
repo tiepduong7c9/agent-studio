@@ -418,7 +418,9 @@ impl Workspace {
     pub(crate) fn render_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
         let refused = self.engine_refused.clone().filter(|_| self.engine_status == EngineStatus::Lost);
-        if let Some(text) = refused.or_else(|| connection_banner(self.engine_status).map(String::from)) {
+        // P3-M2: the open session's SSH host first (its own link), then the local one.
+        let local = refused.or_else(|| connection_banner(self.engine_status).map(String::from));
+        if let Some(text) = self.remote_banner().or(local) {
             out.push(
                 div()
                     .id("connection-banner")

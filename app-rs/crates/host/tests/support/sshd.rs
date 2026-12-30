@@ -250,6 +250,14 @@ impl TestSshd {
         }
     }
 
+    /// P3-M2: the server stops listening (a host gone from the network); its
+    /// keys and files stay, so a reconnect fails as unreachable, not as a
+    /// missing key. Connections already open stay up until their client ends.
+    pub fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
     pub fn log(&self) -> String {
         std::fs::read_to_string(self.dir.join("sshd.log")).unwrap_or_default()
     }

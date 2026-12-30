@@ -23,7 +23,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 export PATH="$HOME/.cargo/bin:$PATH"
 
-ALL="composer cards media m5 stress roster agents tasks board accounts theme links transfer hosts"
+ALL="composer cards media m5 stress roster agents tasks board accounts theme links transfer hosts remote"
 
 build=1
 rerun=1

@@ -134,9 +134,18 @@ pub struct SavedHost {
     pub private_key_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    /// P3-M2 (SSH-006/009): false after Disconnect — kept in the list, not
+    /// reconnected on launch. Absent (Electron's records) = reconnect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_connect: Option<bool>,
 }
 
 impl SavedHost {
+    /// SSH-006: reconnected on launch unless the user disconnected it.
+    pub fn reconnects_on_launch(&self) -> bool {
+        self.auto_connect != Some(false)
+    }
+
     pub fn port(&self) -> u16 {
         self.port.unwrap_or(DEFAULT_PORT)
     }
@@ -190,6 +199,7 @@ pub fn parse_saved_hosts(text: &str) -> Vec<SavedHost> {
             username,
             private_key_path: s("privateKeyPath").filter(|p| !p.is_empty()),
             alias: s("alias").filter(|a| !a.trim().is_empty()),
+            auto_connect: h.get("autoConnect").and_then(|v| v.as_bool()),
         });
     }
     out
@@ -304,6 +314,7 @@ pub fn saved_from(form: &FormTarget, resolved: &Resolved) -> SavedHost {
         username: resolved.user.clone(),
         private_key_path: form.key_path.clone(),
         alias: (form.destination != resolved.hostname).then(|| form.destination.clone()),
+        auto_connect: None,
     }
 }
 
@@ -911,7 +922,8 @@ mod tests {
     fn identity_includes_a_non_default_port() {
         assert_eq!(host_id("tiep", "vm", 22), "tiep@vm");
         assert_eq!(host_id("tiep", "vm", 2222), "tiep@vm:2222");
-        let a = SavedHost { host: "h".into(), port: Some(22), username: "u".into(), private_key_path: None, alias: None };
+        let a =
+            SavedHost { host: "h".into(), port: Some(22), username: "u".into(), private_key_path: None, alias: None, auto_connect: None };
         let b = SavedHost { port: Some(2200), ..a.clone() };
         let mut hosts = vec![a.clone()];
         upsert_host(&mut hosts, b.clone());
@@ -923,7 +935,14 @@ mod tests {
 
     #[test]
     fn import_merges_without_overwriting() {
-        let mine = SavedHost { host: "h".into(), port: None, username: "u".into(), private_key_path: Some("~/mine".into()), alias: None };
+        let mine = SavedHost {
+            host: "h".into(),
+            port: None,
+            username: "u".into(),
+            private_key_path: Some("~/mine".into()),
+            alias: None,
+            auto_connect: None,
+        };
         let mut hosts = vec![mine.clone()];
         let electron = parse_saved_hosts(
             r#"[{"host":"h","port":22,"username":"u","privateKeyPath":"~/theirs","passwordEnc":"x"},{"host":"other","username":"u"}]"#,

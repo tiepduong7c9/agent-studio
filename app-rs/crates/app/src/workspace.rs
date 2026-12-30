@@ -90,9 +90,13 @@ pub struct Workspace {
     _sandbox: Option<Sandbox>,
     pub(crate) tx: UnboundedSender<Msg>,
     _sessions_sub: Subscription,
+    /// The union of every host's sessions (P3-M2 Hub): the local engine's, then
+    /// each SSH host's with `host` set.
     pub(crate) sessions: Vec<SessionMeta>,
+    /// The local engine's own list.
+    pub(crate) local_sessions: Vec<SessionMeta>,
     pub(crate) selected: Option<String>,
-    session_sub: Option<Subscription>,
+    pub(crate) session_sub: Option<Subscription>,
     pub(crate) thread: SessionThread,
     thread_view: Entity<ThreadView>,
     composer: Entity<Composer>,
@@ -325,7 +329,8 @@ impl Workspace {
         crate::notifications::register_click_handler(cx.entity().downgrade(), window.window_handle(), cx);
         let board = crate::board::Board::default();
         let links = crate::links::LinksCtl::load(data_dir.as_deref(), s.sandbox.is_some());
-        let hosts = crate::hosts::HostsCtl::new(data_dir.as_deref(), sandbox_root.as_deref(), tx.clone());
+        let remote_cfg = crate::remote_hosts::RemoteCfg::new(s.remote.clone(), s.engine_id.clone(), s.allow_restart);
+        let hosts = crate::hosts::HostsCtl::new(data_dir.as_deref(), sandbox_root.as_deref(), remote_cfg, tx.clone());
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = crate::quiet::window_active(window);
         #[cfg(feature = "screenshot")]
@@ -348,6 +353,7 @@ impl Workspace {
             tx,
             _sessions_sub: sessions_sub,
             sessions: Vec::new(),
+            local_sessions: Vec::new(),
             selected: None,
             session_sub: None,
             thread: SessionThread::new(),
@@ -382,6 +388,8 @@ impl Workspace {
         };
         // D27: Electron's saved hosts, once.
         ws.hosts_import(false, cx);
+        // SSH-006: saved hosts reconnect on launch.
+        ws.remote_launch(cx);
         ws.start_import_poll(cx);
         crate::notifications::self_test(cx);
         ws
@@ -389,14 +397,19 @@ impl Workspace {
 
     /// PREF-004: may state of sessions missing from this list be dropped? A
     /// list in hand means the engine reported (Electron's `sessionsLoaded`);
-    /// there are no SSH hosts to wait for until Phase 3 (saved hosts resolved,
-    /// none remembered — pins on remote hosts are kept by `prune_sessions`);
-    /// the Rust app also wants its local connection up, so a list from a
-    /// half-dead transport never prunes.
+    /// P3-M2: every saved SSH host (not disconnected on purpose) must be
+    /// connected too, else its sessions are merely missing from the union
+    /// (pins on remote hosts are kept by `prune_sessions` anyway); the Rust
+    /// app also wants its local connection up, so a list from a half-dead
+    /// transport never prunes.
     pub(crate) fn may_prune(&self) -> bool {
-        let status = std::collections::HashMap::new();
-        let gate =
-            studio_core::notify::PruneGate { sessions_loaded: true, saved_hosts_resolved: true, remote_hosts: &[], engine_status: &status };
+        let (remote_hosts, status) = self.remote_gate();
+        let gate = studio_core::notify::PruneGate {
+            sessions_loaded: true,
+            saved_hosts_resolved: true,
+            remote_hosts: &remote_hosts,
+            engine_status: &status,
+        };
         studio_core::notify::may_prune(&gate) && self.engine_status == EngineStatus::Connected
     }
 
@@ -526,7 +539,7 @@ impl Workspace {
 
     /// Re-subscribe and re-snapshot the open session; the snapshot re-seats
     /// the thread (CHAT-003), buffered live events are deduped by seq.
-    fn resync(&mut self, sid: String, cx: &mut Context<Self>) {
+    pub(crate) fn resync(&mut self, sid: String, cx: &mut Context<Self>) {
         if self.selected.as_deref() != Some(sid.as_str()) {
             return;
         }
@@ -545,10 +558,11 @@ impl Workspace {
         let gen = self.attach_gen;
         let t = self.tx.clone();
         let s2 = sid.clone();
-        self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
+        let Some(client) = self.client_or_status(&sid) else { return };
+        self.session_sub = Some(client.on_session_event(&sid, move |ev| {
             let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now(), gen));
         }));
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let (c, t) = (client, self.tx.clone());
         bg_spawn(cx, move || {
             let (r, timing) = c.snapshot_timed(&sid);
             let m = match r {
@@ -637,7 +651,8 @@ impl Workspace {
     // ── session actions (SESS-006…011) ───────────────────────────────────────
 
     pub(crate) fn rename_session(&mut self, sid: String, name: String, cx: &mut Context<Self>) {
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         bg_spawn(cx, move || {
             if let Err(e) = c.rename(&sid, &name) {
                 let _ = t.unbounded_send(Msg::Error(e.message));
@@ -650,7 +665,8 @@ impl Workspace {
             return;
         }
         self.chrome.busy.insert(sid.clone(), "generating title");
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         bg_spawn(cx, move || {
             match c.regenerate_title(&sid) {
                 Err(e) => {
@@ -676,7 +692,8 @@ impl Workspace {
             return;
         }
         self.chrome.busy.insert(sid.clone(), "restarting");
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         bg_spawn(cx, move || {
             match c.restart(&sid) {
                 Ok(_) => {
@@ -693,7 +710,8 @@ impl Workspace {
 
     /// SESS-011 (after the confirm dialog).
     pub(crate) fn delete_session(&mut self, sid: String, cx: &mut Context<Self>) {
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         bg_spawn(cx, move || {
             if let Err(e) = c.kill(&sid) {
                 let _ = t.unbounded_send(Msg::Error(e.message));
@@ -728,7 +746,8 @@ impl Workspace {
 
     fn composer_event(&mut self, ev: &ComposerEvent, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         match ev {
             ComposerEvent::Prompt(blocks) => {
                 // COMP-008: sending clears the "follow up" flag.
@@ -882,7 +901,7 @@ impl Workspace {
                 self.links_sync(cx);
             }
         }
-        let bytes = self.client.bytes_received();
+        let bytes = self.client_for(sid).map_or(0, |c| c.bytes_received());
         self.with_trace(cx, |t| {
             for (rx, thread_event) in stamps {
                 t.event(rx, thread_event);
@@ -909,46 +928,8 @@ impl Workspace {
         match msg {
             // Kept in the engine's order (ROSTER-003: rows don't jump).
             Msg::Sessions(list) => {
-                self.sessions = list;
-                let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
-                // SESS-013 / PREF-004: drafts and bookmarks behind the prune gate.
-                if self.may_prune() {
-                    self.composer.update(cx, |c, _| c.prune_drafts(&live));
-                    let before = self.bookmarks.clone();
-                    self.bookmarks.prune(&live);
-                    if before != self.bookmarks {
-                        self.save_bookmarks();
-                    }
-                    self.links_prune(&live, cx);
-                }
-                // The open session was deleted: close its chat (SESS-011).
-                if self.selected.as_ref().is_some_and(|s| !live.contains(s)) {
-                    self.selected = None;
-                    self.session_sub = None;
-                    self.thread = SessionThread::new();
-                    self.composer.update(cx, |c, cx| c.set_session(None, window, cx));
-                }
-                self.roster_on_sessions(cx);
-                self.push_task_sessions(cx);
-                self.usage_sync_targets(cx);
-                self.transfer_sessions_changed(cx);
-                if self.select_first && self.selected.is_none() {
-                    let newest = self.sessions.iter().max_by(|a, b| {
-                        let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
-                        let kb = b.last_attached_at.as_deref().unwrap_or(&b.created_at);
-                        ka.cmp(kb)
-                    });
-                    if let Some(first) = newest.map(|m| m.id.clone()) {
-                        self.select_first = false;
-                        self.select(first, window, cx);
-                    }
-                }
-                if let Some(name) = self.select_name.clone() {
-                    if let Some(sid) = self.sessions.iter().find(|m| m.name == name).map(|m| m.id.clone()) {
-                        self.select_name = None;
-                        self.select(sid, window, cx);
-                    }
-                }
+                self.local_sessions = list;
+                self.sessions_changed(window, cx);
             }
             Msg::Event(sid, ev, rx, gen) => {
                 if gen == self.attach_gen {
@@ -965,7 +946,7 @@ impl Workspace {
                             let d = self.thread.apply_snapshot(*s);
                             let model = t0.elapsed();
                             self.push_delta(d, cx);
-                            let bytes = self.client.bytes_received();
+                            let bytes = self.client_for(&sid).map_or(0, |c| c.bytes_received());
                             self.with_trace(cx, |t| {
                                 t.snapshot(timing, events, loading);
                                 t.model += model;
@@ -1043,6 +1024,53 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A host's session list changed (the local engine's, or an SSH host's —
+    /// P3-M2): the union is rebuilt, kept in each engine's order (ROSTER-003:
+    /// rows don't jump), and everything that follows the list is updated.
+    pub(crate) fn sessions_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rebuild_sessions();
+        let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
+        // SESS-013 / PREF-004: drafts and bookmarks behind the prune gate.
+        if self.may_prune() {
+            self.composer.update(cx, |c, _| c.prune_drafts(&live));
+            let before = self.bookmarks.clone();
+            self.bookmarks.prune(&live);
+            if before != self.bookmarks {
+                self.save_bookmarks();
+            }
+            self.links_prune(&live, cx);
+        }
+        // The open session was deleted (or its host disconnected): close its chat (SESS-011, SSH-009).
+        if self.selected.as_ref().is_some_and(|s| !live.contains(s)) {
+            self.selected = None;
+            self.session_sub = None;
+            self.thread = SessionThread::new();
+            self.composer.update(cx, |c, cx| c.set_session(None, window, cx));
+        }
+        self.roster_on_sessions(cx);
+        self.push_task_sessions(cx);
+        self.usage_sync_targets(cx);
+        self.transfer_sessions_changed(cx);
+        if self.select_first && self.selected.is_none() {
+            let newest = self.sessions.iter().max_by(|a, b| {
+                let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
+                let kb = b.last_attached_at.as_deref().unwrap_or(&b.created_at);
+                ka.cmp(kb)
+            });
+            if let Some(first) = newest.map(|m| m.id.clone()) {
+                self.select_first = false;
+                self.select(first, window, cx);
+            }
+        }
+        if let Some(name) = self.select_name.clone() {
+            if let Some(sid) = self.sessions.iter().find(|m| m.name == name).map(|m| m.id.clone()) {
+                self.select_name = None;
+                self.select(sid, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
         // Opening a session closes the board and the switcher (SESS-004, NAV-009).
         self.chrome.switcher = None;
@@ -1057,7 +1085,7 @@ impl Workspace {
         self.session_sub = None;
         self.thread = SessionThread::new();
         let cwd = self.sessions.iter().find(|m| m.id == sid).map(|m| m.cwd.clone());
-        let bytes = self.client.bytes_received();
+        let bytes = self.client_for(&sid).map_or(0, |c| c.bytes_received());
         self.thread_view.update(cx, |tv, cx| {
             tv.clear(cx);
             tv.start_trace(&sid, bytes, cx);
@@ -1076,7 +1104,7 @@ impl Workspace {
         self.links_sync(cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
-        if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {
+        if let Some(agent) = self.sessions.iter().find(|m| m.id == sid && m.host.is_none()).and_then(|m| m.agent_id.clone()) {
             let (c, t, s4, root) = (self.client.clone(), self.tx.clone(), sid.clone(), cwd.clone());
             bg_spawn(cx, move || {
                 let Some(a) = c.list_agents().ok().and_then(|l| l.into_iter().find(|a| a.id == agent)) else { return };
@@ -1097,7 +1125,7 @@ impl Workspace {
 
     fn stop(&mut self, cx: &mut Context<Self>) {
         let Some(sid) = self.selected.clone() else { return };
-        let c = self.client.clone();
+        let Some(c) = self.client_or_status(&sid) else { return };
         bg_spawn(cx, move || {
             let _ = c.cancel(&sid);
         });
@@ -1110,7 +1138,8 @@ impl Workspace {
         let d = self.thread.resolve_elicitation(&request_id, &response);
         self.push_delta(d, cx);
         cx.notify();
-        let (c, t) = (self.client.clone(), self.tx.clone());
+        let Some(c) = self.client_or_status(&sid) else { return };
+        let t = self.tx.clone();
         bg_spawn(cx, move || {
             if let Err(e) = c.elicitation_response(&sid, &request_id, response) {
                 let _ = t.unbounded_send(Msg::Error(e.message));
@@ -1123,7 +1152,7 @@ impl Workspace {
         let d = self.thread.resolve_permission(&request_id, option.as_deref());
         self.push_delta(d, cx);
         cx.notify();
-        let c = self.client.clone();
+        let Some(c) = self.client_or_status(&sid) else { return };
         bg_spawn(cx, move || {
             let _ = c.permission_response(&sid, &request_id, option.as_deref());
         });
@@ -1249,7 +1278,7 @@ impl Workspace {
         let convs = self
             .selected
             .as_deref()
-            .and_then(|sid| self.client.list_conversations(sid).ok())
+            .and_then(|sid| self.client_for(sid)?.list_conversations(sid).ok())
             .unwrap_or_default()
             .into_iter()
             .map(|c| c.session_id)

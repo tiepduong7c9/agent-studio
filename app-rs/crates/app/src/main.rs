@@ -18,6 +18,7 @@ mod board;
 mod chrome;
 mod composer;
 mod hosts;
+mod hosts_ws;
 mod images;
 mod import;
 mod links;
@@ -28,6 +29,7 @@ mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
 mod quiet;
+mod remote_hosts;
 mod roster;
 mod signed_out;
 mod startup_error;
@@ -66,6 +68,10 @@ pub struct Startup {
     /// The engine folder in use (its bundled Claude binary signs in this
     /// machine's own login, D19).
     pub engine_dir: Option<std::path::PathBuf>,
+    /// P3-M2: the engine build that goes onto SSH hosts (the same as the local one).
+    pub remote: remote_hosts::RemoteSource,
+    /// `--allow-engine-restart` (the remote guard too).
+    pub allow_restart: bool,
 }
 
 fn connect(args: &[String]) -> Result<Startup> {
@@ -100,7 +106,8 @@ fn connect(args: &[String]) -> Result<Startup> {
         sb.info = Some(info);
         let connector = eng.connector(CTX);
         let engine_dir = Some(sb.engine_dir.clone());
-        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector, engine_dir });
+        let remote = remote_hosts::RemoteSource::Sandbox(sb.remote_kit());
+        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector, engine_dir, remote, allow_restart });
     }
     // The installed Electron app's engine by default (PLAN §2.8); never the repo's.
     let choice = choose_engine(&Overrides::from_env(), Platform::current(), |p| p.is_file(), engine::node_on_path)?;
@@ -115,6 +122,10 @@ fn connect(args: &[String]) -> Result<Startup> {
         demo: false,
         select_first,
         connector,
+        // The installed app's own engine package (`npm run engine` → dist-pack), the
+        // same build the Electron app installs on hosts (PLAN §2.8, P3-M2).
+        remote: remote_hosts::RemoteSource::Installed { tarball: choice.engine_dir.join("dist-pack").join("engine.tgz") },
+        allow_restart,
         engine_dir: Some(choice.engine_dir),
     })
 }
@@ -509,7 +520,8 @@ fn main() {
                 | "theme"
                 | "links"
                 | "transfer"
-                | "hosts")
+                | "hosts"
+                | "remote")
         ) {
             probe::run(cx);
         }

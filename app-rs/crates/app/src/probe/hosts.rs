@@ -1,11 +1,11 @@
-//! `AGENT_STUDIO_PROBE=hosts` (P3-M1): SSH hosts in the window against two
+//! `AGENT_STUDIO_PROBE=hosts` (P3-M1, updated for P3-M2): SSH hosts in the window against two
 //! throw-away local sshds (PLAN D28; crates/host/tests/support/sshd.rs) —
-//! the gear's Connect host…, the Connect dialog (fields, enablement,
+//! gear → Remote Hosts → Connect host…, the Connect dialog (fields, enablement,
 //! Connecting…, inline errors), ssh's questions as app dialogs through the
 //! app binary as askpass (the new host key with its fingerprint, a key
 //! passphrase typed wrong then right and remembered, a password prompt
-//! cancelled), the status bar item (connected → lost → connected again after
-//! the master is killed, Disconnect), a remote command's non-ASCII output,
+//! cancelled), the engine on the host (connected → the master killed →
+//! connected again, Disconnect from Remote Hosts), a remote command's non-ASCII output,
 //! a changed host key refused, the saved hosts file and the Electron import.
 //! Never the real `~/.ssh`, agent, known_hosts or Keychain (the sandbox's own
 //! config and a memory store). AGENT_STUDIO_PROBE_SHOTS=<dir> saves
@@ -20,7 +20,8 @@ use gpui::{px, App, AsyncApp, Entity};
 use host::ssh::ExecOpts;
 use sshd::{TestSshd, PASSPHRASE};
 use std::time::Duration;
-use studio_core::ssh::{ErrorKind, HostState, Prompt};
+use studio_core::remote::RemoteState;
+use studio_core::ssh::{ErrorKind, Prompt};
 
 impl P {
     fn connect_dlg(&self, cx: &App) -> Option<Entity<ConnectDialog>> {
@@ -52,15 +53,26 @@ impl P {
         });
     }
 
-    fn host_state(&self, cx: &App, id: &str) -> Option<HostState> {
-        self.ws.read(cx).hosts.status.get(id).map(|s| s.state)
+    fn host_state(&self, cx: &App, id: &str) -> Option<RemoteState> {
+        self.ws.read(cx).hosts.remotes.get(id).map(|s| s.state)
     }
 
+    /// SSH-001 / SSH-008: gear → Remote Hosts → Connect host… (P3-M2).
     async fn open_connect(&mut self, cx: &mut AsyncApp) {
-        let clicked = self.click_hit(cx, "gear", false).await;
-        self.check("gear clicked (real click)", clicked, "not painted");
-        self.check("SSH-001 gear → Connect host…", self.choose_menu(cx, "connect-host"), "no such item");
+        if !cx.update(|cx| self.ws.read(cx).hosts.dialog) {
+            let clicked = self.click_hit(cx, "gear", false).await;
+            self.check("gear clicked (real click)", clicked, "not painted");
+            self.check("SSH-008 gear → Remote Hosts", self.choose_menu(cx, "Remote Hosts"), "no such item");
+            self.until(cx, "SSH-008 the Remote Hosts dialog is open", |p, cx| p.ws.read(cx).hosts.dialog).await;
+        }
+        let clicked = self.click_hit(cx, "rh-connect", false).await;
+        self.check("SSH-001 Remote Hosts → Connect host… (real click)", clicked, "not painted");
         self.until(cx, "SSH-001 the Connect dialog is open", |p, cx| p.connect_dlg(cx).is_some()).await;
+    }
+
+    /// The row of host `id` in the Remote Hosts dialog.
+    pub(super) fn rh_row(&self, cx: &App, id: &str) -> Option<usize> {
+        self.ws.read(cx).remote_rows().iter().position(|r| r.id == id)
     }
 }
 
@@ -145,18 +157,19 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     // ── connected: dialog closed, status, saved, the first command ──────────
     let id = id1.clone();
     p.until(cx, "SSH-001 connected: the dialog closes", move |p, cx| {
-        p.connect_dlg(cx).is_none() && p.host_state(cx, &id) == Some(HostState::Connected)
+        p.connect_dlg(cx).is_none() && p.host_state(cx, &id) == Some(RemoteState::Connected)
     })
     .await;
-    let (id, home) = (id1.clone(), s1.dir.join("home").to_string_lossy().into_owned());
-    p.until(cx, "P3-M1 the first remote command's output ($HOME, uname) is shown", move |p, cx| {
-        p.ws.read(cx).hosts.status.get(&id).and_then(|s| s.info.clone()).is_some_and(|i| i.home == home && !i.system.is_empty())
+    let id = id1.clone();
+    let home = cx.update(|cx| p.ws.read(cx).hosts.remote.sandbox_home(&id1)).map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
+    p.until(cx, "P3-M2 the host's $HOME (the sandbox's temp remote home) and uname are shown", move |p, cx| {
+        p.ws.read(cx).hosts.remotes.get(&id).and_then(|s| s.info.clone()).is_some_and(|i| i.home == home && !i.system.is_empty())
     })
     .await;
     p.expect(cx, "SSH-001 toast 'Connected to …'", |p, cx| {
         p.ws.read(cx).chrome.toasts.iter().any(|t| t.text.starts_with("Connected to"))
     });
-    p.expect(cx, "P3-M1 the status bar item is painted", |p, cx| p.ws.read(cx).roster.hits.borrow().contains_key("host-item-0"));
+    p.expect(cx, "SSH-008 the status bar's hosts item is painted", |p, cx| p.ws.read(cx).roster.hits.borrow().contains_key("hosts-item"));
     let data = cx.update(|cx| p.ws.read(cx).import.data_dir.clone()).unwrap_or_default();
     let hosts_file = data.join(crate::hosts::HOSTS_FILE);
     let port = s1.port;
@@ -189,25 +202,32 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
 
     // ── the master dies: lost, then connected again without asking ──────────
     let pid = h.as_ref().and_then(|h| h.master_pid());
+    let gen = cx.update(|cx| p.ws.read(cx).hosts.remotes.get(&id1).map_or(0, |r| r.gen));
     if let Some(pid) = pid {
         let _ = std::process::Command::new("kill").args(["-9", &pid.to_string()]).status();
     }
     let t0 = std::time::Instant::now();
     let id = id1.clone();
-    p.until(cx, "SSH-003 after the master is killed the host is connected again (new master)", move |p, cx| {
-        p.host_state(cx, &id) == Some(HostState::Connected) && p.ws.read(cx).hosts.ssh.get(&id).and_then(|h| h.master_pid()) != pid
+    p.until(cx, "SSH-003/007 after the master is killed the host's engine is connected again (new master, new client)", move |p, cx| {
+        let ws = p.ws.read(cx);
+        ws.hosts.remotes.get(&id).is_some_and(|r| r.state == RemoteState::Connected && r.gen > gen)
+            && ws.hosts.ssh.get(&id).and_then(|h| h.master_pid()) != pid
     })
     .await;
     let took = t0.elapsed();
-    p.check("SSH-003 reconnect took under 5 s", took < Duration::from_secs(5), &format!("{took:?}"));
+    p.check("SSH-007 reconnect took under 5 s", took < Duration::from_secs(5), &format!("{took:?}"));
     p.expect(cx, "D27 the remembered passphrase answered (no dialog)", |p, cx| p.ask_dlg(cx).is_none());
 
-    // ── the status item's menu: Disconnect ──────────────────────────────────
-    p.click_hit(cx, "host-item-0", false).await;
-    p.expect(cx, "P3-M1 host menu: Disconnect", |p, cx| p.menu_labels_now(cx).iter().any(|l| l == "Disconnect"));
-    p.check("P3-M1 Disconnect", p.choose_menu(cx, "host-disconnect"), "");
+    // ── SSH-009 Disconnect from Remote Hosts ────────────────────────────────
     let id = id1.clone();
-    p.until(cx, "P3-M1 disconnected: the status item goes", move |p, cx| p.host_state(cx, &id).is_none()).await;
+    p.until(cx, "SSH-008 the host's row in Remote Hosts", move |p, cx| p.ws.read(cx).hosts.dialog && p.rh_row(cx, &id).is_some()).await;
+    let row = cx.update(|cx| p.rh_row(cx, &id1)).unwrap_or(0);
+    let clicked = p.click_hit(cx, &format!("rh-disconnect-{row}"), false).await;
+    p.check("SSH-009 Disconnect (real click)", clicked, "not painted");
+    let id = id1.clone();
+    p.until(cx, "SSH-009 disconnected: the host stays listed, off", move |p, cx| p.host_state(cx, &id) == Some(RemoteState::Off)).await;
+    let id = id1.clone();
+    p.until(cx, "SSH-009 …and its SSH master ends", move |p, cx| p.ws.read(cx).hosts.ssh.get(&id).is_none()).await;
 
     // ── SSH-002 a password prompt (cancelled) and inline errors ─────────────
     p.open_connect(cx).await;

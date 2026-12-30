@@ -188,19 +188,18 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.check("NAV-004 click the gear (real click)", clicked, "not painted");
     p.expect(
         cx,
-        "NAV-004 New Agent…, —, Skills, Characters, Ticket Patterns, Remote Hosts, (Connect host…, P3-M1), —, (re-import, —), About (no Tags, D21)",
+        "NAV-004 New Agent…, —, Skills, Characters, Ticket Patterns, Remote Hosts (enabled, P3-M2), —, (re-import, —), About (no Tags, D21)",
         |p, cx| {
             let got = p.menu_labels_now(cx);
             let mut want: Vec<String> =
                 gear_menu().iter().map(|e| if e.is_separator() { "—".into() } else { e.text().to_string() }).collect();
-            let hosts = want.iter().position(|l| l == "Remote Hosts").map_or(want.len(), |i| i + 1);
-            want.insert(hosts, "Connect host…".into());
             want.insert(want.len() - 1, "Re-import from Agent Studio (Electron)".into());
             want.insert(want.len() - 1, "—".into());
             let strip = |l: &str| l.trim_end_matches(" (disabled)").to_string();
             got.iter().map(|l| strip(l)).collect::<Vec<_>>() == want
         },
     );
+    p.expect(cx, "NAV-004 Remote Hosts is enabled (P3-M2)", |p, cx| p.menu_labels_now(cx).iter().any(|l| l == "Remote Hosts"));
     p.check("UI-006 About from the gear menu", p.choose_menu(cx, "About"), "");
     p.wait(cx, 100).await;
     p.expect(

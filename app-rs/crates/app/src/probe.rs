@@ -11,6 +11,7 @@ mod hosts;
 mod links;
 mod load;
 mod m5;
+mod remote;
 mod roster;
 mod stress;
 mod tasks;
@@ -174,6 +175,8 @@ pub fn run(cx: &mut App) {
             links::steps(&mut p, cx).await;
         } else if which == "hosts" {
             hosts::steps(&mut p, cx).await;
+        } else if which == "remote" {
+            remote::steps(&mut p, cx).await;
         } else if which == "transfer" {
             transfer::steps(&mut p, cx).await;
         } else if which == "m5" {

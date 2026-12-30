@@ -241,13 +241,42 @@ impl Sandbox {
         Ok(eng)
     }
 
-    // ── P3-M2: a "remote" engine behind the test sshd ──────────────────────
+    // ── P3-M2: a "remote" engine behind the test sshd ([`RemoteKit`]) ───────
 
+    pub fn remote_kit(&self) -> RemoteKit {
+        RemoteKit { root: self.root.clone(), engine_dir: self.engine_dir.clone(), node: self.node.clone() }
+    }
+
+    pub fn remote_tarball(&self) -> Result<PathBuf> {
+        self.remote_kit().remote_tarball()
+    }
+
+    pub fn remote_env(&self, remote_home: &Path) -> Vec<(String, String)> {
+        self.remote_kit().remote_env(remote_home)
+    }
+
+    pub fn make_remote_home(&self, name: &str) -> Result<PathBuf> {
+        self.remote_kit().make_remote_home(name)
+    }
+}
+
+/// What a test (or the app's `--sandbox` mode) needs to provision this
+/// sandbox's engine onto a "remote" behind a throw-away sshd: the tarball, a
+/// temp remote home per host and the environment every remote command runs
+/// with. Plain paths, so it can be cloned into background threads.
+#[derive(Clone, Debug)]
+pub struct RemoteKit {
+    pub root: PathBuf,
+    pub engine_dir: PathBuf,
+    pub node: PathBuf,
+}
+
+impl RemoteKit {
     /// An `engine.tgz` like `engine/scripts/pack.mjs` makes (dist, package.json,
     /// node_modules), from THIS sandbox's engine: the repo's `engine/dist`, the
     /// fake adapter, and a stand-in `@anthropic-ai/claude-agent-sdk` (version
     /// [`FAKE_SDK_VERSION`], only its package.json) so the native-binary script
-    /// runs its cache path ([`Sandbox::seed_remote_natives`]) without `npm pack`.
+    /// runs its cache path ([`RemoteKit::seed_remote_natives`]) without `npm pack`.
     /// Made once per sandbox.
     pub fn remote_tarball(&self) -> Result<PathBuf> {
         let out = self.root.join("engine-remote.tgz");
@@ -336,7 +365,9 @@ impl Sandbox {
         fs::set_permissions(dir.join("claude"), fs::Permissions::from_mode(0o755))?;
         Ok(())
     }
+}
 
+impl Sandbox {
     /// Stop every engine daemon on this sandbox's state dir (several builds may run).
     pub fn stop_all_daemons(&mut self) {
         let eng = self.local_engine(false);
@@ -408,6 +439,39 @@ impl Drop for Sandbox {
         }
         self.stop_daemon();
         self.stop_all_daemons();
+        self.remote_kit().stop_remote_daemons();
         let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+impl RemoteKit {
+    /// P3-M2: stop the "remote" engine daemons started inside this sandbox
+    /// (their state dirs are its temp remote homes, so `stop_all_daemons`
+    /// doesn't see them). By pid, only processes whose command line names an
+    /// install under this sandbox's folder.
+    pub fn stop_remote_daemons(&self) {
+        let root = self.root.display().to_string();
+        if !(root.starts_with("/tmp/") || root.starts_with("/private/tmp/")) {
+            return;
+        }
+        let Ok(procs) = crate::guard::list_processes() else { return };
+        let mine: Vec<u32> = procs
+            .iter()
+            .filter(|p| p.cmd.contains(&format!("{root}/")) && p.cmd.contains("/.agent-studio-server/"))
+            .map(|p| p.pid)
+            .collect();
+        for pid in &mine {
+            let _ = Command::new("kill").arg("-TERM").arg(pid.to_string()).status();
+        }
+        for pid in &mine {
+            for _ in 0..60 {
+                let alive = Command::new("kill").arg("-0").arg(pid.to_string()).output().is_ok_and(|o| o.status.success());
+                if !alive {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).stderr(std::process::Stdio::null()).status();
+        }
     }
 }

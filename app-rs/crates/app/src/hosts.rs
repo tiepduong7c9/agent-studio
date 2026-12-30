@@ -1,17 +1,18 @@
 //! P3-M1 (SSH-001…003, SSH-006 part; PLAN D25, D27): SSH hosts in the app.
 //!
-//! - **Connect host…** (gear menu; the Remote Hosts dialog comes in P3-M2):
+//! - **Connect host…** (the Remote Hosts dialog, `remote_hosts.rs`, P3-M2):
 //!   Electron's fields — Host (a name, an address or a `~/.ssh/config` alias),
 //!   Port, Username, Password, Private key — plus the saved hosts to pick from.
 //!   ssh resolves the fields (`ssh -G`), connects (`host::ssh`, one
-//!   ControlMaster per host), then runs one command (`$HOME`, `uname -sm`) and
-//!   reads its output: P3-M1 ends there (the engine on the host is P3-M2).
+//!   ControlMaster per host), then (P3-M2, SSH-003) installs / starts the
+//!   engine there and opens the tunnel (`host::remote`) — provisioning errors
+//!   show in the dialog, and a failed first connect is torn down.
 //! - **ssh's questions** (askpass → `host::ssh_auth::Broker` → here): a
 //!   password, a key passphrase, an unknown host key with its fingerprint (D27;
 //!   a changed key is refused by ssh and shown as an error). One dialog at a
 //!   time; others wait in order.
-//! - **Status**: an item per host in the status bar (connecting / connected /
-//!   lost) with Reconnect / Disconnect.
+//! - **Status**: the hosts' states live in `remote_hosts.rs` (the Hub): the
+//!   Remote Hosts dialog and one status bar item.
 //! - **Saved hosts** (`remote-hosts.json`, Electron's shape + `alias`): saved
 //!   after a successful connect; Electron's own list imported once and from the
 //!   gear's Re-import (D27), read-only, its encrypted passwords ignored.
@@ -20,22 +21,24 @@
 //! and no agent) or the Keychain (memory only).
 
 use crate::agents::{help, modal_shell, primary};
-use crate::workspace::{button, Msg, Workspace};
+use crate::remote_hosts::{RemoteCfg, RemoteConn, RemoteMsg};
+use crate::workspace::{button, Msg};
+use engine_client::Client;
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{div, prelude::*, px, rgb, AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Subscription, Window};
 use gpui_component::input::{Enter, Escape, IndentInline, Input, InputEvent, InputState, OutdentInline};
 use host::askpass;
+use host::remote::RemoteError;
 use host::secrets::{MemoryStore, SecretStore};
-use host::ssh::{ExecOpts, HostEvent, Ssh, SshSetup};
+use host::ssh::{HostEvent, Ssh, SshSetup};
 use host::ssh_auth::{Broker, UiAnswer, UiRequest};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
-use std::time::Duration;
-use studio_core::ssh::{self as logic, FormTarget, HostInfo, HostState, Prompt, SavedHost, SshError};
+use studio_core::remote::Step;
+use studio_core::ssh::{self as logic, FormTarget, HostInfo, Prompt, SavedHost, SshError};
 use ui::assets::icon;
-use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 use ui::theme::*;
 
 pub const HOSTS_FILE: &str = "remote-hosts.json";
@@ -46,22 +49,37 @@ const IMPORT_MARK: &str = "remote-hosts-import.json";
 pub enum HostsMsg {
     Event(String, HostEvent),
     Ask(UiRequest, Sender<UiAnswer>),
-    Done { req: u64, result: Result<Connected, SshError> },
+    /// A manual connect resolved its host (`id`, label): it is connecting.
+    Connecting {
+        req: u64,
+        id: String,
+        label: String,
+    },
+    /// A manual connect's provisioning step.
+    Step {
+        req: u64,
+        id: String,
+        step: Step,
+    },
+    /// A manual connect ended; `host` = (id, label) once it was resolved.
+    Done {
+        req: u64,
+        host: Option<(String, String)>,
+        result: Result<Connected, RemoteError>,
+    },
+    /// P3-M2: the Hub's keepers and engine clients.
+    Remote(RemoteMsg),
 }
 
 pub struct Connected {
     pub saved: SavedHost,
-    pub info: Option<HostInfo>,
+    pub info: HostInfo,
     /// Saving the password failed.
     pub note: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct Status {
-    pub state: HostState,
-    pub label: String,
-    pub info: Option<HostInfo>,
-    pub error: Option<SshError>,
+    /// The host's engine, over the tunnel.
+    pub client: Client,
+    /// The engine was installed by this connect.
+    pub uploaded: bool,
 }
 
 pub struct HostsCtl {
@@ -72,11 +90,18 @@ pub struct HostsCtl {
     pub setup_error: Option<String>,
     pub saved: Vec<SavedHost>,
     path: Option<PathBuf>,
-    pub status: BTreeMap<String, Status>,
+    /// P3-M2: each SSH host's engine connection (the Hub).
+    pub remotes: BTreeMap<String, RemoteConn>,
+    /// Which engine build goes onto hosts.
+    pub remote: Arc<RemoteCfg>,
+    /// The Remote Hosts dialog is open (SSH-008).
+    pub dialog: bool,
+    /// The Connect dialog edits this saved host (its id).
+    pub editing: Option<String>,
     pub connect: Option<(Entity<ConnectDialog>, Subscription)>,
     pub ask: Option<(Entity<AskDialog>, Subscription)>,
-    queue: VecDeque<(UiRequest, Sender<UiAnswer>)>,
-    next_req: u64,
+    pub(crate) queue: VecDeque<(UiRequest, Sender<UiAnswer>)>,
+    pub(crate) next_req: u64,
     /// The connect the dialog waits for.
     pub pending: Option<u64>,
     pub home: String,
@@ -96,7 +121,7 @@ fn sandbox_config(root: &Path) -> Option<PathBuf> {
 }
 
 impl HostsCtl {
-    pub fn new(data_dir: Option<&Path>, sandbox_root: Option<&Path>, tx: UnboundedSender<Msg>) -> HostsCtl {
+    pub fn new(data_dir: Option<&Path>, sandbox_root: Option<&Path>, remote: Arc<RemoteCfg>, tx: UnboundedSender<Msg>) -> HostsCtl {
         let control_dir = match data_dir {
             Some(d) => host::ssh::control_dir_for(d),
             None => PathBuf::from(format!("/tmp/agent-studio-rs-{}", std::process::id())),
@@ -172,7 +197,10 @@ impl HostsCtl {
             setup_error,
             saved,
             path,
-            status: BTreeMap::new(),
+            remotes: BTreeMap::new(),
+            remote,
+            dialog: false,
+            editing: None,
             connect: None,
             ask: None,
             queue: VecDeque::new(),
@@ -183,13 +211,13 @@ impl HostsCtl {
         }
     }
 
-    fn save(&self) {
+    pub(crate) fn save(&self) {
         if let Some(p) = &self.path {
             crate::roster::write_atomic(p, &logic::saved_hosts_json(&self.saved));
         }
     }
 
-    fn label_of(&self, id: &str) -> String {
+    pub(crate) fn label_of(&self, id: &str) -> String {
         self.saved.iter().find(|h| h.id() == id).map(|h| h.label()).unwrap_or_else(|| id.to_string())
     }
 
@@ -233,6 +261,8 @@ pub struct ConnectDialog {
     /// ssh's output under an error is shown.
     pub details: bool,
     pub error: Option<SshError>,
+    /// P3-M2: the engine step while connecting ("Installing Agent Studio on …").
+    pub progress: Option<String>,
     pub saved: Vec<SavedHost>,
     focus: FocusHandle,
     pub hits: Option<crate::roster::Hits>,
@@ -269,6 +299,7 @@ impl ConnectDialog {
             connecting: false,
             details: false,
             error: None,
+            progress: None,
             saved,
             focus: cx.focus_handle(),
             hits: None,
@@ -351,7 +382,7 @@ impl ConnectDialog {
     }
 }
 
-fn input_box(input: &Entity<InputState>, disabled: bool) -> gpui::Div {
+pub(crate) fn input_box(input: &Entity<InputState>, disabled: bool) -> gpui::Div {
     div()
         .px_2()
         .py_1()
@@ -468,6 +499,19 @@ impl Render for ConnectDialog {
             .child(help(
                 "Your ~/.ssh/config, ssh-agent and known_hosts are used as in a terminal. A new host's key is shown for you to confirm; a changed key is refused.",
             ));
+        if let (true, Some(p)) = (busy, &self.progress) {
+            d = d.child(
+                div()
+                    .id("ssh-progress")
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(12.))
+                    .text_color(rgb(ACCENT()))
+                    .child(icon("loader-circle", px(12.), rgb(ACCENT())))
+                    .child(p.clone()),
+            );
+        }
         if let Some(e) = &self.error {
             d = d.child(error_box(e, self.details));
             if e.detail.is_some() {
@@ -665,329 +709,6 @@ impl Render for AskDialog {
                 ),
         )
     }
-}
-
-// ── the workspace side ───────────────────────────────────────────────────────
-
-impl Workspace {
-    /// SSH-001: the gear's "Connect host…".
-    pub(crate) fn open_connect_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hosts.connect.is_some() {
-            return;
-        }
-        let saved = self.hosts.saved.clone();
-        let d = cx.new(|cx| ConnectDialog::new(saved, window, cx));
-        #[cfg(feature = "screenshot")]
-        d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
-        if let Some(e) = &self.hosts.setup_error {
-            let e = SshError::new(logic::ErrorKind::Other, e.clone());
-            d.update(cx, |d, _| d.error = Some(e));
-        }
-        let sub = cx.subscribe_in(&d, window, |this, _, ev: &ConnectEvent, window, cx| match ev {
-            ConnectEvent::Cancel => {
-                this.hosts.connect = None;
-                this.hosts.pending = None;
-                this.refocus(window, cx);
-                cx.notify();
-            }
-            ConnectEvent::Connect { form, password } => this.hosts_connect(form.clone(), password.clone(), cx),
-        });
-        self.hosts.connect = Some((d, sub));
-        cx.notify();
-    }
-
-    fn hosts_tx(&self) -> UnboundedSender<Msg> {
-        self.tx.clone()
-    }
-
-    /// Resolve → connect → run one command, in the background.
-    pub(crate) fn hosts_connect(&mut self, form: FormTarget, password: Option<String>, cx: &mut Context<Self>) {
-        self.hosts.next_req += 1;
-        let req = self.hosts.next_req;
-        self.hosts.pending = Some(req);
-        let (ssh, broker, tx, home) = (self.hosts.ssh.clone(), self.hosts.broker.clone(), self.hosts_tx(), self.hosts.home.clone());
-        crate::workspace::bg_spawn(cx, move || {
-            let result = (|| {
-                let resolved = ssh.resolve(&form)?;
-                let saved = logic::saved_from(&form, &resolved);
-                connect_saved(&ssh, &broker, &saved, &home, password)
-            })();
-            let _ = tx.unbounded_send(Msg::Hosts(HostsMsg::Done { req, result }));
-        });
-    }
-
-    /// A saved host again (the status item's Reconnect).
-    pub(crate) fn hosts_reconnect(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(saved) = self.hosts.saved.iter().find(|h| h.id() == id).cloned() else { return };
-        self.hosts.next_req += 1;
-        let req = self.hosts.next_req;
-        let (ssh, broker, tx, home) = (self.hosts.ssh.clone(), self.hosts.broker.clone(), self.hosts_tx(), self.hosts.home.clone());
-        crate::workspace::bg_spawn(cx, move || {
-            let result = connect_saved(&ssh, &broker, &saved, &home, None);
-            let _ = tx.unbounded_send(Msg::Hosts(HostsMsg::Done { req, result }));
-        });
-    }
-
-    pub(crate) fn hosts_disconnect(&mut self, id: &str, cx: &mut Context<Self>) {
-        let (ssh, id) = (self.hosts.ssh.clone(), id.to_string());
-        crate::workspace::bg_spawn(cx, move || ssh.disconnect(&id));
-    }
-
-    pub(crate) fn hosts_msg(&mut self, m: HostsMsg, window: &mut Window, cx: &mut Context<Self>) {
-        match m {
-            HostsMsg::Event(id, ev) => {
-                let label = self.hosts.label_of(&id);
-                match ev {
-                    HostEvent::Closed => {
-                        self.hosts.status.remove(&id);
-                    }
-                    ev => {
-                        let st = self.hosts.status.entry(id.clone()).or_insert(Status {
-                            state: HostState::Connecting,
-                            label,
-                            info: None,
-                            error: None,
-                        });
-                        match ev {
-                            HostEvent::Connecting => st.state = HostState::Connecting,
-                            HostEvent::Connected => {
-                                st.state = HostState::Connected;
-                                st.error = None;
-                            }
-                            HostEvent::Lost(e) => {
-                                // A first connect that failed isn't a host yet.
-                                if st.state == HostState::Connecting && st.info.is_none() && self.hosts.pending.is_some() {
-                                    self.hosts.status.remove(&id);
-                                } else {
-                                    st.state = HostState::Lost;
-                                    st.error = Some(e);
-                                }
-                            }
-                            HostEvent::Closed => {}
-                        }
-                    }
-                }
-            }
-            HostsMsg::Ask(req, answer) => {
-                self.hosts.queue.push_back((req, answer));
-                self.hosts_next_question(window, cx);
-            }
-            HostsMsg::Done { req, result } => {
-                let for_dialog = self.hosts.pending == Some(req);
-                if for_dialog {
-                    self.hosts.pending = None;
-                }
-                match result {
-                    Ok(c) => {
-                        let id = c.saved.id();
-                        let label = c.saved.label();
-                        logic::upsert_host(&mut self.hosts.saved, c.saved);
-                        self.hosts.save();
-                        let st = self.hosts.status.entry(id).or_insert(Status {
-                            state: HostState::Connected,
-                            label: label.clone(),
-                            info: None,
-                            error: None,
-                        });
-                        st.state = HostState::Connected;
-                        st.label = label.clone();
-                        st.error = None;
-                        st.info = c.info.clone();
-                        let what = c.info.as_ref().map(|i| format!(" ({})", i.system)).unwrap_or_default();
-                        let text = format!("Connected to {label}{what}");
-                        eprintln!("[ssh] {text}");
-                        self.hosts.last_note = Some(text.clone());
-                        if for_dialog {
-                            self.hosts.connect = None;
-                            self.refocus(window, cx);
-                        }
-                        self.chrome.toast(crate::chrome::ToastKind::Info, text, None, cx);
-                        if let Some(n) = c.note {
-                            self.chrome.toast(crate::chrome::ToastKind::Warn, format!("The password wasn't saved: {n}"), None, cx);
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("[ssh] connect failed: {}", e.message);
-                        self.hosts.last_note = Some(e.message.clone());
-                        match (&self.hosts.connect, for_dialog) {
-                            (Some((d, _)), true) => d.update(cx, |d, cx| {
-                                d.connecting = false;
-                                d.error = Some(e);
-                                // The fields were disabled: typing (or Escape) goes on in Host.
-                                d.host.update(cx, |s, cx| s.focus(window, cx));
-                                cx.notify();
-                            }),
-                            _ => self.chrome.toast(crate::chrome::ToastKind::Warn, e.message.clone(), e.detail.clone(), cx),
-                        }
-                    }
-                }
-            }
-        }
-        cx.notify();
-    }
-
-    fn hosts_next_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hosts.ask.is_some() {
-            return;
-        }
-        let Some((req, answer)) = self.hosts.queue.pop_front() else { return };
-        let d = cx.new(|cx| AskDialog::new(req, window, cx));
-        #[cfg(feature = "screenshot")]
-        d.update(cx, |d, _| d.hits = Some(self.roster.hits.clone()));
-        let sub = cx.subscribe_in(&d, window, move |this, _, ev: &AskEvent, window, cx| {
-            let AskEvent::Answer(a) = ev;
-            let _ = answer.send(a.clone());
-            this.hosts.ask = None;
-            this.hosts_next_question(window, cx);
-            if this.hosts.ask.is_none() {
-                this.refocus(window, cx);
-            }
-            cx.notify();
-        });
-        self.hosts.ask = Some((d, sub));
-        cx.notify();
-    }
-
-    /// The host dialogs, above every other one (the question above the Connect dialog).
-    pub(crate) fn render_hosts_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let view: AnyElement = match (&self.hosts.ask, &self.hosts.connect) {
-            (Some((d, _)), _) => d.clone().into_any_element(),
-            (None, Some((d, _))) => d.clone().into_any_element(),
-            _ => return None,
-        };
-        let asking = self.hosts.ask.is_some();
-        Some(
-            div()
-                .id("hosts-overlay")
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(gpui::rgba(0x0000_0066))
-                .occlude()
-                .on_mouse_down(
-                    gpui::MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        // A backdrop click closes the Connect dialog (not a question).
-                        if !asking {
-                            if let Some(d) = this.hosts.connect.as_ref().map(|(d, _)| d.clone()) {
-                                d.update(cx, |d, cx| d.cancel(cx));
-                            }
-                        }
-                    }),
-                )
-                .child(view)
-                .into_any_element(),
-        )
-    }
-
-    /// The status bar's host items.
-    pub(crate) fn render_host_items(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut out = Vec::new();
-        for (i, (id, st)) in self.hosts.status.iter().enumerate() {
-            let color = match st.state {
-                HostState::Connected => GREEN(),
-                HostState::Connecting => ORANGE(),
-                HostState::Lost => RED(),
-            };
-            let tip = match (&st.info, &st.error) {
-                (_, Some(e)) if st.state == HostState::Lost => format!("{} — {}", id, e.message),
-                (Some(info), _) => format!("{id} — {} · {}", info.system, info.home),
-                _ => id.clone(),
-            };
-            let id2 = id.clone();
-            out.push(
-                div()
-                    .id(("host-item", i))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .h_full()
-                    .px_2()
-                    .cursor_pointer()
-                    .hover(|d| d.bg(rgb(SURFACE())))
-                    .child(icon("server", px(12.), rgb(DIM())))
-                    .child(div().whitespace_nowrap().child(st.label.clone()))
-                    .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
-                    .child(div().text_color(rgb(FAINT())).child(logic::state_label(st.state)))
-                    .tooltip(move |_, cx| cx.new(|_| crate::chrome::Tip(tip.clone().into())).into())
-                    .children(self.roster.hit(format!("host-item-{i}")))
-                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
-                        let at = ev.position();
-                        this.open_ssh_host_menu(id2.clone(), gpui::point(at.x, at.y - px(110.)), window, cx)
-                    }))
-                    .into_any_element(),
-            );
-        }
-        out
-    }
-
-    pub(crate) fn open_ssh_host_menu(&mut self, id: String, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(st) = self.hosts.status.get(&id).cloned() else { return };
-        let mut items = Vec::new();
-        let head = match &st.info {
-            Some(i) => format!("{} · {}", id, i.system),
-            None => id.clone(),
-        };
-        items.push(MenuItem::action("host-info", head).enabled(false).icon("server"));
-        if let (HostState::Lost, Some(e)) = (st.state, &st.error) {
-            items.push(MenuItem::action("host-error", e.message.clone()).enabled(false));
-        }
-        items.push(MenuItem::Separator);
-        if st.state == HostState::Lost {
-            items.push(MenuItem::action("host-reconnect", "Reconnect").icon("refresh-cw"));
-        }
-        items.push(MenuItem::action("host-disconnect", "Disconnect").icon("unplug"));
-        self.chrome.menu = Some(OpenMenu::new(items, at, format!("host:{id}"), window, cx, move |this: &mut Self, _, ev, _, cx| {
-            this.chrome.menu = None;
-            if let MenuEvent::Chose(c) = ev {
-                match c.as_str() {
-                    "host-reconnect" => this.hosts_reconnect(&id, cx),
-                    "host-disconnect" => this.hosts_disconnect(&id, cx),
-                    _ => {}
-                }
-            }
-            cx.notify();
-        }));
-        cx.notify();
-    }
-
-    /// D27: Electron's saved hosts, from the startup import or the gear's Re-import.
-    pub(crate) fn hosts_import(&mut self, force: bool, cx: &mut Context<Self>) {
-        let (Some(data), Some(electron)) = (self.import.data_dir.clone(), self.import.electron.clone()) else { return };
-        if let Some(n) = self.hosts.import_electron(&electron, &data, force) {
-            eprintln!("[import] {n} SSH host(s) from Agent Studio (Electron)");
-            if force && n > 0 {
-                let text = format!("Imported {n} SSH host{} from Agent Studio (Electron)", if n == 1 { "" } else { "s" });
-                self.chrome.toast(crate::chrome::ToastKind::Info, text, None, cx);
-            }
-        }
-    }
-
-    /// Quit: every master ends.
-    pub(crate) fn hosts_shutdown(&self) {
-        self.hosts.ssh.shutdown();
-    }
-}
-
-/// Connect a saved host and run the first command.
-fn connect_saved(
-    ssh: &Arc<Ssh>,
-    broker: &Arc<Broker>,
-    saved: &SavedHost,
-    home: &str,
-    password: Option<String>,
-) -> Result<Connected, SshError> {
-    let target = saved.target(home);
-    broker.begin(&target.id, &target.label, password);
-    let r = ssh.connect(&target);
-    let note = broker.finish(&target.id, r.is_ok());
-    let h = r?;
-    let out = h.exec_sh(logic::INFO_COMMAND, &ExecOpts::timeout(Duration::from_secs(15)))?;
-    Ok(Connected { saved: saved.clone(), info: logic::parse_info(&out.stdout_text()), note })
 }
 
 #[cfg(test)]
