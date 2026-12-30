@@ -125,3 +125,29 @@ test('PLAN.md Phase 2 milestones cover the Phase 2 IDs', () => {
   const twice = [...new Set(all.filter((id, i) => all.indexOf(id) !== i))];
   assert.deepEqual(twice.filter((id) => !parts.has(id)), [], 'in two milestones without "(part"');
 });
+
+// PLAN.md Phase 3 milestones: the same rule for the Phase 3 IDs, and every
+// earlier-phase partial carried to Phase 3 (app-rs/docs/phase2-summary.md
+// "Carried to Phase 3", Phase 1's SESS-002 / SESS-012 remote parts) is named in
+// exactly one milestone's *Also* list.
+const P3_CARRIED = ['NAV-004', 'NAV-012', 'PREF-004', 'NOTIF-005', 'BOARD-002', 'BOARD-010', 'BOARD-012', 'ACCT-006', 'GIT-011', 'AGENT-009', 'AGENT-010', 'SESS-002', 'SESS-012'];
+
+test('PLAN.md Phase 3 milestones cover the Phase 3 IDs and the carried partials', () => {
+  const { plan, columns } = planMap();
+  const at = plan.indexOf('\n#### Phase 3 milestones');
+  assert.ok(at > 0, 'Phase 3 milestones section');
+  const section = plan.slice(at, plan.indexOf('\n### ', at + 1));
+  const heads = [...section.matchAll(/^\*\*P3-M(\d) — /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(heads, [1, 2, 3, 4, 5, 6], 'six milestones in order');
+  const lists = [...section.matchAll(/^- \*IDs:\*([\s\S]*?)(?=\n- \*|\n\n)/gm)].map((m) => m[1]);
+  const all = lists.flatMap((l) => [...new Set(expand(l))]);
+  const p3 = new Set(columns.P3);
+  assert.deepEqual([...new Set(all)].filter((id) => !p3.has(id)), [], 'not Phase 3 IDs');
+  assert.deepEqual([...p3].filter((id) => !all.includes(id)), [], 'in no milestone');
+  const parts = new Set(lists.flatMap((l) => [...l.matchAll(/\b([A-Z]+-\d{3}) \(part/g)].map((m) => m[1])));
+  const twice = [...new Set(all.filter((id, i) => all.indexOf(id) !== i))];
+  assert.deepEqual(twice.filter((id) => !parts.has(id)), [], 'in two milestones without "(part"');
+  const also = [...section.matchAll(/^- \*Also:\*([\s\S]*?)(?=\n- \*|\n\n)/gm)].flatMap((m) => [...new Set(expand(m[1]))]);
+  for (const id of P3_CARRIED) assert.equal(also.filter((x) => x === id).length, 1, `${id} carried once`);
+  assert.deepEqual(also.filter((id) => p3.has(id)), [], 'Phase 3 IDs belong in *IDs*, not *Also*');
+});

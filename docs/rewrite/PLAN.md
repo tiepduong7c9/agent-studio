@@ -219,10 +219,10 @@ Every phase ends with: ACCEPTANCE.md tests for its IDs passed on macOS arm64 + L
 | 0 | Foundations: crate split, CI, packaging skeleton, theme, prefs import | S (1.5 wk) | 1.5 wk |
 | 1 | Core chat daily-usable (local engine) | L (6–7 wk) | ~8 wk |
 | 2 | Roster, board, needs-you, agents & tasks, characters, accounts, notifications | L (5–6 wk) | ~14 wk |
-| 3 | SSH remotes | M (3 wk) | ~17 wk → **daily-driver point** |
-| 4 | Workspace: files, editors, branch in the status bar, skills, MCP panels (terminal and Source Control / Git Graph dropped, D18) | L (5–6 wk) | ~22 wk |
-| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~26 wk |
-| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~27 wk |
+| 3 | SSH remotes (6–7 wk by the milestone plan, planned 2026-12-30; was 3 wk) | L (6–7 wk) | ~20 wk → **daily-driver point** |
+| 4 | Workspace: files, editors, branch in the status bar, skills, MCP panels (terminal and Source Control / Git Graph dropped, D18) | L (5–6 wk) | ~25 wk |
+| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~29 wk |
+| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~30 wk |
 
 Order change vs. the brief: a short **Phase 0** pulls the cross-cutting groundwork (crate
 split, theme, prefs import, packaging, CI) out of Phase 1 so Phase 1 is pure chat work, and
@@ -574,25 +574,207 @@ other badges (captures, links). Export / import is last, as asked.
 Phase 1 partials not in Phase 2: SESS-002 / SESS-012 remote parts (Phase 3), CHAT-011 opening
 files, MEDIA-006 Open file, PERM-003 Open in tab, WIN-006 Maximize (Phase 4).
 
-### Phase 3 — SSH remotes (M, 3 weeks)
+### Phase 3 — SSH remotes (L, 6–7 weeks by the milestone plan below; first estimated M, 3 weeks)
 
 - **Goal:** everything from Phases 1–2 works for sessions on SSH hosts, with the same
   provisioning and reconnect behaviour.
 - **IDs:** SSH-001…SSH-012.
-- **Key work:** `ssh` crate on russh: key/agent/password auth, SFTP upload of `engine.tgz`,
-  Node discovery and native-binary scripts (verbatim from `ssh-provision.ts`),
-  `direct-streamlocal@openssh.com` forward to the remote socket (§4.11), one connection per
-  host, health checks + backoff, saved hosts + auto-reconnect, remote folder picker; the
-  `host::Provider` SSH impl (fs over SFTP, git/exec over channels) for later phases;
-  PREF-004's "all remembered hosts connected" prune guard.
-- **Risks:** russh streamlocal support and auth edge cases (encrypted keys, agent on Linux,
-  `~/.ssh/config` aliases — ssh2 in Electron ignores `~/.ssh/config` too, so parity does
-  not need it); host-key verification is absent today (SSH-002) — keep parity, list as a
-  follow-up.
-- **Exit:** IDs pass against agent-vm1 and a macOS host; a contract test runs the sandbox
-  daemon behind a local `sshd` in CI (Linux job) and drives connect/provision/reconnect.
+- **Key work:** an SSH layer (D25: the system OpenSSH client with one ControlMaster per host
+  is recommended; russh the alternative — §4.11), Node discovery and native-binary scripts
+  verbatim from `ssh-provision.ts`, the forward to the remote daemon socket, a multi-host
+  Hub (one connection per host, merged session list, per-host reconnect), saved hosts +
+  auto-reconnect, the Connect / Remote Hosts dialogs and the remote folder picker, a
+  `MediaProvider` and git / exec over SSH, and the Phase 2 items that waited for a second
+  host (board columns, pins, usage, transfer, the prune gate).
+- **Risks:** see the milestones; the biggest is the multi-host refactor of `workspace.rs`
+  (one `client` + `connector` + `engine_status` today).
+- **Exit:** IDs pass against a local test `sshd` (D28) in `cargo test` on macOS and in the
+  Linux CI job, and by hand against agent-vm1 (the user's Ubuntu host); `npm test` green;
+  a packaged `.app` the user runs against agent-vm1 for a day.
 - **→ Daily-driver point.** The user switches to the Rust app for chat/agents work; Electron
-  stays installed for files/editors/terminal until Phase 4–5.
+  stays installed for files/editors until Phase 4–5.
+
+#### Phase 3 milestones (planned 2026-12-30)
+
+Same conventions as Phase 2 (each milestone a branch on the previous one, `feat/app-rs-p3-m1`
+…, base `feat/app-rs-p2-m8`; pure logic in `studio_core` against shared fixtures from the TS
+code; engine contract tests in `engine_client`; window probes through `scripts/probes.sh`
+(D24): the area's probes while working, the full set once before reporting;
+`app-rs/docs/p3-mN-acceptance.md` with per-ID results). New for Phase 3: **every SSH test runs
+against a throw-away local `sshd`** (D28) — never the user's hosts, `~/.ssh`, agent or
+known_hosts. Sizes are working days for one developer with an agent.
+
+| Milestone | Scope | IDs | Size |
+|---|---|---|---|
+| P3-M1 | SSH transport, saved hosts, auth, host keys, Connect dialog, test sshd | 4 (2 part) | 6–7 d |
+| P3-M2 | Engine provisioning, tunnel, multi-host Hub, reconnect, Remote Hosts dialog | 7 (2 part) (+1) | 7–8 d |
+| P3-M3 | Remote sessions everywhere: board, pins, palette, new session, folder picker, agents, usage, relay, prune gate | 2 (+8) | 6–7 d |
+| P3-M4 | Remote files: images, file links, git info, repo links | 1 (+1) | 3–4 d |
+| P3-M5 | Transfer between hosts; "Remove Agent Studio from this host" (D29) | 0 (+2) | 3 d |
+| P3-M6 | Linux run, Linux launcher badge, exit checks | 0 (+1) | 3–4 d |
+
+Total ≈ 28–33 working days (~6–7 weeks), double the first estimate: the 3 weeks covered SSH-001…
+SSH-012 alone, while Phase 3 also takes the multi-host refactor of the app (Phases 1–2 were
+built around one connection), the 11 Phase 2 partials and 2 Phase 1 partials that waited for a
+second host, host-key checking (D27, new), and the Linux run both earlier phases left open.
+Without P3-M6 (if the user moves the Linux run, D30): 25–29 days. "(+N)" counts earlier
+phases' partials a milestone finishes; every carried item is named in exactly one milestone's
+*Also* (checked by `tests/unit/docs.test.mjs`, like the Phase 2 *IDs*).
+
+Order: transport first and alone (M1), because every later milestone needs it and it holds the
+one real technical choice (D25); then the engine on a host (M2), which is what makes a remote
+session exist at all; then everything that shows remote sessions (M3), then the remote file
+reads (M4); transfer last (M5) because it needs two working hosts. **Daily-driver point after
+M4** — M5 / M6 don't block daily use.
+
+**P3-M1 — SSH transport, saved hosts, auth, host keys** (6–7 d)
+- *IDs:* SSH-001, SSH-002, SSH-003 (part: one SSH connection per host, shared by everything
+  on it; the engine during connect is M2), SSH-006 (part: the saved-hosts store and the
+  Electron import; auto-reconnect on launch is M2).
+- *Scope (with D25 = OpenSSH):* `host::ssh` — one ControlMaster per host (`ssh -M -N -f`,
+  `ControlPath` in a short private runtime dir: macOS caps socket paths at 104 bytes; the app's
+  own `-o` options win over the user's `~/.ssh/config`: `ControlMaster`, `ControlPersist`,
+  `RemoteCommand none`, `RequestTTY no`, `ClearAllForwardings yes`, `ConnectTimeout 15`,
+  `ServerAliveInterval`); `exec` over the master (measured 10 ms per call) wrapped in
+  `sh -lc` with single-quoted arguments, byte caps (4 / 16 / 64 MB as Electron), a timeout, and
+  stdout / stderr kept as bytes until complete (no split UTF-8 — Electron bug 1 below);
+  `upload` by piping a file into `cat > <tmp> && mv`; the app binary as `SSH_ASKPASS`
+  (`SSH_ASKPASS_REQUIRE=force`, OpenSSH ≥ 8.4) talking to the running app over a private
+  socket, so password, key passphrase and "new host key" prompts are app dialogs;
+  error texts mapped from ssh's stderr (`studio_core::ssh`: auth failed, host unreachable,
+  timeout, host key changed, no streamlocal). Saved hosts (`remote-hosts.json` in the app's
+  data dir, Electron's shape + an optional `alias`), the Electron import (D27), passwords per
+  D27. Connect dialog (SSH-001) reached from the gear (the Remote Hosts dialog comes in M2:
+  until then "Connect host…" sits directly in the gear). Host keys (D27): OpenSSH's
+  known_hosts; an unknown key asks with its SHA256 fingerprint; a changed key refuses with
+  OpenSSH's warning and no override.
+- *Test harness:* `host/tests/support/sshd.rs` starts `/usr/sbin/sshd -D` (Linux:
+  `openssh-server`) unprivileged on 127.0.0.1 and a free port with a temp host key, temp
+  `authorized_keys`, `UsePAM no`, `StrictModes no`, `PerSourcePenalties no` (OpenSSH ≥ 9.8
+  would otherwise penalise the test's quick reconnects) and a `ForceCommand` wrapper that sets
+  `HOME` to a temp folder, so nothing touches the real home (tried on this Mac: works); the
+  client runs with `-F <temp config>`, `IdentityAgent none`, `IdentitiesOnly yes`, temp
+  `UserKnownHostsFile`, `GlobalKnownHostsFile /dev/null`. Tests: key, passphrase-protected
+  key (askpass), new / known / changed host key, exec caps and timeout, non-ASCII output and
+  paths, master death. Password login can't be tested here (an unprivileged sshd can't check
+  passwords); the askpass round trip is the same code as the passphrase, and the user checks a
+  password host by hand.
+- *Fixtures:* `ssh.json` from the TS code — `shellQuote`, the port rule ("anything
+  unparsable becomes 22"), `keyFor`, `expandRemote`, `joinPosix`, the folder-name rule of
+  SSH-010, the saved-host record and its import.
+- *Risks:* askpass on Linux without a display server (not our case: the app has a window);
+  users' `~/.ssh/config` doing surprising things (`Match exec`, `ProxyCommand` prompting) —
+  the error dialog shows ssh's own last stderr lines; Windows has no ControlMaster (Windows
+  stays on Electron, D6).
+- *Exit:* the harness tests pass on macOS and Linux CI; probe `ssh` (Connect dialog: fields,
+  enablement, Connecting…, inline errors, the host-key prompt and askpass dialog against the
+  test sshd).
+
+**P3-M2 — Engine provisioning, tunnel, multi-host Hub, reconnect** (7–8 d)
+- *IDs:* SSH-003 (part: the engine during connect; a failed first connect torn down),
+  SSH-004, SSH-005, SSH-006 (part: auto-reconnect on launch, lost hosts listed), SSH-007,
+  SSH-008, SSH-009.
+- *Also:* NAV-004 (the gear's Remote Hosts item, now enabled).
+- *Scope:* `engine_client::remote` — Node probe, `version` check, upload of the installed
+  Electron app's `engine.tgz` (the same file the local engine comes from, §2.8), unpack,
+  verify, the native-binary script and prune script **verbatim** from `ssh-provision.ts`,
+  `connect-info`, then the forward: `ssh -O forward -L <local.sock>:<remote socket>` with
+  `StreamLocalBindUnlink yes` gives a local Unix socket, so `engine_client::Client` stays as it
+  is (tried here: works, also with emoji / Vietnamese payloads; `ssh -W <socket>` works too).
+  The engine guard runs on the remote as well (`ps` over exec, `studio_core::engine_guard`), so
+  a dev build never retires the installed Electron's remote daemon. **Multi-host Hub:**
+  `workspace.rs` moves from one `client` / `connector` / `engine_status` to a map of host
+  connections (`local`, `ssh:<user@host>`), each with its own connector, status and reconnect
+  loop; the session list is the union with `host` on each item; every session-scoped call is
+  routed to the owning host; `Hosts` (transfer) is built from the map. Reconnect: when the
+  forward drops but the master is alive, Electron's backoff (10 tries); **when the master
+  itself died, the SSH connection is re-made inside the same loop** (Electron retries 10 times
+  on the dead ssh2 client first — bug 3 below); lost hosts retried in the background at 15 s,
+  30 s, 60 s, then every 120 s. Remote Hosts dialog (SSH-008), Disconnect / Forget (SSH-009),
+  reconnect-saved on launch, the banner per host.
+- *Tests:* contract test `remote_contract.rs`: the sandboxed daemon provisioned behind the test
+  sshd (the engine built by `npm run engine`; the natives cache pre-seeded with the sandbox's
+  fake `claude`, so no `npm pack` / network), connect → list → attach a session → kill the
+  forward → resync without gaps → kill the master → reconnect → kill the remote daemon →
+  reconnect; provisioning re-runs only for a new ENGINE_ID; prune keeps a folder still in
+  use; the remote guard refuses another build's daemon.
+- *Risks:* the `workspace.rs` refactor touches every Phase 1–2 feature — the full probe set
+  runs at the end and the load / stress budgets must not move; first provision over a slow
+  link (engine.tgz ~ MBs; show "Installing Agent Studio on <host>…" progress).
+- *Exit:* contract test green on macOS and Linux CI; probes `ssh` (Remote Hosts dialog,
+  statuses, Disconnect / Reconnect / Forget) and all existing probes unchanged.
+
+**P3-M3 — Remote sessions everywhere** (6–7 d)
+- *IDs:* SSH-010, SSH-011.
+- *Also:* BOARD-002 (live remote columns), BOARD-010 (Connect / Disconnect / Forget host),
+  BOARD-012 (an offline pin's host reconnects), NAV-012 (remote hosts' rows and the folder
+  picker), SESS-002 / SESS-012 (their remote parts: new session and resume on a host),
+  PREF-004 (every remembered host connected before pruning), ACCT-006 (remote hosts' own
+  logins in usage polling), and, not counted, ACCT-003's remote sign-in (the hidden PTY runs
+  `ssh -tt` over the master), AGENT-001 / AGENT-002's "Lives on" host and typed remote
+  folders, the studio relay over every host (STUDIO-001 "the local host only until Phase 3").
+- *Scope:* the remote folder picker (SSH-010; listing by one exec of `find -L <dir>
+  -mindepth 1 -maxdepth 1 -type d -print0` — NUL-separated, so any name survives — plus `mkdir`
+  and a `cd && pwd -P` resolve), remote session folders remembered across reconnects (SSH-011),
+  board columns / host actions / pins, the palette's host rows, agents on hosts.
+- *Risks:* each Phase 2 screen assumed one host; the probes get a second (fake) host from
+  a second sandboxed daemon behind the test sshd.
+- *Exit:* probes `board`, `roster`, `agents`, `accounts` grow remote checks; a new
+  `remote` probe (two hosts, one dropped and restored while the board is open).
+
+**P3-M4 — Remote files: images, file links, git info, repo links** (3–4 d)
+- *IDs:* SSH-012 (what Phase 3 uses of it: reads, git, the capped exec; the Explorer's
+  write / upload / download half comes with the Phase 4 file panels on the same calls).
+- *Also:* GIT-011 (remote hosts), and, not counted (✅ for local already), MEDIA-001…MEDIA-004
+  and CHAT-012 on SSH, GIT-012 / LINK-005 for remote sessions.
+- *Scope:* `host::media::SshFs` implementing `MediaProvider` (confine as `LocalFs`, `stat` +
+  capped `cat` over the master, 25 MB cap, the same placeholder reasons as Electron); file
+  links and gitignored checks over exec; `host::git` taking an exec function so the same
+  `git rev-parse` / `remote get-url` code serves both kinds of host. D26: https images.
+- *Exit:* the `media` and `links` probes with a remote session; contract tests for
+  `SshFs` (non-ASCII names, outside-root refusal, the size cap).
+
+**P3-M5 — Transfer between hosts, remove from a host** (3 d)
+- *Also:* AGENT-009 (importing onto an SSH host), AGENT-010 (Copy to host, enabled).
+- *Scope:* the Phase 2 transfer dialogs over the multi-host `Hosts` (nothing new in the
+  engine); D23 (1)'s disabled state removed. Optional (D29): "Remove Agent Studio from this
+  host…" in the Remote Hosts dialog and the board column's "…" menu.
+- *Exit:* `transfer_contract.rs` runs local → remote → local between two sandboxed daemons;
+  the `transfer` probe copies to the test host.
+
+**P3-M6 — Linux run and exit checks** (3–4 d; D30)
+- *Also:* NOTIF-005 (the Linux launcher badge: the `com.canonical.Unity.LauncherEntry`
+  signal sent with the `gdbus` command-line tool — no D-Bus crate).
+- *Scope:* build and run the app on Linux (x64 VM or arm64 AppImage like Electron's): window,
+  client-side decorations (D16 (2)), PTY sign-in, notifications, SSH to the test sshd and to
+  agent-vm1; the AppImage from `package-linux`; the open Phase 1–2 real-use checks the user can
+  do with the daily-driver build.
+- *Exit:* `app-rs/docs/phase3-summary.md` with per-ID status and the numbers (size, memory,
+  CPU per connected host).
+
+Electron bugs found while planning (the Rust app does it right; Electron fixes only if asked):
+1. `ssh-exec.ts` decodes each stdout / stderr chunk on its own (`d.toString()`), so a
+   multi-byte character split across chunks becomes two "�" (the provider's own `exec` already
+   avoids this for stdout, not for stderr).
+2. No timeout on remote commands: a hung `git` or `node` on the host hangs that call forever
+   (the sandbox-check timeout went with 70d10a2).
+3. After the SSH transport itself dies, `acp-ipc.ts` `reconnect` retries 10 times on
+   the dead ssh2 client (~55 s of backoff) before giving up; only then does the renderer's 15 s retry connect
+   afresh — about a minute before a host comes back after a network blip.
+4. Hosts are keyed `user@host` with the port ignored: two saved hosts differing only in port
+   overwrite each other (`remote-hosts.ts`, `ipc.ts`). The Rust app keeps the key (pins,
+   board columns and session `host` fields carry it) but stores the port with the host and
+   refuses a second host with the same key.
+5. Two connects to the same host at once (launch reconnect racing a manual Connect or the
+   background retry) both see "not connected" and open two ssh2 clients; the first leaks.
+6. Likely (not reproduced): with a passphrase-protected `~/.ssh/id_ed25519` and the key in the
+   agent, ssh2 fails parsing the default key ("no passphrase given") before trying the agent,
+   so such users can't connect without typing a key path.
+7. After `ready`, the ssh2 client keeps only the one-shot `error` listener from connect: a
+   second transport error has no listener, which in Node is an uncaught exception in main.
+- Not a bug, a note: the host sandbox check (bwrap / socat / userns probe, banner, How-to-fix)
+  that the brief for this plan mentions was removed from Electron in 70d10a2 together with the
+  command sandbox; there is nothing to port.
 
 ### Phase 4 — Workspace: files, editors, skills (L, 5–6 weeks; was 7–8 before D18)
 
@@ -796,13 +978,34 @@ Releases is enough). Alternative: cargo-bundle 0.12 (no updater).
 
 ### 4.11 SSH (Phase 3)
 
-[russh](https://github.com/Eugeny/russh) 0.67 (Apache-2.0) supports
-`channel_open_direct_streamlocal` (exactly what ENGINE-PROTOCOL §1.4 step 6 needs), password,
-keyboard-interactive, public key (incl. passphrase-protected keys and OpenSSH certificates) and
-ssh-agent (`SSH_AUTH_SOCK`); SFTP via russh-sftp 4.0. **Recommendation: russh** (parity with
-today's ssh2 behaviour, no dependency on a system `ssh` binary). Shelling out to OpenSSH
-(`ssh -L local.sock:remote.sock`, ControlMaster) would gain `~/.ssh/config` and known_hosts for
-free and is the fallback if russh misbehaves with a host.
+*First written 2026-12-26 (russh recommended). Re-checked 2026-12-30 with scratch experiments
+on this Mac (OpenSSH_9.9p2 client and an unprivileged `/usr/sbin/sshd` on 127.0.0.1); the
+recommendation changed to the system OpenSSH client — D25.*
+
+| | A. System OpenSSH (`ssh` + ControlMaster) | B. [russh](https://github.com/warp-tech/russh) 0.67.1 + russh-sftp 4.0 | C. libssh2 (`ssh2` crate 0.9.7) |
+|---|---|---|---|
+| `~/.ssh/config`, aliases, ProxyJump / ProxyCommand | ✅ all, as in the terminal | ◐ `russh-config` parses a subset and runs ProxyCommand; ProxyJump by hand (direct-tcpip) | ❌ none (`ssh2-config` is a separate parser) |
+| ssh-agent, FIDO keys, certificates, 1Password / Secretive agents (`IdentityAgent`) | ✅ | ◐ agent and certificates yes; `IdentityAgent` only if we parse it; no FIDO | ◐ agent yes, FIDO no |
+| known_hosts | ✅ the user's own (`~/.ssh/known_hosts`, hashed entries, `@cert-authority`, `@revoked`) | ✅ reads OpenSSH's file (tried: accepted a key OpenSSH wrote); we write new keys ourselves | ✅ OpenSSH format |
+| Unix-socket forward to the daemon | ✅ `-O forward -L local.sock:remote.sock` over the master, or `-W remote.sock` (both tried, UTF-8 payload round-trips) → `engine_client::Client` unchanged | ✅ `channel_open_direct_streamlocal` (tried) — the channel is async, so a socketpair bridge into our blocking client | ◐ not checked (no scratch build: C option ruled out on the other rows) |
+| Password / passphrase / new-host prompts | via `SSH_ASKPASS` = the app binary (OpenSSH ≥ 8.4 `SSH_ASKPASS_REQUIRE=force`) | in-process | in-process |
+| Runtime model | blocking processes — fits our std-thread crates | async: needs a tokio runtime in the app | blocking |
+| Binary size, dependencies | +0 MB, no crate | scratch client with tokio + russh-sftp: 5.7 MB release (≈ +5 MB); ~200 crates, all MIT / Apache / BSD-3 / ISC (no GPL), incl. the C library `aws-lc-sys` (or `ring`) — a C cross-compiler for the Linux arm64 build | +~1 MB plus OpenSSL on Linux; C build |
+| Windows later | ◐ Windows' OpenSSH has no ControlMaster (one process per channel instead) | ✅ | ✅ |
+| Maintenance | OpenSSH itself | active, one main maintainer, 0.x with breaking API changes between releases (e.g. `check_server_key` now takes a key-or-certificate) | binding updated less often than russh |
+| Speed | exec over the master 10 ms (measured) | in-process | in-process |
+
+The engine has no file calls (ENGINE-PROTOCOL §3), so remote file reads (images, git, the
+folder picker) go over SSH either way: with A as capped `exec` (`stat`, `cat`, `find -print0`,
+`git`), with B through SFTP. Electron's SFTP use is the engine upload (A: piped into `cat`) and
+file reads.
+
+**Recommendation: A**, with B as the fallback if A misbehaves somewhere (the transport sits
+behind one `host::ssh` interface so it can be swapped). A gives everything the user's terminal
+has (config, ProxyJump, agents, known_hosts) for no binary size and no new crate, keeps the
+engine client unchanged, and is the reference implementation; its costs are an askpass helper
+(~1 d), mapping ssh's stderr to messages, and no Windows ControlMaster (Windows stays on
+Electron, D6).
 
 ### Summary of recommendations
 
@@ -831,9 +1034,9 @@ free and is the fallback if russh misbehaves with a host.
 | Selectable text + virtual list + streaming is harder than it looks | M1 tackles it first, with a bench; bake-off decides library vs own (§4.4). |
 | Editor scope creep (Phase 4) | "VS Code-lite" scope, gpui-component editor, LSP explicitly post-parity. |
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
-| Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
+| Size estimate (~30 weeks) slips | Daily-driver point after P3-M4 (~19 weeks on the plan's original scale) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D22 on 2026-12-29, D23–D24 on 2026-12-30)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D22 on 2026-12-29, D23–D24 on 2026-12-30; D25–D30 open)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -861,6 +1064,12 @@ free and is the fallback if russh misbehaves with a host.
 | D22 | P2-M7 differences (`app-rs/docs/p2-m7-acceptance.md` "Differences"): (1) links are rescanned at most once a second while a turn streams (and once when it ends); (2) the Electron import merges ticket patterns (Electron's replace the same id, new ones are added) and captures (only for sessions the Rust app has none for); (3) patterns use the `fancy-regex` dialect, not JavaScript's; (4) the pattern kind is a PR / Ticket toggle, not a select; (5) browser detection stays Electron's (binaries on PATH, so macOS usually lists only "System default"); (6) git info is probed when the board opens (then every minute while it is open), not per mounted row. | Accept all six. | **Decided (2026-12-29): all six accepted** — (5) macOS app detection (`open -a`) was offered, not requested; it stays out unless asked for. |
 | D23 | P2-M8 differences (`app-rs/docs/p2-m8-acceptance.md` "Differences"): (1) Copy to host is disabled until Phase 3 ("Remote hosts come with Phase 3" on the menu items and Agent settings' button; Electron shows it enabled and refuses inside the dialog); (2) import's account picker has no "Add account…" (accounts are added from New agent / Agent settings); (3) the export time is relative ("exported 5m ago"), not the locale date and time (no time-zone crate); (4) the save dialog opens at the home folder (gpui's save dialog needs a folder; Electron's opens at the last folder used). The Team header's new "…" button needed no decision. | Accept all four. | **Decided (2026-12-30): all four accepted** — (1) until Phase 3 brings SSH; (2) easy to add if wanted. |
 | D24 | Window probes and the testing workflow (user, 2026-12-30): every probe opened a real app window that came to the front, and tasks ran all 14 probes several times per milestone, so the window kept popping up over the user's work. | Probe windows open without activating the app or taking focus and go behind every other window; inside the app a probe window counts as focused (simulated focus), so no check is weakened. One runner script; run only the area's probes while working and the full set once before reporting. | **Decided (2026-12-30)** — `app-rs/crates/app/src/quiet.rs` (probe builds only; the normal app is unchanged) and `host::quiet` (macOS `orderBack`); a notification click in a probe counts the activation request without performing it. `app-rs/scripts/probes.sh` runs given probes or `all` (+ `load`), one summary line each, reruns a failure once (FLAKY if it then passes), exits non-zero on failure, and on macOS fails a probe whose app ever became frontmost. README "Testing workflow"; §3 Phase 2 milestone conventions. |
+| D25 | Phase 3's SSH layer: (a) the system OpenSSH client with one ControlMaster per host, (b) russh (pure Rust, async, +~5 MB, ~200 permissive crates incl. a C crypto library), (c) libssh2 bindings. | **(a)** — the user's `~/.ssh/config`, ProxyJump, agents and known_hosts work as in the terminal, +0 MB, no new crate, the engine client stays unchanged (§4.11, both forwards tried). (b) stays the fallback behind the same interface. | **Open** (asked 2026-12-30). |
+| D26 | https chat images (D8 said revisit with the SSH crate): keep the system `curl`, or add a Rust TLS client (ureq + rustls)? | **Keep `curl`** if D25 = (a): no crypto crate arrives with SSH, so the reason to switch is gone. If D25 = (b), ureq + rustls on russh's `aws-lc-rs` adds ~1–2 MB — then switch. | **Open** (asked 2026-12-30). |
+| D27 | Saved hosts, passwords and host keys next to Electron. Electron keeps `remote-hosts.json` (host, port, user, key path, password encrypted with Electron's own keychain key) and checks **no** host keys. | Import Electron's hosts once at the first start and from the gear's "Re-import from Agent Studio (Electron)" (as D10), merging; passwords are **not** carried (Electron's key is Electron's) — the first connect asks, and a saved password goes to the macOS Keychain through the `security` tool (Linux: `secret-tool` when installed, else not saved). Host keys: OpenSSH's known_hosts (the user's, shared with the terminal); an unknown key asks with its fingerprint, a changed key refuses. This is new behaviour (Electron accepts any key). | **Open** (asked 2026-12-30). |
+| D28 | Testing SSH without real machines. | A throw-away unprivileged `sshd` on 127.0.0.1 per test (tried on this Mac: key login, exec, both socket forwards, a `ForceCommand` wrapper giving a temp HOME so `~/.agent-studio-server` lands in a temp folder); the Linux CI job installs `openssh-server`. Client always with a temp config / key / known_hosts and no agent; the natives cache pre-seeded with the fake `claude` (no `npm pack`, no network). Never the user's hosts, `~/.ssh` or agent. Password login and agent-vm1 are checked by the user by hand at the end. Not Docker, not an in-process russh server (it wouldn't test OpenSSH's behaviour). | **Open** (asked 2026-12-30). |
+| D29 | "Remove Agent Studio from this host" (offered in Phase 2, not decided). | **Yes, in P3-M5** (~0.5 d): in the Remote Hosts dialog and a board column's "…" menu; a confirmation; stops the host's daemons (`pkill -f .agent-studio-server/`) and deletes `~/.agent-studio-server`, then forgets the host. Agents and session history (`~/.agent-studio`) stay unless the user ticks "Also delete agents and session history on <host>". | **Open** (asked 2026-12-30). |
+| D30 | The Linux run (open since Phase 1) — inside Phase 3 as P3-M6, or later? | **P3-M6**, after the daily-driver point (M4) so it doesn't delay it; the Linux launcher badge comes with it through the `gdbus` tool (no D-Bus crate; D20 (5)). | **Open** (asked 2026-12-30). |
 
 ---
 
