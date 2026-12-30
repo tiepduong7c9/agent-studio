@@ -5,6 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+# The askpass helper the SSH tests hand to ssh (tests/ssh.rs).
+name = "ssh-askpass-helper"
+path = "src/bin/ssh_askpass_helper.rs"
+test = false
+doc = false
+
 [dependencies]
 # The Electron data import decodes and merges through studio_core's pure logic.
 studio_core = { path = "../core", default-features = false }
@@ -15,6 +22,9 @@ rusty-leveldb = "4.0"
 # (the integrated terminal is dropped, D18). Deps all MIT / Apache-2.0 (serial2: BSD-2-Clause OR Apache-2.0).
 portable-pty = "0.9.0"
 anyhow.workspace = true
+# P3-M1: the askpass helper's one-line JSON messages (already in the workspace).
+serde.workspace = true
+serde_json.workspace = true
 
 # NOTIF-005: the dock badge (NSDockTile). The same versions gpui's macOS
 # platform links (no new crate compiled); only the NSDockTile bindings are new.

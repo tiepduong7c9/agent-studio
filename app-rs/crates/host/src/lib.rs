@@ -4,6 +4,7 @@
 //! behind `studio-media://stream`), so an SSH provider (Phase 3) slots in
 //! next to [`media::LocalFs`]; [`media::fetch_https`] loads web images.
 
+pub mod askpass;
 pub mod awake;
 pub mod badge;
 pub mod electron_data;
@@ -14,3 +15,8 @@ pub mod motion;
 pub mod opener;
 pub mod pty;
 pub mod quiet;
+pub mod secrets;
+/// P3-M1: SSH through the system OpenSSH client (Unix only: no ControlMaster
+/// on Windows, which stays on Electron, D6).
+pub mod ssh;
+pub mod ssh_auth;

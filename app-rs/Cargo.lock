@@ -2646,6 +2646,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "portable-pty",
  "rusty-leveldb",
+ "serde",
  "serde_json",
  "studio_core",
 ]
