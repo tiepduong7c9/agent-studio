@@ -13,3 +13,4 @@ pub mod motion;
 
 pub mod opener;
 pub mod pty;
+pub mod quiet;

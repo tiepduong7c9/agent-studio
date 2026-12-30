@@ -265,6 +265,48 @@ AGENT_STUDIO_PROBE=load AGENT_STUDIO_DEMO=resume ./target/release/agent-studio-g
 `cargo build --features screenshot` first. A plain `cargo build` binary
 ignores `AGENT_STUDIO_PROBE` and just opens the window.
 
+### Testing workflow
+
+`scripts/probes.sh` builds the probe binary and runs the probes, one summary
+line each (logs in `target/probes/`):
+
+```bash
+scripts/probes.sh board links      # only these
+scripts/probes.sh all              # the 13 window probes
+scripts/probes.sh all load         # plus the release load probe
+scripts/probes.sh --no-build theme # reuse the last build
+```
+
+A failing probe is rerun once: `FLAKY` if it passes the second time (its first
+failures are printed), `FAIL` if not. The exit code is 1 when any probe failed.
+
+- While working, run only the probes for the area you changed.
+- Run the full set (`all load`) **once** before reporting.
+- After that, rerun only the probes that failed.
+
+**Probe windows stay out of the way** (PLAN D24, `crates/app/src/quiet.rs`):
+in a probe build with `AGENT_STUDIO_PROBE` set, the window opens without
+activating the app or taking the keyboard (`focus: false`, no
+`cx.activate`) and is sent behind every other window (`host::quiet`, macOS
+`orderBack`). A notification click (the theme probe) counts the activation
+request but doesn't perform it. Nothing the probes check needed the OS focus:
+
+- keys and clicks go straight into the window (`dispatch_keystroke` /
+  `dispatch_event`), and screenshots render off-screen (`render_to_image`);
+- focus-dependent behaviour ("seen = on screen + focused", D12's animation
+  pause, NOTIF-004's dismiss on focus) reads the window's focus through
+  `quiet::window_active`, which reports a probe window as focused (simulated
+  focus); the checks of the unfocused side set it as before with
+  `roster.probe_focus` / `roster_on_focus(false)`.
+
+Each probe logs `[probe] INFO window opened in the background (1 sent behind,
+app active: false)` and `[probe] INFO app active at the end: false`. On macOS
+the script also polls the frontmost app (`lsappinfo front`) once a second and
+fails a probe whose app ever came to the front (`TOOK FOCUS`). The normal app
+(no `screenshot` feature, or no `AGENT_STUDIO_PROBE`) opens in front and
+focused as before. On Linux `focus: false` is only a hint to the window
+manager.
+
 Every probe runs against the **real-shape demo seed** as well as the small
 demo: 24 extra sessions with long non-ASCII names and one big session
 ("Real-shape thread – tiếng Việt ⌘", ~1,000 rows from the fake adapter's

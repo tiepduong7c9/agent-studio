@@ -81,6 +81,8 @@ as `main`'s) and `cargo test --workspace` passed before any P2-M8 work.
 
 ## Differences from Electron (need a yes/no)
 
+*Accepted 2026-12-30 (PLAN §5 D23): 1, 2, 3 and 5.*
+
 1. **Copy to host is disabled until Phase 3** (menu items with "Remote hosts come with
    Phase 3"; Agent settings' button greyed with the same tooltip). Electron shows it enabled
    and refuses inside the dialog. *Recommend: accept* — it says up front why.

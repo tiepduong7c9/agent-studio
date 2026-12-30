@@ -60,7 +60,7 @@ impl Ticker {
 
     /// The idle face's frame now; ticking only while the window is active.
     fn idle(&self, window: &Window) -> studio_core::motion::Frame {
-        let on = window.is_window_active() && !self.reduced;
+        let on = crate::quiet::window_active(window) && !self.reduced;
         self.animate.set(on);
         if on {
             frame(Motion::Idle, self.t0.elapsed().as_millis() as u64)

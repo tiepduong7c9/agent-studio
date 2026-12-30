@@ -319,10 +319,11 @@ impl Workspace {
         let board = crate::board::Board::default();
         let links = crate::links::LinksCtl::load(data_dir.as_deref(), s.sandbox.is_some());
         let mut roster = crate::roster::Roster::new(data_dir);
-        roster.focused = window.is_window_active();
+        roster.focused = crate::quiet::window_active(window);
         #[cfg(feature = "screenshot")]
         thread_view.update(cx, |tv, _| tv.set_hits(roster.hits.clone()));
-        let activation = cx.observe_window_activation(window, |this, window, cx| this.roster_on_focus(window.is_window_active(), cx));
+        let activation =
+            cx.observe_window_activation(window, |this, window, cx| this.roster_on_focus(crate::quiet::window_active(window), cx));
         let bookmarks =
             bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| BookmarkStore::from_json(&s)).unwrap_or_default();
 

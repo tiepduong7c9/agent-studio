@@ -136,8 +136,11 @@ impl Workspace {
         eprintln!("[notify] clicked {tag}");
         let (tags, sid) = self.notify.outstanding.click(tag);
         self.take_down(tags, cx);
-        cx.activate(true);
-        window.activate_window();
+        // A probe window counts the request but stays behind the person's work.
+        if !crate::quiet::probe_window() {
+            cx.activate(true);
+            window.activate_window();
+        }
         self.notify.activations += 1;
         if let Some(sid) = sid.filter(|s| self.sessions.iter().any(|m| &m.id == s)) {
             self.select(sid, window, cx);

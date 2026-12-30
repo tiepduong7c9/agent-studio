@@ -18,10 +18,11 @@ anyhow.workspace = true
 
 # NOTIF-005: the dock badge (NSDockTile). The same versions gpui's macOS
 # platform links (no new crate compiled); only the NSDockTile bindings are new.
+# NSWindow / NSArray: the probes' window goes behind other apps (host::quiet).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSProcessInfo"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSProcessInfo", "NSArray"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder", "NSWindow"] }
 
 [dev-dependencies]
 serde_json.workspace = true

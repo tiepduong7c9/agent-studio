@@ -178,6 +178,10 @@ pub fn run(cx: &mut App) {
         } else {
             steps(&mut p, cx).await;
         }
+        // The window stayed behind the person's work (quiet.rs): say whether
+        // the app ever became the active one.
+        let active = cx.update(|_| host::quiet::app_is_active());
+        eprintln!("[probe] INFO app active at the end: {active}");
         eprintln!("[probe] {} passed, {} failed", p.passed, p.failed);
         let failed = p.failed;
         cx.update(|cx| p.ws.update(cx, |ws, _| ws.probe_shutdown()));

@@ -26,6 +26,7 @@ mod notifications;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
+mod quiet;
 mod roster;
 mod signed_out;
 mod startup_error;
@@ -421,6 +422,12 @@ fn main() {
         Ok(s) => s,
         Err(e) => {
             eprintln!("agent-studio-gpui: {e:#}");
+            // A probe has nobody to read the error window: fail at once.
+            if quiet::probe_window() {
+                eprintln!("[probe] FAIL startup: {e:#}");
+                eprintln!("[probe] 0 passed, 1 failed");
+                std::process::exit(1);
+            }
             show_startup_error(startup_error::screen_for(&e));
             std::process::exit(1);
         }
@@ -441,6 +448,9 @@ fn main() {
         // WIN-001: 1400×900 (within the screen), at least 800×500, not remembered.
         let bounds = Bounds::centered(None, size(px(1400.), px(900.)), cx);
         let mut startup = Some(startup);
+        // A window probe opens without activating the app and stays behind
+        // the person's work (quiet.rs); the app itself comes up focused.
+        let probe = quiet::probe_window();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -451,18 +461,28 @@ fn main() {
                     traffic_light_position: titlebar::traffic_lights(),
                 }),
                 window_min_size: Some(size(px(800.), px(500.))),
-                focus: true,
+                focus: !probe,
                 ..Default::default()
             },
             move |window, cx| {
                 let s = startup.take().expect("one window");
+                if probe {
+                    // The native window exists (ordered in, not key) by now.
+                    let moved = host::quiet::send_windows_back();
+                    eprintln!(
+                        "[probe] INFO window opened in the background ({moved} sent behind, app active: {})",
+                        host::quiet::app_is_active()
+                    );
+                }
                 let ws = cx.new(|cx| workspace::Workspace::new(s, window, cx));
                 // gpui-component's Root hosts its overlays (input context menu, popovers).
                 cx.new(|cx| gpui_component::Root::new(ws, window, cx))
             },
         )
         .detach_and_log_err(cx);
-        cx.activate(true);
+        if !probe {
+            cx.activate(true);
+        }
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
