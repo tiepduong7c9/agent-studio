@@ -153,6 +153,53 @@ impl TestSshd {
         self.dir.join("ssh_config")
     }
 
+    /// A `-F` file like [`Self::client_config`] but using the agent at `sock`
+    /// (a throw-away one, never the user's).
+    pub fn client_config_with_agent(&self, sock: &Path) -> PathBuf {
+        let p = self.dir.join("ssh_config_agent");
+        let text = std::fs::read_to_string(self.client_config())
+            .unwrap_or_default()
+            .replace("IdentityAgent none", &format!("IdentityAgent \"{}\"", sock.display()));
+        std::fs::write(&p, text).expect("agent ssh config");
+        p
+    }
+
+    /// Starts a throw-away `ssh-agent` on a socket in the temp dir and loads
+    /// the passphrase-protected key into it (its passphrase given by a tiny
+    /// askpass script). The agent ends when the returned child is killed.
+    pub fn agent_with_pass_key(&self) -> (Child, PathBuf) {
+        let sock = self.dir.join("agent.sock");
+        let child = Command::new("/usr/bin/ssh-agent")
+            .arg("-D")
+            .arg("-a")
+            .arg(&sock)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("ssh-agent");
+        let t0 = Instant::now();
+        while !sock.exists() {
+            assert!(t0.elapsed() < Duration::from_secs(5), "ssh-agent didn't start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let ask = self.dir.join("pass.sh");
+        std::fs::write(&ask, format!("#!/bin/sh\nprintf '%s\\n' '{PASSPHRASE}'\n")).unwrap();
+        std::fs::set_permissions(&ask, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+        let ok = Command::new("/usr/bin/ssh-add")
+            .arg(self.key("id_pass"))
+            .env("SSH_AUTH_SOCK", &sock)
+            .env("SSH_ASKPASS", &ask)
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        assert!(ok, "ssh-add of the passphrase key");
+        (child, sock)
+    }
+
     pub fn known_hosts(&self) -> PathBuf {
         self.dir.join("known_hosts")
     }

@@ -1751,17 +1751,17 @@ chat / composer → area 3.
 ## SSH remotes
 
 ### SSH-001 SSH connect dialog
-- **What:** "Connect to SSH Remote" has fields Host (placeholder server.example.com), Port (default 22; anything unparsable becomes 22), Username, Password ("Leave empty to use key / agent") and Private key ("~/.ssh/id_ed25519 (optional)"). Connect is enabled once Host and Username are filled. While connecting the button reads "Connecting…" and Cancel is disabled; errors show inline. On success the dialog closes and the host joins the known hosts, and its projects and sessions appear without picking a folder. It opens from Remote Hosts → "Connect host…" and from the sessions board.
+- **What:** "Connect to SSH Remote" has fields Host (placeholder server.example.com), Port (default 22; anything unparsable becomes 22), Username, Password ("Leave empty to use key / agent") and Private key ("~/.ssh/id_ed25519 (optional)"). Connect is enabled once Host and Username are filled. While connecting the button reads "Connecting…" and Cancel is disabled; errors show inline. On success the dialog closes and the host joins the known hosts, and its projects and sessions appear without picking a folder. It opens from Remote Hosts → "Connect host…" and from the sessions board. (Rust app, P3-M1: the system OpenSSH client (D25) — Host may be an `~/.ssh/config` alias and Username may stay empty (the config's User), Port starts empty (the config's port, else 22), the saved hosts are listed above the fields; until the Remote Hosts dialog (P3-M2) "Connect host…" sits in the gear.)
 - **Where:** `src/renderer/src/components/SshDialog.tsx`, `src/renderer/src/App.tsx`
 - **Uses:** `window.studio.connectSsh(opts)` → `project:connectSsh`
 
 ### SSH-002 SSH authentication
-- **What:** Connects with ssh2 using the password if given, a private key (the given path with `~` expanded, failing with "Cannot read private key: <path>"; otherwise `~/.ssh/id_ed25519` then `~/.ssh/id_rsa` if present), and the SSH agent from `SSH_AUTH_SOCK`. Keyboard-interactive is off and the connect timeout is 15 s. There is no host-key verification. After connecting it opens SFTP and finds the remote home directory.
+- **What:** Connects with ssh2 using the password if given, a private key (the given path with `~` expanded, failing with "Cannot read private key: <path>"; otherwise `~/.ssh/id_ed25519` then `~/.ssh/id_rsa` if present), and the SSH agent from `SSH_AUTH_SOCK`. Keyboard-interactive is off and the connect timeout is 15 s. There is no host-key verification. After connecting it opens SFTP and finds the remote home directory. (Rust app, P3-M1: the system `ssh` does the authentication — keys, agents incl. passphrase-protected keys loaded in the agent, `~/.ssh/config`; a password, key passphrase or new host key is asked in an app dialog through the app binary as SSH_ASKPASS, and may be remembered in the macOS Keychain (D27); host keys are checked against known_hosts: a new key is shown with its fingerprint to confirm, a changed key is refused. The first command reads `$HOME` and `uname -sm`.)
 - **Where:** `src/main/providers/ssh.ts` (`establishSshSession`, `loadPrivateKey`)
 - **Uses:** ssh2 `Client.connect`, SFTP `realpath('.')`
 
 ### SSH-003 One connection per host
-- **What:** Hosts are keyed "user@host". A connection stays open for the life of the host, whether or not any folder is open, and is shared by the engine tunnel, every remote workspace, terminals and git probes. Connecting to an already connected host reuses it. The host's engine is provisioned and started during connect, so provisioning errors appear in the connect dialog; a failed first connect is torn down so a retry starts clean.
+- **What:** Hosts are keyed "user@host". A connection stays open for the life of the host, whether or not any folder is open, and is shared by the engine tunnel, every remote workspace, terminals and git probes. Connecting to an already connected host reuses it. The host's engine is provisioned and started during connect, so provisioning errors appear in the connect dialog; a failed first connect is torn down so a retry starts clean. (Rust app, P3-M1: one OpenSSH ControlMaster per host; the key keeps "user@host" for port 22 and is "user@host:port" otherwise; two connects at once share one attempt; the engine during connect is P3-M2.)
 - **Where:** `src/main/ipc.ts` (`connectSshHost`, `disconnectHost`), `src/main/engine.ts` (`registerEngineTarget`)
 - **Uses:** `project:connectSsh`
 
@@ -1776,7 +1776,7 @@ chat / composer → area 3.
 - **Uses:** `ssh exec <node> ~/.agent-studio-server/<id>/dist/cli.js connect-info`; `openssh_forwardOutStreamLocal`
 
 ### SSH-006 Saved hosts and auto-reconnect on launch
-- **What:** A successful connect saves the host (host, port, username, key path) to `remote-hosts.json` in userData. The password is saved only when OS encryption (safeStorage) is available. On startup every saved host reconnects independently; hosts that fail still appear, marked "lost", with a Reconnect action. A password that can't be decrypted falls back to key or agent auth.
+- **What:** A successful connect saves the host (host, port, username, key path) to `remote-hosts.json` in userData. The password is saved only when OS encryption (safeStorage) is available. On startup every saved host reconnects independently; hosts that fail still appear, marked "lost", with a Reconnect action. A password that can't be decrypted falls back to key or agent auth. (Rust app, P3-M1: the app's own `remote-hosts.json` (Electron's shape + `alias`, no password); Electron's list is imported once and by the gear's Re-import, its encrypted passwords ignored (D27); auto-reconnect on launch is P3-M2.)
 - **Where:** `src/main/remote-hosts.ts`, `src/main/ipc.ts` (`ssh:reconnectSaved`), `src/renderer/src/App.tsx`
 - **Uses:** `window.studio.reconnectSavedHosts` → `ssh:reconnectSaved`
 

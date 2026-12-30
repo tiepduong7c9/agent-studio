@@ -669,6 +669,13 @@ M4** — M5 / M6 don't block daily use.
 - *Exit:* the harness tests pass on macOS and Linux CI; probe `ssh` (Connect dialog: fields,
   enablement, Connecting…, inline errors, the host-key prompt and askpass dialog against the
   test sshd).
+- **Done 2026-12-30** (`feat/app-rs-p3-m1`; `app-rs/docs/p3-m1-acceptance.md`): `studio_core::ssh`
+  (fixture `ssh.json`, 41 cases), `host::{ssh, askpass, ssh_auth, secrets}`,
+  `host/tests/ssh.rs` (10 tests against the throw-away sshd), the app's `hosts.rs` and probe
+  `hosts` (named so instead of `ssh`; 49 checks against two sshds). The master is the app's own
+  `ssh -M -N` child with `ControlPersist=no` (its exit is seen at once; a reconnect is tried
+  straight away and by the next command — < 1 s in the tests); mux commands never dial on their
+  own (`ProxyCommand=false`, `BatchMode=yes`). Linux CI: not run yet (P3-M6).
 
 **P3-M2 — Engine provisioning, tunnel, multi-host Hub, reconnect** (7–8 d)
 - *IDs:* SSH-003 (part: the engine during connect; a failed first connect torn down),

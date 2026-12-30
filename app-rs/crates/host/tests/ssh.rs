@@ -180,6 +180,23 @@ fn passphrase_key_through_askpass_then_remembered() {
 }
 
 #[test]
+fn passphrase_key_loaded_in_an_agent_asks_nothing() {
+    // Electron bug 6: with the key's path given *and* the key in the agent,
+    // ssh2 failed on the encrypted file. OpenSSH uses the agent's copy.
+    let Some(r) = rig(false) else { return };
+    r.sshd.trust();
+    let (mut agent, sock) = r.sshd.agent_with_pass_key();
+    let mut s = (*r.ssh.setup()).clone();
+    s.config_file = Some(r.sshd.client_config_with_agent(&sock));
+    r.ssh.set_setup(s);
+    let h = r.ssh.connect(&r.sshd.target(Some("id_pass"))).map(|h| h.exec_sh("echo agent", &ExecOpts::default()));
+    let _ = agent.kill();
+    let _ = agent.wait();
+    assert_eq!(h.unwrap().unwrap().stdout_text(), "agent\n");
+    assert!(r.asked().is_empty(), "no passphrase question: {:?}", r.asked());
+}
+
+#[test]
 fn password_prompt_reaches_the_app() {
     // An unprivileged sshd can't check a real password, so the test only
     // checks the question arrives as a password prompt and that cancelling
