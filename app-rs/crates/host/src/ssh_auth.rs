@@ -39,7 +39,10 @@ pub enum UiAnswer {
     Cancel,
     /// A host key or yes / no question: yes.
     Yes,
-    Text { value: String, remember: bool },
+    Text {
+        value: String,
+        remember: bool,
+    },
 }
 
 /// Asks the user (blocking until they answer).
@@ -56,6 +59,9 @@ struct Attempt {
     asked: HashMap<String, u32>,
     /// To save once connected.
     save: HashMap<String, String>,
+    /// The user cancelled a question: ssh's further ones (it asks for a
+    /// password up to three times) are refused without asking again.
+    cancelled: bool,
 }
 
 pub struct Broker {
@@ -76,7 +82,10 @@ impl Broker {
     /// Before a connect: the dialog's password (if typed).
     pub fn begin(&self, host: &str, label: &str, typed_password: Option<String>) {
         if let Ok(mut m) = self.attempts.lock() {
-            m.insert(host.to_string(), Attempt { label: label.into(), typed: typed_password.filter(|p| !p.is_empty()), ..Default::default() });
+            m.insert(
+                host.to_string(),
+                Attempt { label: label.into(), typed: typed_password.filter(|p| !p.is_empty()), ..Default::default() },
+            );
         }
     }
 
@@ -105,6 +114,9 @@ impl Broker {
         let (label, retry, auto) = {
             let mut m = self.attempts.lock().ok()?;
             let a = m.entry(req.host.clone()).or_insert_with(|| Attempt { label: req.host.clone(), ..Default::default() });
+            if a.cancelled {
+                return None;
+            }
             let key = account.clone().unwrap_or_else(|| format!("{prompt:?}").chars().take(40).collect());
             let n = a.asked.entry(key).or_insert(0);
             *n += 1;
@@ -144,7 +156,14 @@ impl Broker {
         let can_remember = self.store.is_some() && account.is_some();
         let ans = (self.ui)(UiRequest { host: req.host.clone(), label, prompt: prompt.clone(), retry, can_remember });
         match ans {
-            UiAnswer::Cancel => None,
+            UiAnswer::Cancel => {
+                if let Ok(mut m) = self.attempts.lock() {
+                    if let Some(a) = m.get_mut(&req.host) {
+                        a.cancelled = true;
+                    }
+                }
+                None
+            }
             UiAnswer::Yes => Some("yes".into()),
             UiAnswer::Text { value, remember } => {
                 if let (Some(acct), true) = (&account, remember && can_remember) {

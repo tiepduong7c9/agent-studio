@@ -20,7 +20,7 @@ use ui::menu::{MenuEvent, MenuItem, OpenMenu};
 fn later_dialog(label: &str) -> Option<&'static str> {
     match label {
         "Skills" => Some("Skills manager: Phase 4"),
-        "Remote Hosts" => Some("SSH hosts: Phase 3"),
+        "Remote Hosts" => Some("The hosts list comes with P3-M2; use Connect host… for now"),
         _ => None,
     }
 }
@@ -109,6 +109,11 @@ impl Workspace {
                 }
             })
             .collect();
+        // P3-M1 (PLAN Phase 3): "Connect host…" sits in the gear until the
+        // Remote Hosts dialog (P3-M2) has the button.
+        if let Some(i) = items.iter().position(|m| matches!(m, MenuItem::Action { label, .. } if label.as_ref() == "Remote Hosts")) {
+            items.insert(i + 1, MenuItem::action("connect-host", "Connect host…").icon("server"));
+        }
         // Rust-app addition (PLAN §2.4): re-copy the Electron app's data.
         let about = items.len() - 1;
         items.insert(about, MenuItem::action("reimport", "Re-import from Agent Studio (Electron)").icon("refresh-cw"));
@@ -130,7 +135,12 @@ impl Workspace {
             "Characters" => self.open_characters(None, window, cx),
             "Ticket Patterns" => self.open_patterns(window, cx),
             "About" => self.open_about(cx),
-            "reimport" => self.electron_check(true, cx),
+            "reimport" => {
+                self.electron_check(true, cx);
+                // D27: the SSH hosts too.
+                self.hosts_import(true, cx);
+            }
+            "connect-host" => self.open_connect_dialog(window, cx),
             _ => {}
         }
     }

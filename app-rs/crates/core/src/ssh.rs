@@ -476,14 +476,22 @@ pub struct HostKeyPrompt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Prompt {
     /// "user@host's password:".
-    Password { who: String },
+    Password {
+        who: String,
+    },
     /// "Enter passphrase for key '<path>':" (ssh may cut a long path).
-    Passphrase { key: String },
+    Passphrase {
+        key: String,
+    },
     HostKey(HostKeyPrompt),
     /// A yes / no question (an agent's confirm, SSH_ASKPASS_PROMPT=confirm).
-    Confirm { text: String },
+    Confirm {
+        text: String,
+    },
     /// Anything else (a PIN, a one-time code): asked as a secret.
-    Other { text: String },
+    Other {
+        text: String,
+    },
 }
 
 impl Prompt {
@@ -569,7 +577,8 @@ pub fn host_key_view(p: &HostKeyPrompt, label: &str) -> HostKeyView {
     let name = if p.host.is_empty() { label.to_string() } else { p.host.clone() };
     let mut lines = vec![
         format!("This computer hasn't connected to {name} before, so its identity can't be checked yet."),
-        "Connect only if this fingerprint matches the host's key (ask its administrator, or run `ssh-keygen -lf` on the host's key file).".into(),
+        "Connect only if this fingerprint matches the host's key (ask its administrator, or run `ssh-keygen -lf` on the host's key file)."
+            .into(),
     ];
     if !p.other_names.is_empty() {
         lines.push(format!("The same key is already trusted for: {}.", p.other_names.join(", ")));
@@ -740,7 +749,9 @@ pub fn error_from_stderr(stderr: &str, label: &str) -> SshError {
     if s.contains("Too many authentication failures") {
         return mk(
             ErrorKind::AuthFailed,
-            format!("Authentication failed for {label}: too many keys were tried (set a Private key, or IdentitiesOnly in your ssh config)."),
+            format!(
+                "Authentication failed for {label}: too many keys were tried (set a Private key, or IdentitiesOnly in your ssh config)."
+            ),
         );
     }
     if let Some(i) = s.find("Permission denied (") {
@@ -769,7 +780,7 @@ pub fn error_from_stderr(stderr: &str, label: &str) -> SshError {
     if s.contains("Connection closed by") || s.contains("Connection reset by") || s.contains("kex_exchange_identification") {
         return mk(ErrorKind::Unreachable, format!("{label} closed the connection."));
     }
-    let last = s.lines().map(str::trim).filter(|l| !noise(l)).last().unwrap_or("").to_string();
+    let last = s.lines().map(str::trim).rfind(|l| !noise(l)).unwrap_or("").to_string();
     if last.is_empty() {
         return mk(ErrorKind::Other, format!("Couldn't connect to {label}."));
     }
@@ -854,7 +865,7 @@ pub fn parse_security_password(out: &str) -> Option<String> {
     let line = out.lines().find_map(|l| l.trim_start().strip_prefix("password:"))?.trim();
     if let Some(hex) = line.strip_prefix("0x") {
         let hex: String = hex.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
-        if hex.len() % 2 != 0 {
+        if !hex.len().is_multiple_of(2) {
             return None;
         }
         let bytes: Option<Vec<u8>> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).ok()).collect();
@@ -934,7 +945,10 @@ mod tests {
         assert!(connect_enabled("vm", false));
         assert!(!connect_enabled("vm", true));
         let f = form_target(" me@box.local ", "", "", " ~/.ssh/id ").unwrap();
-        assert_eq!(f, FormTarget { destination: "box.local".into(), user: Some("me".into()), port: None, key_path: Some("~/.ssh/id".into()) });
+        assert_eq!(
+            f,
+            FormTarget { destination: "box.local".into(), user: Some("me".into()), port: None, key_path: Some("~/.ssh/id".into()) }
+        );
         assert_eq!(form_target("vm", "abc", "tiep", "").unwrap().port, Some(22));
         assert!(form_target("a b", "", "", "").is_err());
         assert!(form_target("-oProxyCommand=x", "", "", "").is_err(), "no option injection through Host");
@@ -969,15 +983,20 @@ mod tests {
         assert!(v.lines[2].contains("[127.0.0.1]:42211"));
         assert_eq!(classify_prompt("tiep@10.0.0.5's password: ", false), Prompt::Password { who: "tiep@10.0.0.5".into() });
         assert_eq!(classify_prompt("người@máy's password: ", false), Prompt::Password { who: "người@máy".into() });
-        assert_eq!(classify_prompt("Enter passphrase for key '/Users/a/.ssh/id_ed25519': ", false), Prompt::Passphrase {
-            key: "/Users/a/.ssh/id_ed25519".into()
-        });
+        assert_eq!(
+            classify_prompt("Enter passphrase for key '/Users/a/.ssh/id_ed25519': ", false),
+            Prompt::Passphrase { key: "/Users/a/.ssh/id_ed25519".into() }
+        );
         // ssh cuts a long prompt: no closing quote.
-        assert_eq!(classify_prompt("Enter passphrase for key '/Users/a/very/long/pa", false), Prompt::Passphrase {
-            key: "/Users/a/very/long/pa".into()
-        });
+        assert_eq!(
+            classify_prompt("Enter passphrase for key '/Users/a/very/long/pa", false),
+            Prompt::Passphrase { key: "/Users/a/very/long/pa".into() }
+        );
         assert_eq!(classify_prompt("Allow use of key x?", true), Prompt::Confirm { text: "Allow use of key x?".into() });
-        assert_eq!(classify_prompt("Enter PIN for ED25519-SK key: ", false), Prompt::Other { text: "Enter PIN for ED25519-SK key:".into() });
+        assert_eq!(
+            classify_prompt("Enter PIN for ED25519-SK key: ", false),
+            Prompt::Other { text: "Enter PIN for ED25519-SK key:".into() }
+        );
         let pw = Prompt::Password { who: "u@h".into() };
         assert_eq!(secret_account(&pw, "u@h:2222").as_deref(), Some("password u@h:2222"));
         let v = prompt_view(&pw, "h", true, true);
@@ -1008,7 +1027,10 @@ mod tests {
 
     #[test]
     fn info() {
-        assert_eq!(parse_info("Welcome!\n\n/home/tiep\nLinux x86_64\n"), Some(HostInfo { home: "/home/tiep".into(), system: "Linux x86_64".into() }));
+        assert_eq!(
+            parse_info("Welcome!\n\n/home/tiep\nLinux x86_64\n"),
+            Some(HostInfo { home: "/home/tiep".into(), system: "Linux x86_64".into() })
+        );
         assert_eq!(parse_info("nothing"), None);
     }
 
@@ -1022,10 +1044,7 @@ mod tests {
             r#"add-generic-password -U -a "password u@h" -s "Agent Studio SSH" -l "Agent Studio SSH" -w "pw" "/tmp/k.keychain-db""#
         );
         assert_eq!(parse_security_password("keychain: \"x\"\npassword: \"plain-pw\"\n").as_deref(), Some("plain-pw"));
-        assert_eq!(
-            parse_security_password("password: 0x70206122737320E29C93  \"p a\"ss \\342\\234\\223\"").as_deref(),
-            Some("p a\"ss ✓")
-        );
+        assert_eq!(parse_security_password("password: 0x70206122737320E29C93  \"p a\"ss \\342\\234\\223\"").as_deref(), Some("p a\"ss ✓"));
         assert_eq!(parse_security_password("password: \"he said \"hi\"\"").as_deref(), Some("he said \"hi\""));
         assert_eq!(parse_security_password("nothing"), None);
     }

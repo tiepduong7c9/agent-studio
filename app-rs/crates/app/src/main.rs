@@ -17,6 +17,7 @@ mod bench;
 mod board;
 mod chrome;
 mod composer;
+mod hosts;
 mod images;
 mod import;
 mod links;
@@ -397,6 +398,12 @@ fn show_startup_error(screen: studio_core::engine_guard::Screen) {
 }
 
 fn main() {
+    // P3-M1: started by ssh as its askpass helper (SSH_ASKPASS = this binary,
+    // the app's socket in the environment): ask the running app, print the
+    // answer, exit — before any window, log file or engine.
+    if host::askpass::is_askpass_invocation() {
+        std::process::exit(host::askpass::client_main());
+    }
     let t0 = Instant::now();
     #[cfg(unix)]
     log_to_file_when_bundled();
@@ -501,7 +508,8 @@ fn main() {
                 | "accounts"
                 | "theme"
                 | "links"
-                | "transfer")
+                | "transfer"
+                | "hosts")
         ) {
             probe::run(cx);
         }

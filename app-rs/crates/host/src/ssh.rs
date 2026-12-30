@@ -372,7 +372,10 @@ impl Ssh {
         let Ok(rd) = std::fs::read_dir(&setup.control_dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
-            if is_socket(&p) {
+            // Only masters' sockets (16 hex digits), not the askpass socket.
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            if n.len() == 16 && n.chars().all(|c| c.is_ascii_hexdigit()) && is_socket(&p) {
                 stop_master(&setup, &p, None);
             }
         }
@@ -385,7 +388,14 @@ fn poisoned() -> SshError {
 
 /// `ssh -O exit` on a socket (2 s at most), then the pid if given, then the file.
 fn stop_master(setup: &SshSetup, socket: &Path, pid: Option<u32>) {
-    let t = Target { id: String::new(), label: String::new(), destination: "agent-studio-master".into(), user: None, port: None, identity: None };
+    let t = Target {
+        id: String::new(),
+        label: String::new(),
+        destination: "agent-studio-master".into(),
+        user: None,
+        port: None,
+        identity: None,
+    };
     let mut c = setup.command(&logic::control_args(&t, &setup.base(socket), "exit"));
     let _ = run_capped(&mut c, None, Duration::from_secs(2), 64 * 1024);
     if let Some(pid) = pid {
@@ -659,7 +669,8 @@ impl Host {
     /// broken upload never leaves half a file under the real name).
     pub fn upload(self: &Arc<Self>, data: Vec<u8>, remote_path: &str, timeout: Duration) -> Result<(), SshError> {
         let tmp = format!("{remote_path}.part-{}", std::process::id());
-        let cmd = format!("cat > {q_tmp} && mv -f {q_tmp} {q_dst}", q_tmp = logic::shell_quote(&tmp), q_dst = logic::shell_quote(remote_path));
+        let cmd =
+            format!("cat > {q_tmp} && mv -f {q_tmp} {q_dst}", q_tmp = logic::shell_quote(&tmp), q_dst = logic::shell_quote(remote_path));
         let o = ExecOpts { timeout, max_bytes: 64 * 1024, stdin: Some(Arc::new(data)) };
         let out = self.exec_sh(&cmd, &o)?;
         if out.success() {

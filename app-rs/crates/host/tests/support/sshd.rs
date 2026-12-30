@@ -80,11 +80,7 @@ impl TestSshd {
         keygen(&dir.join("id_plain"), "");
         keygen(&dir.join("id_pass"), PASSPHRASE);
         keygen(&dir.join("id_other"), "");
-        let auth = format!(
-            "{}{}",
-            std::fs::read_to_string(dir.join("id_plain.pub"))?,
-            std::fs::read_to_string(dir.join("id_pass.pub"))?
-        );
+        let auth = format!("{}{}", std::fs::read_to_string(dir.join("id_plain.pub"))?, std::fs::read_to_string(dir.join("id_pass.pub"))?);
         std::fs::write(dir.join("authorized_keys"), auth)?;
         let wrap = dir.join("wrap.sh");
         std::fs::write(
@@ -96,8 +92,7 @@ impl TestSshd {
         )?;
         std::fs::set_permissions(&wrap, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
         let fp_out = Command::new("/usr/bin/ssh-keygen").arg("-lf").arg(dir.join("host_key.pub")).output()?;
-        let fingerprint =
-            String::from_utf8_lossy(&fp_out.stdout).split_whitespace().nth(1).unwrap_or_default().to_string();
+        let fingerprint = String::from_utf8_lossy(&fp_out.stdout).split_whitespace().nth(1).unwrap_or_default().to_string();
         let user = whoami();
         let mut last_err = None;
         for _ in 0..5 {
@@ -112,7 +107,15 @@ impl TestSshd {
                 ),
             )?;
             let log = std::fs::File::create(dir.join("sshd.log"))?;
-            let mut child = Command::new(SSHD).arg("-D").arg("-e").arg("-f").arg(&cfg).stdin(Stdio::null()).stdout(Stdio::null()).stderr(log).spawn()?;
+            let mut child = Command::new(SSHD)
+                .arg("-D")
+                .arg("-e")
+                .arg("-f")
+                .arg(&cfg)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(log)
+                .spawn()?;
             let t0 = Instant::now();
             loop {
                 if TcpStream::connect(("127.0.0.1", port)).is_ok() {

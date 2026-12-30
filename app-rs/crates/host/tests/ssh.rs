@@ -56,8 +56,20 @@ fn rig(password_auth: bool) -> Option<Rig> {
     setup.env = server.env(Path::new(env!("CARGO_BIN_EXE_ssh-askpass-helper")));
     ssh.set_setup(setup);
     let events = Arc::new(Mutex::new(Vec::new()));
-    let ev = events.clone();
-    ssh.set_listener(Arc::new(move |id: &str, e: &HostEvent| ev.lock().unwrap().push((id.to_string(), e.clone()))));
+    let (ev, b) = (events.clone(), broker.clone());
+    // As the app does: an attempt's questions end with it.
+    ssh.set_listener(Arc::new(move |id: &str, e: &HostEvent| {
+        match e {
+            HostEvent::Connected => {
+                b.finish(id, true);
+            }
+            HostEvent::Lost(_) | HostEvent::Closed => {
+                b.finish(id, false);
+            }
+            HostEvent::Connecting => {}
+        }
+        ev.lock().unwrap().push((id.to_string(), e.clone()))
+    }));
     Some(Rig { ssh, store, asked, answers, events, broker, _server: server, sshd })
 }
 
@@ -90,7 +102,8 @@ fn key_login_exec_and_non_ascii_split_across_reads() {
     let out = h.exec_sh(&format!("mkdir -p {q} && cd {q} && pwd"), &ExecOpts::default()).unwrap();
     assert_eq!(out.stdout_text().trim_end(), format!("{}/{dir}", r.sshd.dir.join("home").display()));
     // The first command after connect (home + system).
-    let info = studio_core::ssh::parse_info(&h.exec_sh(studio_core::ssh::INFO_COMMAND, &ExecOpts::default()).unwrap().stdout_text()).unwrap();
+    let info =
+        studio_core::ssh::parse_info(&h.exec_sh(studio_core::ssh::INFO_COMMAND, &ExecOpts::default()).unwrap().stdout_text()).unwrap();
     assert_eq!(info.home, r.sshd.dir.join("home").to_string_lossy());
     // Exit codes are the command's, 255 included (the master is fine).
     assert_eq!(h.exec_sh("exit 3", &ExecOpts::default()).unwrap().code, Some(3));
@@ -105,6 +118,9 @@ fn key_login_exec_and_non_ascii_split_across_reads() {
 #[test]
 fn new_host_key_is_asked_with_its_fingerprint() {
     let Some(r) = rig(false) else { return };
+    // The startup clean-up of stale masters leaves the askpass socket alone.
+    r.ssh.cleanup_stale();
+    assert!(r.sshd.control_dir().join("askpass.sock").exists());
     let t = r.sshd.target(Some("id_plain"));
     // Refused: no connection, nothing written to known_hosts.
     r.answer(UiAnswer::Cancel);
@@ -177,7 +193,7 @@ fn password_prompt_reaches_the_app() {
     r.broker.finish(&t.id, false);
     assert_eq!(e.kind, ErrorKind::AuthFailed, "{e:?}");
     let asked = r.asked();
-    assert!(!asked.is_empty());
+    assert_eq!(asked.len(), 1, "Cancel ends the attempt's questions (ssh would ask 3 times)");
     assert_eq!(asked[0].prompt, Prompt::Password { who: format!("{}@127.0.0.1", r.sshd.user) });
     assert!(asked[0].can_remember);
     assert!(r.store.is_empty());

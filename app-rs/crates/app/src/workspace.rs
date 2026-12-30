@@ -70,6 +70,8 @@ pub enum Msg {
     ElectronCheck,
     /// P2-M5: a `getUsage` answer for a usageKey (ACCT-004…007).
     Usage(String, Result<Box<engine_client::api::UsageDetail>, String>),
+    /// P3-M1: SSH hosts (status, ssh's questions, connect results).
+    Hosts(crate::hosts::HostsMsg),
 }
 
 pub struct Workspace {
@@ -136,6 +138,8 @@ pub struct Workspace {
     pub(crate) engine_dir: Option<std::path::PathBuf>,
     /// Bumped on every attach (stale snapshots / events are dropped).
     attach_gen: u64,
+    /// P3-M1: SSH hosts (connections, saved hosts, dialogs).
+    pub(crate) hosts: crate::hosts::HostsCtl,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -215,6 +219,7 @@ impl Workspace {
             Some(sb) => Some(sb.root.clone()),
             None => app_data_dir(),
         };
+        let sandbox_root = s.sandbox.as_ref().map(|sb| sb.root.clone());
         let import = crate::import::ImportCtl::startup(
             data_dir.clone(),
             crate::import::electron_dir(s.sandbox.as_ref().map(|sb| sb.root.as_path())),
@@ -301,6 +306,8 @@ impl Workspace {
         // A sandbox (and its daemon) is removed when the app quits.
         cx.on_app_quit(|this, _| {
             this.quitting.store(true, Ordering::SeqCst);
+            // P3-M1: every SSH master ends with the app.
+            this.hosts_shutdown();
             drop(this._sandbox.take());
             async {}
         })
@@ -318,6 +325,7 @@ impl Workspace {
         crate::notifications::register_click_handler(cx.entity().downgrade(), window.window_handle(), cx);
         let board = crate::board::Board::default();
         let links = crate::links::LinksCtl::load(data_dir.as_deref(), s.sandbox.is_some());
+        let hosts = crate::hosts::HostsCtl::new(data_dir.as_deref(), sandbox_root.as_deref(), tx.clone());
         let mut roster = crate::roster::Roster::new(data_dir);
         roster.focused = crate::quiet::window_active(window);
         #[cfg(feature = "screenshot")]
@@ -370,7 +378,10 @@ impl Workspace {
             signed_out: Default::default(),
             engine_dir: s.engine_dir,
             attach_gen: 0,
+            hosts,
         };
+        // D27: Electron's saved hosts, once.
+        ws.hosts_import(false, cx);
         ws.start_import_poll(cx);
         crate::notifications::self_test(cx);
         ws
@@ -1014,6 +1025,7 @@ impl Workspace {
             Msg::AgentOpened(sid, character) => self.agent_opened(sid, character, window, cx),
             Msg::ElectronCheck => self.electron_check(false, cx),
             Msg::Usage(key, r) => self.usage_result(key, r, cx),
+            Msg::Hosts(m) => self.hosts_msg(m, window, cx),
             // The demo's default session, unless one was asked for by name.
             Msg::Select(sid) if !self.named => self.select(sid, window, cx),
             Msg::Select(_) => {}
@@ -1176,6 +1188,7 @@ impl Workspace {
     /// exits the process without the normal quit path).
     #[cfg(feature = "screenshot")]
     pub fn probe_shutdown(&mut self) {
+        self.hosts_shutdown();
         drop(self._sandbox.take());
     }
 

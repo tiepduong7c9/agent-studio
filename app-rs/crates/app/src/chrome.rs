@@ -528,6 +528,10 @@ impl Workspace {
 
     /// The modal layer: palette or dialog.
     pub(crate) fn render_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // P3-M1: ssh's questions come at any time; above everything.
+        if let Some(m) = self.render_hosts_modal(cx) {
+            return Some(m);
+        }
         if let Some(m) = self.render_team_modal(cx) {
             return Some(m);
         }

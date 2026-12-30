@@ -4,7 +4,7 @@
 # second time is reported as FLAKY (not a failure). Exit code 1 when any probe
 # failed twice (or timed out / crashed twice).
 #
-#   scripts/probes.sh all                 # the 13 debug window probes
+#   scripts/probes.sh all                 # the 14 debug window probes
 #   scripts/probes.sh board links         # only these
 #   scripts/probes.sh all load            # plus the release load probe
 #   scripts/probes.sh --no-build theme    # skip the cargo build
@@ -23,7 +23,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 export PATH="$HOME/.cargo/bin:$PATH"
 
-ALL="composer cards media m5 stress roster agents tasks board accounts theme links transfer"
+ALL="composer cards media m5 stress roster agents tasks board accounts theme links transfer hosts"
 
 build=1
 rerun=1

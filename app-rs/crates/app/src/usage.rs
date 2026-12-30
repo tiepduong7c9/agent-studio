@@ -264,6 +264,8 @@ impl Workspace {
                     .children(b.plan.clone())
                     .children(self.roster.hit("status-plan".into())),
             )
+            // P3-M1: one item per SSH host.
+            .children(self.render_host_items(cx))
             .child(div().flex_1().min_w_0())
             .child(item)
             .into_any_element()
