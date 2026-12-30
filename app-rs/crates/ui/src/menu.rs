@@ -29,6 +29,8 @@ pub enum MenuItem {
         icon: Option<&'static str>,
         enabled: bool,
         description: Option<SharedString>,
+        /// An animal face drawn as a small avatar before the label (Character submenu).
+        face: Option<&'static str>,
     },
     /// A non-clickable heading ("Permission mode").
     Label(SharedString),
@@ -43,7 +45,19 @@ pub enum MenuItem {
 
 impl MenuItem {
     pub fn action(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        MenuItem::Action { id: id.into(), label: label.into(), checked: false, icon: None, enabled: true, description: None }
+        MenuItem::Action { id: id.into(), label: label.into(), checked: false, icon: None, enabled: true, description: None, face: None }
+    }
+
+    pub fn face(mut self, animal: &'static str) -> Self {
+        if let MenuItem::Action { face, .. } = &mut self {
+            *face = Some(animal);
+        }
+        self
+    }
+
+    /// A submenu row.
+    pub fn submenu(label: impl Into<SharedString>, items: Vec<MenuItem>) -> Self {
+        MenuItem::Submenu { label: label.into(), items, start_open: false, active: false }
     }
 
     pub fn checked(mut self, on: bool) -> Self {
@@ -166,11 +180,11 @@ impl ContextMenu {
             .iter()
             .enumerate()
             .map(|(ix, item)| match item {
-                MenuItem::Separator => div().my_1().h(px(1.)).bg(rgb(BORDER)).into_any_element(),
+                MenuItem::Separator => div().my_1().h(px(1.)).bg(rgb(BORDER())).into_any_element(),
                 MenuItem::Label(l) => {
-                    div().px_2().pt_1().pb(px(2.)).text_size(px(11.)).text_color(rgb(FAINT)).child(l.clone()).into_any_element()
+                    div().px_2().pt_1().pb(px(2.)).text_size(px(11.)).text_color(rgb(FAINT())).child(l.clone()).into_any_element()
                 }
-                MenuItem::Action { id, label, checked, icon: ic, enabled, description } => {
+                MenuItem::Action { id, label, checked, icon: ic, enabled, description, face } => {
                     let id2 = id.clone();
                     let enabled = *enabled;
                     div()
@@ -180,19 +194,20 @@ impl ContextMenu {
                         .px_2()
                         .py(px(3.))
                         .rounded_sm()
-                        .text_color(rgb(if enabled { TEXT } else { FAINT }))
-                        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(rgb(SURFACE))))
-                        .when(*checked, |d| d.bg(rgb(0x2a2b3d)))
+                        .text_color(rgb(if enabled { TEXT() } else { FAINT() }))
+                        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(rgb(SURFACE()))))
+                        .when(*checked, |d| d.bg(rgb(SURFACE())))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .when_some(*ic, |d, n| d.child(icon(n, px(13.), rgb(DIM))))
+                                .when_some(*ic, |d, n| d.child(icon(n, px(13.), rgb(DIM()))))
+                                .when_some(*face, |d, a| d.child(crate::avatar::still(a, 16.)))
                                 .child(div().flex_1().child(label.clone()))
-                                .when(*checked, |d| d.child(icon("check", px(12.), rgb(ACCENT)))),
+                                .when(*checked, |d| d.child(icon("check", px(12.), rgb(ACCENT())))),
                         )
-                        .when_some(description.clone(), |d, t| d.child(div().text_size(px(11.)).text_color(rgb(DIM)).child(t)))
+                        .when_some(description.clone(), |d, t| d.child(div().text_size(px(11.)).text_color(rgb(DIM())).child(t)))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |_, _, _, cx| {
@@ -227,10 +242,10 @@ impl ContextMenu {
                                 .py(px(3.))
                                 .rounded_sm()
                                 .cursor_pointer()
-                                .when(open || *active, |d| d.bg(rgb(SURFACE)))
-                                .hover(|d| d.bg(rgb(SURFACE)))
+                                .when(open || *active, |d| d.bg(rgb(SURFACE())))
+                                .hover(|d| d.bg(rgb(SURFACE())))
                                 .child(div().flex_1().child(label.clone()))
-                                .child(icon("chevron-right", px(12.), rgb(DIM))),
+                                .child(icon("chevron-right", px(12.), rgb(DIM()))),
                         )
                         .when(open, |d| {
                             d.child(
@@ -244,9 +259,9 @@ impl ContextMenu {
                                     .flex()
                                     .flex_col()
                                     .rounded_md()
-                                    .bg(rgb(PANEL))
+                                    .bg(rgb(PANEL()))
                                     .border_1()
-                                    .border_color(rgb(BORDER))
+                                    .border_color(rgb(BORDER()))
                                     .shadow_lg()
                                     .children(children),
                             )
@@ -288,9 +303,9 @@ impl Render for ContextMenu {
             .flex()
             .flex_col()
             .rounded_md()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(12.5))
             .children(rows)

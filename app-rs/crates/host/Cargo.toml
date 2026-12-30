@@ -1,8 +1,29 @@
 [package]
 name = "host"
-description = "Agent Studio side effects behind traits, no GPUI: media reads through a provider (local now, SSH in Phase 3), https fetch."
+description = "Agent Studio side effects behind traits, no GPUI: media reads through a provider (local now, SSH in Phase 3), https fetch, reading the Electron app's data."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# The Electron data import decodes and merges through studio_core's pure logic.
+studio_core = { path = "../core", default-features = false }
+# MIT. Reads Chromium's localStorage LevelDB (a temp copy) when the Electron app
+# hasn't written electron-export.json (PLAN D10). Pure Rust (snap, crc32c).
+rusty-leveldb = "4.0"
+# MIT (PLAN D11). The sign-in dialog's hidden PTY (ACCT-003) — the app's only PTY
+# (the integrated terminal is dropped, D18). Deps all MIT / Apache-2.0 (serial2: BSD-2-Clause OR Apache-2.0).
+portable-pty = "0.9.0"
+anyhow.workspace = true
+
+# NOTIF-005: the dock badge (NSDockTile). The same versions gpui's macOS
+# platform links (no new crate compiled); only the NSDockTile bindings are new.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSProcessInfo"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+# The sign-in test runs the fake login against a sandboxed engine.
+engine_client = { path = "../engine_client" }

@@ -33,9 +33,91 @@ import * as pickers from './pickers.mjs';
 import * as bookmarks from './bookmarks.mjs';
 import * as newSession from './new-session.mjs';
 import * as titleBar from './title-bar.mjs';
+import * as roster from './roster.mjs';
+import * as board from './board.mjs';
+import * as nav from './navigation.mjs';
+import { useViewPrefsStore } from '../../src/renderer/src/view-prefs-store.ts';
+import { toAnimal } from '../../src/renderer/src/characters/animals.ts';
+import { useCharactersStore, characterLabel } from '../../src/renderer/src/characters-store.ts';
+import * as agents from './agents.mjs';
+import * as accounts from './accounts.mjs';
+import * as theme from './theme.mjs';
+import * as notify from './notify.mjs';
+import * as signIn from './sign-in.mjs';
+import * as links from './session-links.mjs';
+import * as taskCards from './task-cards.mjs';
+import * as transfer from './agent-transfer.mjs';
+import { runStudio } from './studio-tools.mjs';
 import { buildElectronExport, exportKey } from '../../src/renderer/src/electron-export.ts';
 
 export const SUBJECTS = {
+  'session-links.json': {
+    extractLinks: ([events]) => links.extractLinks(events),
+    classifyUrl: ([url, patterns]) => links.classifyUrl(url, patterns),
+    extractCaptures: ([events, patterns]) => links.extractCaptures(events, patterns),
+    isValidRegex: ([srcs]) => srcs.map(links.isValidRegex),
+    hasCaptureGroup: ([srcs]) => srcs.map(links.hasCaptureGroup),
+    patternHint: ([srcs]) => srcs.map(links.patternHint),
+    repoWebUrl: ([remotes]) => remotes.map(links.repoWebUrl),
+    linksView: ([events, remote]) => links.linksView(events, remote),
+    targetMenu: ([browsers]) => links.targetMenu(browsers),
+    pillBadges: ([captures]) => links.pillBadges(captures),
+    worktreeChip: ([info]) => links.worktreeChip(info),
+    syncCaptures: ([events, status, patterns]) => links.syncCaptures(events, status, patterns),
+    // Async: the runner awaits it (the store rehydrates from localStorage).
+    captureStoreOps: ([persisted, ops]) => links.captureStoreOps(persisted, ops),
+  },
+  'theme.json': {
+    resolveThemeVariables: ([id]) => theme.resolve(id),
+    toMonacoRules: ([id]) => theme.monacoRules(id),
+    themeFor: ([stored]) => theme.themeFor(stored),
+    availableThemes: () => theme.available(),
+    color: (args) => theme.colorOp(args),
+  },
+  'sign-in.json': {
+    loginProblem: ([t]) => signIn.loginProblem(t),
+    turnLoginProblem: ([items]) => signIn.turnLoginProblem(items),
+    signInView: ([s]) => signIn.signInView({ ...s, exited: s.exited === 'running' ? undefined : s.exited }),
+    signedOutCard: ([a, r, s]) => signIn.signedOutCard(a, r, s),
+    ownLoginCommand: ([b]) => signIn.ownLoginCommand(b),
+  },
+  'notifications.json': {
+    notificationText: ([name, kind]) => notify.notificationText(name, kind),
+    // steps: [{ sessions, focused }] fed in order through one `prev` map, as
+    // App.tsx's effect runs on each new session list. Returns what each step sent.
+    watchStatuses: ([steps]) => {
+      const prev = new Map();
+      return steps.map((st) => notify.watchStatuses(prev, st.sessions, st.focused));
+    },
+    outstanding: ([steps]) => notify.outstanding(steps),
+    badgeCount: ([sessions, a]) => notify.badgeCount(sessions, a),
+    mayPrune: ([gate]) => notify.mayPrune(gate),
+  },
+  'accounts.json': {
+    usageKey: ([host, accountId]) => accounts.usageKey(host, accountId),
+    usageTargetOf: ([session, fallback]) => accounts.usageTargetOf(session, fallback),
+    shortEmail: ([email, max]) => accounts.shortEmail(email, max ?? undefined),
+    peakUtil: ([u]) => accounts.peakUtil(u),
+    peakWindowLabel: ([u]) => accounts.peakWindowLabel(u),
+    level: ([pct]) => accounts.level(pct),
+    fmtResets: ([iso]) => accounts.fmtResets(iso ?? undefined),
+    planLabel: ([t]) => accounts.planLabel(t ?? undefined),
+    usageButton: ([d]) => accounts.usageButton(d === 'unfetched' ? undefined : d),
+    usagePopover: ([d]) => accounts.usagePopover(d === 'unfetched' ? undefined : d),
+    usageWarnings: ([steps]) => {
+      let warned = {};
+      return steps.map((byKey) => {
+        const r = accounts.usageWarnings(warned, byKey);
+        warned = r.warned;
+        return r;
+      });
+    },
+    pollTargets: ([remotes, sessions]) => accounts.pollTargets(remotes, sessions),
+    loginDialog: ([host, account]) => accounts.loginDialog(host, account),
+    loginCodeState: ([code, sent, started]) => accounts.loginCodeState(code, sent, started),
+    addAccount: ([name]) => accounts.addAccount(name),
+    accountError: ([m]) => accounts.accountError(m),
+  },
   'agent-transfer.json': {
     folderRows: ([folders]) => folderRows(folders),
     rowFlagged: ([r]) => rowFlagged(r),
@@ -43,6 +125,20 @@ export const SUBJECTS = {
     importOptions: ([name, accountId, allowGh, rows]) => importOptions(name, accountId, allowGh, rows),
     copyTargets: ([source, hosts]) => copyTargets(source, hosts),
     busyReason: ([agent, sessions]) => busyReason(agent, sessions),
+    // The dialogs' inline logic (P2-M8, tests/unit/agent-transfer.mjs).
+    hostName: ([hs]) => hs.map(transfer.hostName),
+    exportFileName: ([ns]) => ns.map(transfer.exportFileName),
+    sizeLabel: ([ns]) => ns.map(transfer.sizeLabel),
+    transferError: ([ms]) => ms.map(transfer.transferError),
+    skippedRow: ([ss]) => ss.map(transfer.skippedRow),
+    exportTexts: ([name, host, done]) => transfer.exportTexts(name, host, done),
+    flagText: ([r, host, flagged]) => transfer.flagText(r, host, flagged),
+    importChrome: ([name, copying, phase]) => transfer.importChrome(name, copying, phase),
+    importNotes: ([n, acct, match, taken, host]) => transfer.importNotes(n, acct, match, taken, host),
+    doneText: ([agent, host]) => transfer.doneText(agent, host),
+    importedCharacter: ([agent, app]) => transfer.importedCharacter(agent, app),
+    previewLook: ([cs]) => cs.map(([app, name]) => transfer.previewLook(app, name)),
+    appData: ([cs]) => cs.map(transfer.appData),
   },
   'needs-you.json': {
     laneOf: ([s, done, seenExited]) => laneOf(s, done, seenExited),
@@ -120,6 +216,12 @@ export const SUBJECTS = {
   },
   'app-messages.json': {
     parseAppMessage: ([text, meta]) => parseAppMessage(text, meta),
+    appMessageView: ([text, meta]) => taskCards.appMessageView(parseAppMessage(text, meta)),
+    taskSession: ([sessions, chatSid, taskId]) => taskCards.taskSession(sessions, chatSid, taskId),
+  },
+  // Async: the runner awaits it (tests/unit/studio-tools.mjs).
+  'studio-tools.json': {
+    runStudio: ([world, req]) => runStudio(world, req),
   },
   'build-thread.json': {
     buildThread: ([events]) => buildThread(events),
@@ -143,6 +245,7 @@ export const SUBJECTS = {
     // Inputs use the real separators: NUL for status (-z), \x1f/\x1e for log.
     parseGitStatus: ([out]) => parseGitStatus(out),
     parseGitLog: ([out]) => parseGitLog(out),
+    parseWorktreeInfo: ([revParse, short]) => links.parseWorktreeInfo(revParse, short),
   },
   'session-format.json': {
     sessionActivity: ([s]) => sessionActivity(s),
@@ -260,6 +363,125 @@ export const SUBJECTS = {
     engineStatus: ([pushes]) => pushes.map(titleBar.engineStatus),
     connectionBanner: ([statuses]) => statuses.map(titleBar.connectionBanner),
     reconnectPlan: () => titleBar.reconnectPlan(),
+  },
+  'roster.json': {
+    activeSessions: ([sessions, a, exclude]) => {
+      const r = roster.activeSessions(sessions, a, exclude);
+      return { needs: r.needs.map((s) => s.id), running: r.running.map((s) => s.id), scheduled: r.scheduled.map((s) => s.id) };
+    },
+    statusOf: ([s, done, active]) => roster.statusOf(s, done, active),
+    rosterModel: ([sessions, a, chars, current]) => roster.rosterModel(sessions, a, chars, current),
+    reasonOf: ([s, done]) => roster.reasonOf(s, done),
+    runningBar: ([sessions, a, chars, lastViewed, current, onBoard]) => roster.runningBar(sessions, a, chars, lastViewed, current, onBoard),
+    recentCardsShown: ([cases]) => cases.map(([w, n]) => roster.recentCardsShown(w, n)),
+    rosterToggle: ([sessions, a, current, visible]) => roster.rosterToggle(sessions, a, current, visible),
+    clampRosterWidth: ([cases]) => cases.map(([w, ww]) => roster.clampRosterWidth(w, ww)),
+    characterTitle: ([cs]) => cs.map(roster.characterTitle),
+  },
+  'board.json': {
+    countsLabel: ([cs]) => cs.map(board.countsLabel),
+    boardModel: ([input]) => board.boardModel(input),
+    idleSplit: ([cs]) => cs.map(([active, idle, searching, showAll]) => board.idleSplit(active, idle, searching, showAll)),
+    pinsLimit: ([cs]) => cs.map(([w, n, expanded]) => board.pinsLimit(w, n, expanded)),
+    fitCount: ([cs]) => cs.map(([widths, gap, moreW, avail]) => board.fitCount(widths, gap, moreW, avail)),
+    boardFilters: ([sessions, a]) => board.boardFilters(sessions, a),
+    boardButtonTitle: ([cs]) => cs.map(([open, n]) => board.boardButtonTitle(open, n)),
+    pinnedMetas: ([sessions, pinned]) => board.pinnedMetas(sessions, pinned),
+    // view-prefs-store.ts itself: togglePin / toggleUnread / rememberPinned / pruneSessions.
+    viewPrefsOps: ([state, ops]) => {
+      useViewPrefsStore.setState({ pinnedSessions: {}, pinnedMeta: {}, unreadSessions: {}, sessionTag: {}, lastViewed: {}, ...state });
+      const st = () => useViewPrefsStore.getState();
+      for (const [op, a] of ops) {
+        if (op === 'togglePin') st().togglePin(a);
+        else if (op === 'toggleUnread') st().toggleUnread(a);
+        else if (op === 'rememberPinned') st().rememberPinned(a);
+        else if (op === 'pruneSessions') st().pruneSessions(new Set(a));
+      }
+      // sessionTag left out: tags are dropped from the rewrite (PLAN D21).
+      const { pinnedSessions, pinnedMeta, unreadSessions, lastViewed } = st();
+      return { pinnedSessions, pinnedMeta, unreadSessions, lastViewed };
+    },
+  },
+  'navigation.json': {
+    paletteCommands: ([has]) => nav.paletteCommands(has),
+    rankPalette: ([q, items]) => nav.rankPalette(q, items),
+    keepsOpen: ([keys]) => keys.map(nav.keepsOpen),
+    paletteKey: ([cs]) => cs.map(([step, key, q]) => nav.paletteKey(step, key, q)),
+    paletteChrome: ([cs]) => cs.map(([step, scope]) => nav.paletteChrome(step, scope)),
+    switcher: ([sessions, captures, q]) => nav.switcher(sessions, captures, q),
+  },
+  'characters.json': {
+    toAnimal: ([looks]) => looks.map(toAnimal),
+    characterLabel: ([cs]) => cs.map(characterLabel),
+    // The persisted value (zustand persist: { state, version }) is loaded through
+    // the store's own migrate; returns the state it ends up with and what it writes back.
+    migrate: ([persisted]) => {
+      localStorage.setItem('agent-studio.characters', JSON.stringify(persisted));
+      useCharactersStore.persist.rehydrate();
+      const { characters, assignments } = useCharactersStore.getState();
+      return { characters, assignments, stored: JSON.parse(localStorage.getItem('agent-studio.characters')) };
+    },
+    adoptAgentSessions: ([state, sessions]) => {
+      useCharactersStore.setState({ characters: state.characters, assignments: state.assignments });
+      useCharactersStore.getState().adoptAgentSessions(sessions);
+      return useCharactersStore.getState().assignments;
+    },
+    // The store's actions applied in order (CHAR-003/004, AGENT-001/005). New
+    // ids come out as "new-1", "new-2"… and a random look as "<random>" (never
+    // the owl: checked here), so the result is deterministic. Ops: ["add", init],
+    // ["update", id, patch], ["remove", id], ["assign", sid, id|null],
+    // ["duplicate", id] (CharactersDialog: everything but the id, name "<name> 2"
+    // or ""), ["removeAgent", agentId, host] (DeleteAgentDialog forget()).
+    storeOps: ([state, ops]) => {
+      useCharactersStore.setState({ characters: state.characters, assignments: state.assignments });
+      const ids = new Map();
+      const random = new Set(); // ids whose look was picked at random (an add without a look)
+      const st = () => useCharactersStore.getState();
+      // Ops refer to new characters by their normalized id ("new-1").
+      const real = (id) => [...ids].find(([, n]) => n === id)?.[0] ?? id;
+      for (const [op, a, b] of ops) {
+        if (op === 'add') {
+          const id = st().addCharacter(a ?? {});
+          ids.set(id, `new-${ids.size + 1}`);
+          if (!a?.look) random.add(id);
+        } else if (op === 'update') {
+          st().updateCharacter(real(a), b);
+          if (b.look) random.delete(real(a));
+        } else if (op === 'remove') st().removeCharacter(real(a));
+        else if (op === 'assign') st().assign(a, b && real(b));
+        else if (op === 'duplicate') {
+          const { id: _id, ...fields } = st().characters.find((c) => c.id === real(a));
+          const id = st().addCharacter({ ...fields, name: fields.name ? `${fields.name} 2` : '' });
+          ids.set(id, `new-${ids.size + 1}`);
+          if (random.has(real(a))) random.add(id);
+        } else if (op === 'removeAgent') {
+          for (const c of st().characters) if (c.agent?.id === a && (c.agent.host ?? null) === b) st().removeCharacter(c.id);
+        }
+      }
+      if (st().characters.some((c) => random.has(c.id) && c.look === 'owl')) throw new Error('a random look picked the owl');
+      const norm = (id) => ids.get(id) ?? id;
+      return {
+        characters: st().characters.map((c) => ({ ...c, id: norm(c.id), look: random.has(c.id) ? '<random>' : c.look })),
+        assignments: Object.fromEntries(Object.entries(st().assignments).map(([k, v]) => [k, norm(v)])),
+      };
+    },
+  },
+  'agents.json': {
+    addFolder: ([folders, typed]) => agents.addFolder(folders, typed),
+    settingsChanged: ([agent, edit]) => agents.settingsChanged(agent, edit),
+    settingsTexts: ([agent, host, changed]) => agents.settingsTexts(agent, host, changed),
+    trashOf: ([homes]) => homes.map(agents.trashOf),
+    deleteTexts: ([agent, host, missing]) => agents.deleteTexts(agent, host, missing),
+    ipcError: ([msgs]) => msgs.map(agents.ipcError),
+    newAgent: ([form]) => agents.newAgent(form),
+    accountPicker: ([accounts, value, host]) => agents.accountPicker(accounts, value, host),
+    charactersDialog: ([chars, selectedId]) => agents.charactersDialog(chars, selectedId),
+    characterMenu: ([characters, current]) => agents.characterMenu(characters, current),
+    sessionMenu: ([s, st]) => agents.sessionMenu(s, st),
+    gearMenu: () => agents.gearMenu(),
+    agentRowMenu: () => agents.agentRowMenu(),
+    teamMenu: () => agents.teamMenu(),
+    about: ([version]) => agents.about(version),
   },
   // electron-export.ts: the snapshot from a localStorage map (missing keys →
   // null) and what decides a rewrite.

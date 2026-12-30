@@ -40,10 +40,10 @@ impl Render for StartupError {
                 .id(("startup-p", i))
                 .text_size(px(13.))
                 .line_height(px(19.))
-                .text_color(rgb(if i == 0 { TEXT } else { QUOTE }))
+                .text_color(rgb(if i == 0 { TEXT() } else { QUOTE() }))
                 .child(p.clone())
         });
-        div().size_full().bg(rgb(BG)).flex().items_center().justify_center().child(
+        div().size_full().bg(rgb(BG())).flex().items_center().justify_center().child(
             div()
                 .w(px(620.))
                 .p_6()
@@ -52,16 +52,16 @@ impl Render for StartupError {
                 .flex_col()
                 .rounded_lg()
                 .border_1()
-                .border_color(rgb(BORDER))
-                .bg(rgb(PANEL))
+                .border_color(rgb(BORDER()))
+                .bg(rgb(PANEL()))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
                         .text_size(px(16.))
-                        .text_color(rgb(YELLOW))
-                        .child(icon("triangle-alert", px(17.), rgb(YELLOW)))
+                        .text_color(rgb(YELLOW()))
+                        .child(icon("triangle-alert", px(17.), rgb(YELLOW())))
                         .child(self.screen.title.clone()),
                 )
                 .children(paragraphs)
@@ -70,7 +70,7 @@ impl Render for StartupError {
                         .pt_2()
                         .flex()
                         .justify_end()
-                        .child(crate::workspace::button("startup-quit", "Quit", ACCENT).on_click(cx.listener(|_, _, _, cx| cx.quit()))),
+                        .child(crate::workspace::button("startup-quit", "Quit", ACCENT()).on_click(cx.listener(|_, _, _, cx| cx.quit()))),
                 ),
         )
     }

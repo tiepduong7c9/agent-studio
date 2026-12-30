@@ -13,21 +13,25 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use studio_core::highlight::{self, Highlight, Token};
 
+/// A token's colour in the current theme (its tokenColors through
+/// `toMonacoRules`, as Electron's Monaco gets them; THEME-003).
 pub fn token_style(t: Token) -> HighlightStyle {
+    let s = theme::SYN();
     let (color, bold, italic) = match t {
-        Token::Comment => (theme::SYN_COMMENT, false, true),
-        Token::String => (theme::GREEN, false, false),
-        Token::Number | Token::Constant => (theme::ORANGE, false, false),
-        Token::Keyword => (theme::SYN_KEYWORD, false, false),
-        Token::Operator => (theme::SYN_OPERATOR, false, false),
-        Token::Function => (theme::ACCENT, false, false),
-        Token::Type => (theme::YELLOW, false, false),
-        Token::Tag => (theme::ACCENT, false, false),
-        Token::Attribute => (theme::YELLOW, false, true),
-        Token::Variable => (theme::SYN_VARIABLE, false, false),
-        Token::Inserted => (theme::GREEN, false, false),
-        Token::Deleted => (theme::RED, false, false),
-        Token::Heading => (theme::ACCENT, true, false),
+        Token::Comment => (s.comment, false, s.comment_italic),
+        Token::String => (s.string, false, false),
+        Token::Number => (s.number, false, false),
+        Token::Constant => (s.constant, false, false),
+        Token::Keyword => (s.keyword, false, false),
+        Token::Operator => (s.operator, false, false),
+        Token::Function => (s.function, false, false),
+        Token::Type => (s.ty, false, false),
+        Token::Tag => (s.tag, false, false),
+        Token::Attribute => (s.attribute, false, false),
+        Token::Variable => (s.variable, false, false),
+        Token::Inserted => (theme::GREEN(), false, false),
+        Token::Deleted => (theme::RED(), false, false),
+        Token::Heading => (s.keyword, true, false),
     };
     HighlightStyle {
         color: Some(rgb(color).into()),

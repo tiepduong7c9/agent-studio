@@ -3,7 +3,7 @@
 Status: agreed 2026-12-26 (decisions D1–D9 in §5). Decision already taken: the desktop app is rewritten in
 Rust with [GPUI](https://www.gpui.rs); the Node `engine/` stays.
 
-Inputs: [FEATURES.md](FEATURES.md) (315 feature IDs, 310 to port, 5 dropped; AGENT-008…AGENT-010 added 2026-12-28),
+Inputs: [FEATURES.md](FEATURES.md) (315 feature IDs, 287 to port, 28 dropped — 5 on 2026-12-25, 18 in D18, 5 in D21; AGENT-008…AGENT-010 added 2026-12-28),
 [ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md), [ACCEPTANCE.md](ACCEPTANCE.md),
 [fixtures/](fixtures/), and the spike in [`app-rs/`](../../app-rs/README.md) (verdict: GO —
 12.5 MB binary, ~41 MB idle, engine contract tests pass from Rust).
@@ -27,7 +27,7 @@ Contents:
 | G2 | **Engine unchanged**, or changed only additively. | The engine is the contract ([ENGINE-PROTOCOL.md](ENGINE-PROTOCOL.md)). Any engine change bumps `ENGINE_ID`, which gives a fresh daemon and re-provisions remotes, so: one engine change per release, never a breaking one, and the Electron and Rust builds of a release always ship the **same** engine build (§2.8). |
 | G3 | **Every phase is checked against ACCEPTANCE.md IDs.** | A phase is done when every ID it owns passes its ACCEPTANCE.md test on macOS arm64 and Linux, and is ticked in that phase's PR. Feature IDs appear in Rust test names and PR titles (`CHAT-011: …`). |
 | G4 | **Automated tests first for logic.** | All logic that does not draw pixels lives in GPUI-free crates and is covered by `cargo test`. The JSON fixtures in [fixtures/](fixtures/) stay the **single source of truth**: the TypeScript tests and the Rust tests read the same files; a behaviour change edits the fixture, and both sides must pass. |
-| G5 | **No fork of Zed's GPL code** into this MIT repo (see §4.0). | Use Apache-2.0 GPUI, Apache/MIT crates (gpui-component, alacritty_terminal, …) and our own code. |
+| G5 | **No fork of Zed's GPL code** into this MIT repo (see §4.0). | Use Apache-2.0 GPUI, Apache/MIT crates (gpui-component, portable-pty, …) and our own code. |
 | G6 | **Small, daily-usable slices.** | Each milestone produces a runnable app; the user can try it against the real daemon (with the engine-id guard from §2.8). |
 
 Non-goals: Windows (Electron's Windows build keeps shipping as is; revisit after cut-over),
@@ -220,9 +220,9 @@ Every phase ends with: ACCEPTANCE.md tests for its IDs passed on macOS arm64 + L
 | 1 | Core chat daily-usable (local engine) | L (6–7 wk) | ~8 wk |
 | 2 | Roster, board, needs-you, agents & tasks, characters, accounts, notifications | L (5–6 wk) | ~14 wk |
 | 3 | SSH remotes | M (3 wk) | ~17 wk → **daily-driver point** |
-| 4 | Workspace: files, editors, git, terminal, skills, MCP panels | L (7–8 wk) | ~25 wk |
-| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~29 wk |
-| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~30 wk |
+| 4 | Workspace: files, editors, branch in the status bar, skills, MCP panels (terminal and Source Control / Git Graph dropped, D18) | L (5–6 wk) | ~22 wk |
+| 5 | Web-dependent features (HTML preview, browser, Mermaid, PDF, video) | M (3–4 wk) | ~26 wk |
+| 6 | Cut-over: auto-update, rename/bundle id, retire Electron | S (1–2 wk) | ~27 wk |
 
 Order change vs. the brief: a short **Phase 0** pulls the cross-cutting groundwork (crate
 split, theme, prefs import, packaging, CI) out of Phase 1 so Phase 1 is pure chat work, and
@@ -317,13 +317,13 @@ local sessions.
   `app-messages`, `resume-command` fixtures pass in Rust; a 2-hour real session without
   restarts; bench numbers recorded in `app-rs/README.md`.
 
-### Phase 2 — Roster, board, agents & tasks, accounts (L, 5–6 weeks)
+### Phase 2 — Roster, board, agents & tasks, accounts (L, 5–6 weeks; ~9 weeks by the milestone plan below)
 
 - **Goal:** manage many sessions and agents the way the user does today.
 - **IDs:** WIN-004, WIN-007, WIN-008, WIN-010…WIN-012; NAV-002, NAV-004, NAV-007, NAV-009,
-  NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001, THEME-004; PREF-002…PREF-004;
+  NAV-011…NAV-014, NAV-017, NAV-018; UI-006; THEME-001; PREF-002…PREF-004;
   NOTIF-001…NOTIF-005; STATUS-001, STATUS-004…STATUS-006; SESS-006, SESS-010, SESS-013,
-  SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-001…TAG-006;
+  SESS-014; ROSTER-001…ROSTER-014; BOARD-001…BOARD-013; TAG-005, TAG-006;
   AGENT-001…AGENT-010; CHAR-001…CHAR-007; ACCT-001…ACCT-007; LINK-001…LINK-005;
   CHAT-023; PERM-006; STUDIO-001…STUDIO-008; GIT-011, GIT-012.
 - **Key work:** port `needs-you`, `roster-groups`, `recent-sessions`, `session-format`,
@@ -345,6 +345,231 @@ local sessions.
   `session-format`, `display-title`, `login-code` pass in Rust; agents contract tests ported
   to `engine_client` (create/open/update/delete, tasks, accounts, usage, studio relay).
 
+#### Phase 2 milestones (planned 2026-12-28)
+
+Same standard as Phase 1's M1–M5: each milestone is a branch on top of the previous one
+(`feat/app-rs-p2-m1` …), pure logic in `studio_core` tested against shared fixtures generated
+from the TS code (`npm run fixtures`; inline TSX logic transcribed into `tests/unit/*.mjs` as in
+Phase 1), engine contract tests in `engine_client` for every new engine call, window probes on
+the real-shape seed, screenshots and `app-rs/docs/p2-mN-acceptance.md` with per-ID results.
+Sizes are working days for one developer with an agent.
+
+| Milestone | Scope | IDs | Size |
+|---|---|---|---|
+| P2-M1 | Roster, needs-you, running strip, avatars | 26 (+2 Phase 1 partials) | 7–8 d |
+| P2-M2 | Agents, characters, session menu, Electron prefs import | 14 (+2) | 6–7 d |
+| P2-M3 | Agent tasks, task-update cards, controller + studio relay | 12 | 5 d |
+| P2-M4 | Board, pins, unread, palette, switcher, activity bar, shortcuts | 24 (+5) | 7–8 d |
+| P2-M5 | Accounts, sign-in, usage, status bar | 10 | 5 d |
+| P2-M6 | Notifications, dock badge, theme picker, safe pruning | 9 (+2) | 4 d |
+| P2-M7 | Ticket patterns, capture badges, session links, git info (tags dropped, D21) | 10 (+3) | 3–4 d |
+| P2-M8 | Agent export / import / copy to host | 4 | 4 d |
+
+Total ≈ 41–46 working days (~9 weeks), more than the 5–6 weeks first estimated: Phase 2 grew
+to 109 IDs (AGENT-008…010) and it takes over the Phase 0 items it needs (prefs import in M2,
+theme in M6, the frameless title bar in M4), which Phase 1 skipped. D21 (2026-12-29) dropped
+tags (TAG-001…TAG-004, THEME-004): 104 IDs now, P2-M7 1–2 days shorter. Every ID of the Phase 2
+list is in at least one milestone's *IDs* below and nothing else is (checked by
+`tests/unit/docs.test.mjs`). IDs marked "(part)" are done over several milestones (ROSTER-005,
+ROSTER-007, CHAR-007, SESS-006) or finish later (NAV-007 in Phase 4, SESS-013 grows with each milestone). "(+N)" in
+the table counts Phase 0 / Phase 1 items a milestone finishes on the way.
+
+Order (as the user suggested, with two changes): the roster first, because it is what makes the
+Rust app usable next to the chat every day (who needs me, who is running, jump back); then
+agents and their tasks; then the board. Changes: **pins and the unread flag move into the
+board milestone** (the board's pinned strip and mail icons are most of what they are for, and
+the session menu gets Pin / Mark as unread at the same time), and **tags stay late** with the
+other badges (captures, links). Export / import is last, as asked.
+
+**P2-M1 — Roster, needs-you, running strip, avatars** (7–8 d; built on `feat/app-rs-p2-m1`)
+- *IDs:* ROSTER-001, ROSTER-003…ROSTER-013 (ROSTER-007 part: click starts the front chat;
+  its menu comes with M2/M8), WIN-007, WIN-010, WIN-011, WIN-012, NAV-007 (part: the roster
+  sash; the side-panel sash is Phase 4), NAV-018, PREF-003, AGENT-006, CHAR-001, CHAR-002,
+  CHAR-005, CHAR-006, CHAR-007 (part: the store and its migration; importing Electron's
+  characters is M2), SESS-013 (part: what exists by then — attention, last viewed, characters,
+  drafts, bookmarks; pins/tags/captures prune with their milestones).
+- *Also:* Phase 1 partial WIN-005 (avatar and character name in the pill).
+- **Done 2026-12-28** (`feat/app-rs-p2-m1`; `app-rs/docs/p2-m1-acceptance.md`): 19 ✅, 7 ◐
+  (the parts named above as later milestones), probe `AGENT_STUDIO_PROBE=roster` (43 checks),
+  new fixtures `roster.json` and `characters.json`, `agents_contract.rs`; no new crate (+1.4 MB
+  faces). Interim agent faces until D10; avatar motion at 15 fps costs ~8 % CPU while something
+  runs (see the acceptance doc's Differences). CHAT-018's rail moved to P2-M3.
+- *Scope:* `studio_core::{attention, roster, recent, characters, display_title}` + the schedule
+  labels of `session-format` (fixtures `needs-you`, `roster-groups`, `recent-sessions`,
+  `display-title`, `session-format`; new `roster.json` from a transcription of the inline
+  `SessionRoster.tsx` / `RunningBar.tsx` logic: sections, row status, strip lanes, card texts,
+  tooltips; new `characters.json`: the FNV-1a look mapping, store migration, agent adoption);
+  the right-hand roster replaces Phase 1's left session list; the running strip under the
+  title bar with the measured-width Recent rule; the roster toggle with its badge; 54 animal
+  faces embedded (+1.4 MB) with motion and reduced motion; seen tracking from window focus;
+  view prefs (`activeBarVisible`, `rosterWidth`, `lastViewed`) in the Electron JSON shape.
+- *Risks:* animation cost (a GPUI window redraws whole: tick at a low rate, only while an
+  animated avatar is on screen, and measure idle CPU); without Electron's characters the
+  user's agents show interim faces until M2's import (see D10); GPUI has no image rotation,
+  so the "alert" wiggle becomes a sideways shake.
+- *Exit:* the fixtures pass in Rust; a contract test for `openAgent` / `listAgents`; a roster
+  probe (sections, nesting, seen tracking, strip lanes and the width rule, toggle and sash
+  persisted, motion and reduced motion) on a seed with agents, tasks, waiting / running /
+  exited / scheduled sessions; load and stress probe budgets unchanged.
+
+**P2-M2 — Agents, characters, session menu, prefs import** (6–7 d)
+- *IDs:* AGENT-001…AGENT-005, PERM-006, CHAR-003, CHAR-004, CHAR-007 (part: import),
+  SESS-006 (part: Character ▸, Agent settings…, Delete agent…), ACCT-001, NAV-004, UI-006,
+  ROSTER-005 (part: the Team "+").
+- *Also:* the Phase 0 prefs import (PREF-005's import half, §2.4) and the Phase 1 partial
+  MEDIA-003 (run against a real agent).
+- *Scope:* New agent / Agent settings / Delete agent dialogs (folders editor, gh, account
+  select), Characters dialog and the Character submenu, the gear menu and About; the Electron
+  prefs import (characters, view prefs; captures are read in, used from M4/M7; tags were read
+  in too until D21 dropped them — the import now ignores them).
+- **Done 2026-12-28** (`feat/app-rs-p2-m2`; `app-rs/docs/p2-m2-acceptance.md`): the dialogs,
+  Character submenu with faces, gear menu (with a Rust-only "Re-import from Agent Studio
+  (Electron)"), About; the Electron export (`src/renderer/src/electron-export*.ts`, IPC
+  `app:writeElectronExport`, own commit for a separate Electron PR) and the Rust import
+  (`studio_core::electron_data`, `host::electron_data`, format in
+  [ELECTRON-DATA.md](ELECTRON-DATA.md)) with the LevelDB fallback on `rusty-leveldb` 4.0 (MIT,
+  temp copy); D12 avatar motion paused in the background. New fixtures `agents.json`,
+  `electron-export.json`, `characters.json` grew `storeOps`; contract test `agent_dialog_calls`;
+  probe `AGENT_STUDIO_PROBE=agents` (68 checks). Account add / sign-in stay P2-M5 (the select
+  lists "Add account…" and "Sign in", which say so); SSH hosts in "Lives on" Phase 3.
+- *Risks:* the import source (D10); native folder picker for AGENT-002 (exists since M5).
+- *Exit:* agents contract tests ported (`createAgent`, `updateAgent`, `deleteAgent`,
+  `listAccounts`); import tested against a captured Electron store fixture.
+
+**P2-M3 — Agent tasks, task-update cards, controller, studio relay** (5 d)
+- *IDs:* AGENT-007, CHAT-023, NAV-017, SESS-010, STUDIO-001…STUDIO-008.
+- *Also:* the Phase 1 partial CHAT-018 (the timeline's connecting rail).
+- *Scope:* task sessions under their agent with the done marker (logic from M1), task-update
+  cards with "Open task", the controller role (session menu item, badge on pill/rows), the
+  studio MCP relay answered by the Rust app (`onStudioRequest`) so a controller session works
+  without Electron running.
+- *Risks:* the relay must not answer twice when both apps run (ENGINE-PROTOCOL §8: who answers
+  when two clients are attached).
+- *Exit:* relay contract tests (`list_sessions` … `cancel_turn`) from `engine_client`.
+- **Done 2026-12-28** (`feat/app-rs-p2-m3`; `app-rs/docs/p2-m3-acceptance.md`): task-update
+  cards and the "[Agent Studio]" system line (`studio_core::app_messages`; `app-messages.json`
+  grew card texts and `taskSession`), "Open task", the controller item and badge, the studio
+  relay answered by the Rust app (`studio_core::studio` + `engine_client::studio`, new fixture
+  `studio-tools.json` running `createStudioTools` against a fake world; claims first, so two
+  attached apps answer once — contract test), CHAT-018's rail. No engine change, no new crate.
+  Probe `AGENT_STUDIO_PROBE=tasks` (28 checks). NAV-017's notification click is P2-M6, its
+  HTML-preview link Phase 4/5; the relay sees the local host only until Phase 3.
+
+**P2-M4 — Board, pins, unread, navigation** (7–8 d)
+- *IDs:* BOARD-001…BOARD-013, ROSTER-002, WIN-004, WIN-008, NAV-002, NAV-009,
+  NAV-011…NAV-014, PREF-002, SESS-006 (part: Pin, Mark as unread).
+- *Also:* the Phase 1 partials COMP-008, WIN-005 (unread icon, click → switcher), WIN-006
+  (Pin button), SESS-001 (board host scope); the Phase 0 frameless title bar (WIN-001…003).
+- *Scope:* the full-window board (host columns, ordering, idle collapse, cards with badge
+  "fit", Review / Later, filters, search, pinned strip, offline pins), the activity bar (board
+  button + badge, gear, theme button placeholder until M6), the command palette and session
+  switcher, global shortcuts; the frameless title bar (WIN-001…003, a Phase 0 item) because
+  the board title bar needs it.
+- *Risks:* card badge "fit" needs text measurement before layout; frameless window on Linux.
+- **Done 2026-12-28** (`feat/app-rs-p2-m4`; `app-rs/docs/p2-m4-acceptance.md`): the board over
+  the chat and the roster (host columns, ordering, idle collapse, cards with capture badges
+  that fit — text measured with the window's text system —, Review / Later, filters and search
+  in the title bar, pinned strip with "+N more" and offline pins), pins and unread (session
+  menu, title-bar Pin, mail icons, COMP-008; the import unions them), the activity bar (board
+  button + badge, theme placeholder, the gear moved from the title bar), the palette's command
+  step and host scope, the session switcher, Mod+Shift+P / Mod+E / Mod+Space from any field,
+  the frameless title bar (macOS traffic lights inside it, a drag layer, double-click zoom;
+  Linux keeps the system frame for now). New fixtures `board.json` and `navigation.json`
+  (`studio_core::{board, navigation}`); no engine change, no new crate. Probe
+  `AGENT_STUDIO_PROBE=board` (73 checks). Remote columns, reconnect and host actions wait for
+  SSH (Phase 3); worktree chips and the links button for P2-M7 (tag icons / button dropped,
+  D21); activity-bar views,
+  Quick Open, Mod+N / Mod+S for Phase 4.
+
+**P2-M5 — Accounts, sign-in, usage, status bar** (5 d)
+- *IDs:* ACCT-002…ACCT-007, STATUS-001, STATUS-004…STATUS-006.
+- *Scope:* add account, sign-in dialog (`login-code.json`), usage polling, the status bar
+  usage item, popover and threshold toasts.
+- *Risks:* ACCT-003 runs `claude auth login` in an embedded terminal, which is Phase 4 work
+  (D11).
+- **Done 2026-12-28** (`feat/app-rs-p2-m5`; `app-rs/docs/p2-m5-acceptance.md`): "Add account…"
+  and "Sign in" in the account picker, the sign-in dialog (the engine's login command in a
+  minimal terminal pane on `portable-pty` 0.9 — MIT, approved in D11 — with our own small
+  screen model `studio_core::terminal`, no terminal-emulator crate; the code field), the
+  status bar (plan label, usage item, popover), usage polling and the 50 % / 75 % toasts. New
+  fixture `accounts.json` (`tests/unit/accounts.mjs`), `login-code.json` now runs in Rust;
+  contract test `accounts_contract.rs` (`createAccount`, `accountLoginCommand`, `getUsage`);
+  `host/tests/sign_in.rs` runs the sign-in in a real PTY against the sandbox's fake `claude`
+  (`tests/engine/fake-claude.sh`; the Rust sandbox also blocks Node's network). No engine
+  change. Probe `AGENT_STUDIO_PROBE=accounts` (57 checks). Remote hosts' logins and their
+  sign-in terminal wait for SSH (Phase 3); the side-panel alignment and branch items of the
+  status bar for Phase 4.
+
+**P2-M6 — Notifications, badge, theme, pruning** (4 d)
+- *IDs:* NOTIF-001…NOTIF-005, SESS-014, ROSTER-014, THEME-001, PREF-004.
+- *Also:* the Phase 0 theme work THEME-001 needs (THEME-002, THEME-003: resolver + fixture).
+- *Scope:* OS notifications with click → session, dock / launcher badge, the theme picker,
+  the full prune guard.
+- *Risks:* notification click on Linux (D-Bus actions); a notification crate (`notify-rust`
+  or `mac-notification-sys`, MIT/Apache) is a new dependency — ask first.
+- **Done 2026-12-28** (`feat/app-rs-p2-m6`; `app-rs/docs/p2-m6-acceptance.md`): **no new crate,
+  no engine change.** Notifications go through gpui 0.3's own system notifications
+  (UNUserNotificationCenter on macOS inside the app bundle, the freedesktop D-Bus service on
+  Linux), the dock badge through `NSDockTile` (objc2-app-kit, already linked by gpui). The
+  theme is a port of the VS Code colour resolver (`studio_core::theme`; VS Code's registry and
+  both themes embedded from `app-rs/crates/core/data/themes.json`), applied at runtime through
+  `ui::theme`'s accessors; the activity bar's palette menu adds a Rust-only "System". New
+  fixtures `theme.json` and `notifications.json` (`tests/unit/theme.mjs`, `notify.mjs`); one
+  prune gate for every per-session store. Probe `AGENT_STUDIO_PROBE=theme` (40 checks;
+  notifications are recorded, never sent, in the sandbox). The Linux launcher badge needs a
+  D-Bus crate (not added); remote hosts in the prune gate wait for Phase 3. **Follow-up (2026-12-29,
+  same branch):** the theme button became a fixed palette icon; D18 (terminal, Source Control,
+  Git Graph dropped) and D19 (sign-in without a terminal, expired-login card with Retry; new
+  fixture `sign-in.json`; accounts probe 76 checks); two stress-probe flakes traced to their
+  causes (a stale snapshot / events of an earlier attach rolled the thread back — fixed in the
+  app with an attach generation; a fixed press point landing on a tool header — fixed in the
+  probe).
+
+**P2-M7 — Ticket patterns, capture badges, session links, git info** (3–4 d; was 5 d with tags)
+- *IDs:* TAG-005, TAG-006, LINK-001…LINK-005, GIT-011, GIT-012, SESS-006 (part: the finished
+  menu — Tag ▸ is dropped, D21, so the menu is complete without it).
+- *Also:* the Phase 1 partials WIN-006 (links button), BROW-003 (browser picker in the links
+  menu), WIN-005 (capture badges).
+- *Dropped (D21, 2026-12-29):* TAG-001…TAG-004 and THEME-004 — the tag submenu, tag button,
+  Tags dialog, tag icons and colours; the gear's "Tags" item is removed; the Electron import
+  ignores tags.
+- *Scope:* ticket patterns dialog and PR / ticket badges (capturing from the thread, the pill,
+  board cards, the switcher), session links button + dialog + right-click menu, worktree chip
+  and repo link via the `git` CLI.
+- **Done 2026-12-29** (`feat/app-rs-p2-m7`; `app-rs/docs/p2-m7-acceptance.md`): D20 / D21
+  recorded and tags removed from the docs, the code and the import; `studio_core::{links,
+  git_info}` on the new fixture `session-links.json` (40 cases) and `git-parse.json`'s
+  `parseWorktreeInfo` (8); `host::git`, browser detection; the links button, dialog and row
+  menu, the pill and card badges (clickable), capturing from the open thread, the Ticket
+  Patterns dialog, the worktree chip; the import merges patterns and captures. **No engine
+  change, no new crate** (`url`, `fancy-regex` were already linked through gpui / syntect).
+  Probe `AGENT_STUDIO_PROBE=links` (44 checks). LINK-003's "Open in app" opens the system
+  browser until Phase 5; remote hosts' git info and repo links wait for SSH (Phase 3).
+
+**P2-M8 — Agent export / import / copy to host** (4 d)
+- *IDs:* AGENT-008, AGENT-009, AGENT-010, ROSTER-007 (part: its menu items Export… / Copy to
+  host…).
+- *Scope:* the export, import and copy dialogs over the engine transfer calls
+  (`exportAgent`, `readTransfer`, `beginImport`, `writeImport`, `inspectImport`,
+  `importAgent`, `closeTransfer`), fixture `agent-transfer.json`. Copy to another host needs
+  a second host, so its full test waits for Phase 3 (local → local import is testable now).
+- *Exit:* transfer contract tests from `engine_client` (the engine half came to `main` with
+  PR #105).
+- **Done 2026-12-29** (`feat/app-rs-p2-m8`; `app-rs/docs/p2-m8-acceptance.md`): `main` merged
+  in (PR #105 / #106); D22 recorded; `studio_core::transfer` on `agent-transfer.json` (23 → 54
+  cases: the dialogs' inline logic transcribed in `tests/unit/agent-transfer.mjs`); the
+  engine_client transfer calls + `engine_client::transfer` (chunked download / upload,
+  stage) with `transfer_contract.rs` (export → import round trip on a sandboxed daemon); the
+  Export, Import and Copy dialogs (gpui's native save / open dialogs), menus as Electron's
+  (a front chat's Export agent… / Copy agent to host…, the gear's Import Agent…, the Team
+  "…" menu, Agent settings' "Move to another host"). **No engine change, no new crate.**
+  Probe `AGENT_STUDIO_PROBE=transfer` (53 checks). Copy to host and importing onto an SSH
+  host wait for Phase 3 (Copy shows disabled: "Remote hosts come with Phase 3").
+  **Phase 2 summary:** `app-rs/docs/phase2-summary.md`.
+
+Phase 1 partials not in Phase 2: SESS-002 / SESS-012 remote parts (Phase 3), CHAT-011 opening
+files, MEDIA-006 Open file, PERM-003 Open in tab, WIN-006 Maximize (Phase 4).
+
 ### Phase 3 — SSH remotes (M, 3 weeks)
 
 - **Goal:** everything from Phases 1–2 works for sessions on SSH hosts, with the same
@@ -365,27 +590,25 @@ local sessions.
 - **→ Daily-driver point.** The user switches to the Rust app for chat/agents work; Electron
   stays installed for files/editors/terminal until Phase 4–5.
 
-### Phase 4 — Workspace: files, editors, git, terminal, skills (L, 7–8 weeks)
+### Phase 4 — Workspace: files, editors, skills (L, 5–6 weeks; was 7–8 before D18)
 
-- **Goal:** the right-hand workspace: explorer, editors, diffs, git, terminal, skills
-  library and session MCP/Skills panels.
+- **Goal:** the right-hand workspace: explorer, editors, diffs, the branch in the status bar,
+  skills library and session MCP/Skills panels. The integrated terminal, the Graph / Terminal
+  buttons, Source Control and the Git Graph are dropped (D18).
 - **IDs:** WIN-009, WIN-018; NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016;
-  UI-008, UI-009; STATUS-002, STATUS-003, STATUS-007; PROJ-001…PROJ-005, PROJ-007;
-  FILE-001…FILE-015; EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018; GIT-001…GIT-010;
-  TERM-001…TERM-008; MCP-001…MCP-008; SKILL-001…SKILL-013.
-- **Key work:** virtual tree with chain compression (FILE-001, GIT-001/002); tabs per session
+  UI-008, UI-009; STATUS-002, STATUS-007; PROJ-001…PROJ-005, PROJ-007;
+  FILE-001…FILE-015; EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018; GIT-007;
+  MCP-001…MCP-008; SKILL-001…SKILL-013.
+- **Key work:** virtual tree with chain compression (FILE-001); tabs per session
   with preview tabs; code editor (§4.2) with tree-sitter highlighting, undo, find, 5 MB/binary
   guards; read-only side-by-side + inline diff with hunk navigation (§4.2); image viewer;
-  native markdown preview (re-uses Phase 1 markdown view); git via the `git` CLI as today
-  (`git-parse.json` fixture), Git Graph lanes drawn with GPUI `PathBuilder`; terminal on
-  `alacritty_terminal` + `portable-pty` / SSH PTY channel (§4.3); upload/download with
-  progress; Quick Open (`fuzzy.json`); Skills Manager and project skill injection.
+  native markdown preview (re-uses Phase 1 markdown view); the branch via the `git` CLI as
+  today (`git-parse.json`'s status part); upload/download with progress; Quick Open
+  (`fuzzy.json`); Skills Manager and project skill injection.
 - **Risks:** the editor is the biggest single item (scope it to "VS Code-lite": no LSP,
   no multi-cursor at first — Electron's Monaco has language workers only for
-  JSON/CSS/HTML/TS/JS, so "no LSP" loses diagnostics for those five; acceptable, see §4.2);
-  terminal correctness (vttest, full-screen TUIs like `htop`, `vim`, Claude Code itself).
-- **Exit:** IDs pass; `fuzzy`, `git-parse`, `media-url` fixtures pass in Rust; terminal runs
-  `vim`, `htop`, `claude` correctly on both OSes.
+  JSON/CSS/HTML/TS/JS, so "no LSP" loses diagnostics for those five; acceptable, see §4.2).
+- **Exit:** IDs pass; `fuzzy`, `git-parse` (status), `media-url` fixtures pass in Rust.
 
 ### Phase 5 — Web-dependent features (M, 3–4 weeks)
 
@@ -425,7 +648,6 @@ docs for gpui-kit). Versions move fast in this ecosystem; re-check when a phase 
 | Zed app crates: `editor`, `markdown`, `markdown_preview`, `terminal`, `terminal_view`, `ui`, `theme`, `language`, `rope`, `text`, `multi_buffer`, `collab` ([zed/crates](https://github.com/zed-industries/zed/tree/main/crates), each `Cargo.toml`: `license = "GPL-3.0-or-later"`; repo root has `LICENSE-GPL` + `LICENSE-APACHE`) | GPL-3.0-or-later | ❌ **do not copy or depend on.** Linking or copying GPL code makes the distributed app a derivative work: the binary as a whole must ship under GPL-3 with source offered ([GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html)). Our own files could stay MIT, but the app could no longer be distributed under MIT. Reading Zed's code to learn techniques is fine; re-typing it line by line is copying. |
 | [gpui-component](https://github.com/longbridge/gpui-kit) 1.1.0 (repo now "gpui-kit"; pins `gpui = "=0.3.0"`) | Apache-2.0 | ✅ dependency candidate (editor, text view, lists, table, dock, diff) |
 | [gpui-webview](https://github.com/longbridge/gpui-kit/tree/main/crates/webview) 1.1.0 (wry wrapper, "still experimental") | Apache-2.0 | ✅ candidate (Phase 5) |
-| [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26.0 (Zed uses a fork of it) | Apache-2.0 | ✅ |
 | [wry](https://github.com/tauri-apps/wry) 0.58.2, [russh](https://github.com/Eugeny/russh) 0.67.1 + russh-sftp 4.0.0, [portable-pty](https://crates.io/crates/portable-pty) 0.9.0, pulldown-cmark 0.13, tree-sitter-highlight 0.27, syntect 5.3, resvg/usvg 0.51, [merman](https://docs.rs/crate/merman/latest) 0.14, [pdfium-render](https://crates.io/crates/pdfium-render) 0.9.8, rusty-leveldb 4.0, cargo-packager 0.11 | Apache-2.0 and/or MIT | ✅ |
 | `mupdf` crate 0.8 | AGPL-3.0 | ❌ |
 | GStreamer / FFmpeg libraries (via gstreamer-rs / ffmpeg-next) | LGPL (FFmpeg: LGPL or GPL by build) | ⚠️ possible with dynamic linking, but heavy; not recommended |
@@ -476,19 +698,11 @@ post-parity improvement. The Phase 1 composer (COMP-001) also uses B's multi-lin
 Milestone 1 adopts gpui-component (§5 D2); TOOL-004's inline chat diff stays a simple custom
 element (LCS in `core`, fixture-tested).
 
-### 4.3 Terminal (TERM-001…TERM-008)
+### 4.3 Terminal (TERM-001…TERM-008) — dropped (D18)
 
-| Option | Assessment |
-|---|---|
-| A. Zed `terminal` + `terminal_view` | ❌ GPL |
-| B. [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 0.26 (VT parser + grid, Apache-2.0) + [portable-pty](https://crates.io/crates/portable-pty) 0.9 (MIT) locally / russh PTY channel for SSH + **own GPUI grid renderer** | ✅ the approach Zed uses (it renders alacritty's grid itself, on a fork) |
-| C. Ready GPUI components: [gpui-terminal](https://docs.rs/gpui-terminal) 0.1.0 (MIT/Apache, alacritty_terminal + portable-pty), [gpui_xterm](https://crates.io/crates/gpui_xterm) 0.3.0 (MIT, alacritty_terminal + gpui-component) | Young (0.x, few users); maturity not verified |
-
-**Recommendation:** **B**, starting from gpui_xterm or gpui-terminal as a reference or a
-vendored starting point (both permissively licensed; keep their licence notice). Renderer: batch
-cells into runs per row (`StyledText` runs), cursor, selection, 10 000-line scrollback, resize →
-PTY resize, clipboard keys (TERM-006). Note: TERM-005 uses VS Code's dark palette regardless of
-theme — keep that. ~2.5 weeks including SSH.
+The integrated terminal is not ported (dropped from the rewrite 2026-12-28, the user rarely uses
+it). The only PTY in the Rust app is the hidden one the sign-in dialog runs `claude auth login`
+in (ACCT-003, `portable-pty`, D11); no terminal emulator crate is planned.
 
 ### 4.4 Markdown rendering: selection, tables, streaming (CHAT-008…CHAT-012, CHAT-021, PERM-003, EDIT-014, SKILL-005)
 
@@ -553,8 +767,7 @@ transfer indicator, then open) (†). Revisit only if the user asks — video is
 | WIN-012 | CSS container queries | Measure available width in a `canvas`/layout pass, drop Recent cards by the same thresholds (432/306/180 px) — a pure function in `core`, unit-tested. |
 | ROSTER-009, BOARD-005, CHAR-002 | CSS keyframe animations, reduced motion | GPUI `with_animation` (repeat, easing) for breathe/bob/wiggle/hop and dot pulse; read the OS reduced-motion setting (macOS `accessibilityDisplayShouldReduceMotion`, Linux `org.gnome.desktop.interface enable-animations`) at start. Badge "fit" counting via `text_system().layout_line` widths. |
 | THEME-003 | VS Code colour resolution | Pure port to `core::theme` + fixture generated from the TS resolver (§2.5). |
-| FILE-001, GIT-001, GIT-002 | VS Code tree widgets | Own virtual tree on `uniform_list` (flattened visible rows, chain compression in `core`, lazy load). gpui-component's virtual list/tree can replace it if adopted. |
-| GIT-010 | SVG lane graph | Lane layout already pure (`gitgraph/graph.ts`) → port to `core` with a fixture; draw with GPUI `canvas` + `PathBuilder` (lines and rounded curves). |
+| FILE-001 | VS Code tree widgets | Own virtual tree on `uniform_list` (flattened visible rows, chain compression in `core`, lazy load). gpui-component's virtual list/tree can replace it if adopted. |
 | PERM-003, SKILL-005, EDIT-014 | Rich markdown | Same native markdown view as §4.4 (EDIT-014 adds Mermaid via §4.5, links inert, images via media rules). |
 
 ### 4.9 Reading Electron's localStorage (for §2.4 fallback)
@@ -595,7 +808,6 @@ free and is the fallback if russh misbehaves with a host.
 | ```html in chat (MEDIA-007…009) | source + "Preview" button → webview window | † no inline auto-render |
 | In-app browser (BROW-001/002, LINK-003) | system browser; optional webview window later | † |
 | Code editor + diff (EDIT-006/017) | gpui-component editor (Apache-2.0); diff from it or two editors + `similar` | full (no LSP, as today minus Monaco's 5 workers) |
-| Terminal (TERM-*) | alacritty_terminal + portable-pty / russh PTY + own renderer | full |
 | Markdown (CHAT-008 etc.) | bake-off in M1: gpui-component TextView vs own pulldown-cmark + selection | full (+ code highlighting) |
 | Mermaid (MEDIA-010) | merman → SVG → `img()`, source fallback | full if fidelity OK |
 | PDF (EDIT-013) | pdfium-render + bundled pdfium; system viewer as fallback | full / † |
@@ -617,7 +829,7 @@ free and is the fallback if russh misbehaves with a host.
 | Linux webview needs X11/GTK | Separate webview window (§4.1), `webview` feature optional. |
 | Size estimate (~30 weeks) slips | Daily-driver point after Phase 3 (~17 weeks) delivers most value; Phases 4–5 can overlap with Electron for files/terminal. |
 
-### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27)
+### Decisions (D1–D6 decided by the user on 2026-12-26, D7–D9 on 2026-12-27, D10–D19 on 2026-12-28, D20–D22 on 2026-12-29)
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
@@ -630,6 +842,19 @@ free and is the fallback if russh misbehaves with a host.
 | D7 | Chat code highlighting: syntect instead of tree-sitter, and keep highlighting in chat code blocks although Electron has none (CHAT-009)? | **Yes to both** (pure Rust, no C toolchain, +1.2 MB). | **Decided (2026-12-27): syntect approved; highlighting in chat code blocks is the intended behaviour** (ACCEPTANCE/FEATURES CHAT-009 updated). |
 | D8 | https chat images (MEDIA-001): keep fetching through the system `curl` (M4) or add a Rust TLS client now (ureq + rustls, ~1.5–2.5 MB and a C-compiled crypto crate)? | **Keep `curl` until Phase 3**; revisit when the SSH crate (russh) brings a crypto crate anyway. | **Decided (2026-12-27): keep the system `curl` until Phase 3; no TLS crate now.** Revisit together with russh. |
 | D9 | The four M5 differences from Electron (`app-rs/docs/m5-acceptance.md` "Differences"): (1) the loading overlay also covers a `/resume` replay; (2) its 12 s cap counts from when it appeared (Electron restarts the cap on every change); (3) "Regenerate title" that yields no title shows a warning toast (Electron is silent); (4) menus (link menu, session menu) are drawn by the app, not native. | **Accept all four** as the Rust app's intended behaviour. | **Decided (2026-12-27): all four accepted as intended** (FEATURES/ACCEPTANCE CHAT-004, WIN-014, SESS-006, SESS-008 updated). |
+| D10 | Phase 2 needs the user's Electron data (characters and their agent links, pins, tags, captures) — Electron keeps it in Chromium's localStorage only. How should the Rust app get it: (a) the §2.4 plan — a small additive Electron change that writes `<userData>/electron-export.json`, or (b) read Chromium's LevelDB directly (`rusty-leveldb`, MIT, named in §4.9), read-only from a temp copy? Until then (P2-M1) agents without a character get an **interim face** derived from the agent id (FNV-1a, not saved), so the Team section lists them. | **(a) first, (b) as fallback**, both in P2-M2: (a) is robust and needs no format knowledge; (b) covers a user who never runs the exporting Electron build. | **Decided (2026-12-28): (a) first, (b) as fallback.** A small Electron change writes the renderer's persisted stores that Phase 2 needs to a JSON file in Electron's userData dir (format in [ELECTRON-DATA.md](ELECTRON-DATA.md)); without that file the Rust app reads Chromium's localStorage LevelDB from a temp copy. `rusty-leveldb` (MIT) approved for the fallback. |
+| D11 | ACCT-003 (sign-in) runs `claude auth login` in an embedded terminal; the terminal is Phase 4. For P2-M5: (a) a minimal PTY pane now (`portable-pty`, MIT, planned for Phase 4 anyway; output as plain text + the code field), or (b) open the login in the system terminal app (Terminal.app / `x-terminal-emulator`) with the code pasted there? | **(a)**: keeps the code field and the flow inside the app; the PTY crate is needed in Phase 4 regardless. | **Decided (2026-12-28): (a)** — a minimal terminal pane on `portable-pty` (approved) is built in P2-M5, not before. |
+| D12 | P2-M1's avatar animation costs ~8 % of a core while something runs, also with the window in the background. | Pause it while the window is not focused (or hidden / occluded where the OS says so). | **Decided (2026-12-28): pause in the background**, built in P2-M2 with CPU measured before / after (`app-rs/docs/p2-m2-acceptance.md`). |
+| D13 | P2-M1 differences: (1) the roster header keeps Phase 1's "+ New" and omits "Open the board" (ROSTER-002) until the board exists; (2) the avatar's "alert" wiggle is a sideways shake (GPUI can't rotate images). | Accept both. | **Decided (2026-12-28): both accepted** — "+ New" stays and "Open the board" comes with P2-M4; the shake is the intended look. |
+| D14 | P2-M2 differences (`app-rs/docs/p2-m2-acceptance.md` "Differences"): (1) the gear sits in the title bar (menu opens below it) until the activity bar; (2) the gear menu shows later-milestone items disabled, plus the Rust-only "Re-import from Agent Studio (Electron)"; (3) About shows "0.1.0 (Rust app)"; (4) the import merges, so a character deleted in Electron after an import stays in the Rust app. | Accept all four. | **Decided (2026-12-28): all four accepted** — the gear moves to the activity bar in P2-M4. The Electron export commit (9ac1c9c) goes into a separate Electron PR later, together with the agent export/import PR. |
+| D15 | P2-M3 differences (`app-rs/docs/p2-m3-acceptance.md` "Differences"): (1) the task-update card's reply fold height is estimated from the text, not measured (borderline replies may fold differently); (2) the controller badge also sits on roster rows; (3) each relay call answered writes `[studio] <tool> from <sid>: ok\|error` to the app log; (4) two relay fixes: a failed session watch no longer leaks "being delivered to", and a clip never cuts an emoji in half. | Accept all four. | **Decided (2026-12-28): all four accepted.** Electron still has both relay bugs of (4) (`deliver` leaks the session on a failed watch; JS clips can split a surrogate pair). |
+| D16 | P2-M4 differences (`app-rs/docs/p2-m4-acceptance.md` "Differences"): (1) pin tiles without a character show the session title; (2) macOS uses the native traffic lights inside the frameless title bar, Linux keeps the system frame; (3) the Electron import unions pins and unread; (4) remote pins stay cached with offline tiles; (5) the fuzzy highlight uses correct character offsets; (6) capture-badge fit uses the computed column width. | Accept all six. | **Decided (2026-12-28): all six accepted** — (2) Linux keeps the system frame until its first real run, then gets client-side decorations; (4) until Phase 3 brings SSH; (5) Electron's Quick Open ranking quirk is kept and revisited with NAV-010 in Phase 4. |
+| D17 | P2-M5 differences (`app-rs/docs/p2-m5-acceptance.md` "Differences"): (1) the sign-in terminal is a minimal plain-text pane, not xterm.js; (2) the login command is typed after the shell has drawn its prompt (2 s at the latest); (3) the sign-in dialog blocks the app shortcuts (Mod+Shift+P, Mod+E, Mod+Space); (4) an unparseable reset time shows no "Resets …" line; (5) emails are shortened by characters, not UTF-16 units. | Accept all five. | **Decided (2026-12-28): all five accepted** — (1) superseded by D19 (no visible terminal at all). |
+| D18 | Scope cut (user, 2026-12-28): features the user rarely uses are not ported. | Drop them; keep their IDs marked "DROPPED (not ported)". | **Decided (2026-12-28): dropped from the rewrite** — the integrated terminal TERM-001…TERM-008 and the status bar's Graph / Terminal buttons STATUS-003 (the only PTY left is the hidden one of the sign-in dialog), Source Control and the Git Graph GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007 (branch in the status bar), GIT-011 / GIT-012 (a session's branch / worktree, remote URL), TOOL-005 (tool output in chat). Phase 4 shrinks from 7–8 to 5–6 weeks (§3); §4.3's terminal plan and the alacritty_terminal option are gone. |
+| D19 | Sign-in without a visible terminal (user, 2026-12-28), including when a login expires. | The login command still runs in the hidden PTY; the dialog shows only "Open sign-in page", the code field, status lines and Start again / Done, with the raw output behind a collapsed "Details"; an expired login shows a card in that chat with "Sign in" and, afterwards, "Retry". | **Decided (2026-12-28)** — built on `feat/app-rs-p2-m6` (`app-rs/docs/p2-m6-acceptance.md`, "Sign-in without a terminal"). |
+| D20 | P2-M6 differences (`app-rs/docs/p2-m6-acceptance.md` "Differences"): (1) a third theme choice "System (Light / Dark Modern)", stored as `"system"`, following the OS appearance live; (2) the Electron import takes the theme only while the Rust app has none; (3) Light Modern's secondary text is dimmer (one "dim" colour, 75 % of the foreground, where Electron dims some labels with CSS opacity); (4) each notification has its own tag carrying the session id, so a click on one left over from an earlier run still opens its session; (5) no Linux launcher badge yet. | Accept all five. | **Decided (2026-12-29): all five accepted** — (5) until a D-Bus crate is needed anyway (Phase 3/4), then ask. (The palette icon, the expired-login card and the terminal-free sign-in were asked for by the user: D19.) |
+| D21 | Scope cut (user, 2026-12-29): tags are dropped from the rewrite — the user doesn't use them. | Drop session tags and their colours; keep ticket patterns and capture badges (they classify a session's links, not tags). | **Decided (2026-12-29): dropped** — TAG-001…TAG-004 (tag a session, built-in tags, manage custom tags, tag display) and THEME-004 (tag colour palette), marked "DROPPED (not ported)" like D18. No Tag ▸ in the session menu, no title-bar tag button, no gear "Tags" item, no tag icon on cards, no board search by tag name, no tags store; the Electron import ignores tags (the global tag list and each session's tag). Kept: TAG-005, TAG-006, LINK-001…LINK-005, GIT-011, GIT-012. P2-M7 shrinks from 15 (+3) IDs / 5 d to 10 (+3) / 3–4 d; Phase 2 from 109 to 104 IDs. |
+| D22 | P2-M7 differences (`app-rs/docs/p2-m7-acceptance.md` "Differences"): (1) links are rescanned at most once a second while a turn streams (and once when it ends); (2) the Electron import merges ticket patterns (Electron's replace the same id, new ones are added) and captures (only for sessions the Rust app has none for); (3) patterns use the `fancy-regex` dialect, not JavaScript's; (4) the pattern kind is a PR / Ticket toggle, not a select; (5) browser detection stays Electron's (binaries on PATH, so macOS usually lists only "System default"); (6) git info is probed when the board opens (then every minute while it is open), not per mounted row. | Accept all six. | **Decided (2026-12-29): all six accepted** — (5) macOS app detection (`open -a`) was offered, not requested; it stays out unless asked for. |
 
 ---
 
@@ -707,7 +932,7 @@ Base: `feat/gpui-spike` (or `main` once the spike and docs are merged). Branch:
 
 Every feature ID in [FEATURES.md](FEATURES.md) appears exactly once below (checked by
 `tests/unit/docs.test.mjs`). `X-001…X-005` means the whole range. Columns P0–P6 are the
-phases of §3; "Dropped" are the 5 IDs not ported. Nothing is deferred beyond Phase 5: the
+phases of §3; "Dropped" are the 28 IDs not ported (5 decided 2026-12-25, 18 in D18, 5 in D21). Nothing is deferred beyond Phase 5: the
 features that may end up as a fallback instead of full parity are marked † (decided in §4,
 recorded in FEATURES.md when chosen).
 
@@ -716,14 +941,14 @@ recorded in FEATURES.md when chosen).
 | WIN | WIN-001…WIN-003, WIN-015…WIN-017, WIN-019 | WIN-005, WIN-006, WIN-013, WIN-014 | WIN-004, WIN-007, WIN-008, WIN-010…WIN-012 | | WIN-009, WIN-018 | | |
 | NAV | NAV-001 | | NAV-002, NAV-004, NAV-007, NAV-009, NAV-011…NAV-014, NAV-017, NAV-018 | | NAV-003, NAV-005, NAV-006, NAV-008, NAV-010, NAV-015, NAV-016 | | |
 | UI | UI-007 | UI-001…UI-005 | UI-006 | | UI-008, UI-009 | | |
-| THEME | THEME-002, THEME-003 | | THEME-001, THEME-004 | | | | |
+| THEME | THEME-002, THEME-003 | | THEME-001 | | | | THEME-004 |
 | PREF | PREF-001, PREF-005 | | PREF-002…PREF-004 | | | | |
 | NOTIF | | | NOTIF-001…NOTIF-005 | | | | |
-| STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-003, STATUS-007 | | |
+| STATUS | | | STATUS-001, STATUS-004…STATUS-006 | | STATUS-002, STATUS-007 | | STATUS-003 |
 | SESS | | SESS-001, SESS-002, SESS-004, SESS-007…SESS-009, SESS-011, SESS-012 | SESS-006, SESS-010, SESS-013, SESS-014 | | | | SESS-003, SESS-005 |
 | ROSTER | | | ROSTER-001…ROSTER-014 | | | | ROSTER-015, ROSTER-016 |
 | BOARD | | | BOARD-001…BOARD-013 | | | | |
-| TAG | | | TAG-001…TAG-006 | | | | |
+| TAG | | | TAG-005, TAG-006 | | | | TAG-001…TAG-004 |
 | AGENT | | | AGENT-001…AGENT-010 | | | | |
 | CHAR | | | CHAR-001…CHAR-007 | | | | |
 | ACCT | | | ACCT-001…ACCT-007 | | | | |
@@ -740,18 +965,15 @@ recorded in FEATURES.md when chosen).
 | PROJ | | | | | PROJ-001…PROJ-005, PROJ-007 | | PROJ-006 |
 | FILE | | | | | FILE-001…FILE-015 | | |
 | EDIT | | | | | EDIT-001…EDIT-011, EDIT-014, EDIT-017, EDIT-018 | EDIT-012 †, EDIT-013 †, EDIT-015 †, EDIT-016 † | |
-| GIT | | | GIT-011, GIT-012 | | GIT-001…GIT-010 | | |
-| TERM | | | | | TERM-001…TERM-008 | | |
+| GIT | | | GIT-011, GIT-012 | | GIT-007 | | GIT-001…GIT-006, GIT-008…GIT-010 |
+| TERM | | | | | | | TERM-001…TERM-008 |
 | BROW | | BROW-003 | | | | BROW-001 †, BROW-002 † | |
 | SSH | | | | SSH-001…SSH-012 | | | |
 | SKILL | | | | | SKILL-001…SKILL-013 | | |
 
 Phase 6 owns no feature IDs (cut-over work only).
 
-Counts: P0 13 · P1 78 · P2 109 · P3 12 · P4 88 · P5 10 · Dropped 5 → 310 + 5 = 315.
-
-AGENT-008…AGENT-010 (agent export / import / copy to host) belong to Phase 2 milestone
-P2-M8 (export/import).
+Counts: P0 13 · P1 78 · P2 104 · P3 12 · P4 70 · P5 10 · Dropped 28 → 287 + 28 = 315.
 
 Interim behaviour of features whose full version comes later: LINK-003 "Open in app" →
 system browser until P5; PERM-003 "Open in tab" uses the native markdown view from P1;

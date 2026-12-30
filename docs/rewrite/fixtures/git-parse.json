@@ -140,6 +140,120 @@
         "isRepo": true,
         "commits": []
       }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "main checkout on a branch",
+      "args": [
+        "/Users/me/dự-án/app\n/Users/me/dự-án/app/.git\n/Users/me/dự-án/app/.git\nmain\n",
+        "a1b2c3d\n"
+      ],
+      "expected": {
+        "root": "/Users/me/dự-án/app",
+        "repo": "app",
+        "repoRoot": "/Users/me/dự-án/app",
+        "branch": "main",
+        "head": "a1b2c3d",
+        "linked": false
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "linked worktree (agent task)",
+      "args": [
+        "/Users/me/.agent-studio/agents/mia/work/fix-readme-ab12\n/Users/me/dự-án/app/.git\n/Users/me/dự-án/app/.git/worktrees/fix-readme-ab12\nfeat/sửa-lỗi–🚀\n",
+        "deadbee"
+      ],
+      "expected": {
+        "root": "/Users/me/.agent-studio/agents/mia/work/fix-readme-ab12",
+        "repo": "app",
+        "repoRoot": "/Users/me/dự-án/app",
+        "branch": "feat/sửa-lỗi–🚀",
+        "head": "deadbee",
+        "linked": true
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "detached HEAD",
+      "args": [
+        "/r\n/r/.git\n/r/.git\nHEAD\n",
+        "0123abc\n"
+      ],
+      "expected": {
+        "root": "/r",
+        "repo": "r",
+        "repoRoot": "/r",
+        "branch": null,
+        "head": "0123abc",
+        "linked": false
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "no commits yet (no short sha)",
+      "args": [
+        "/r\n/r/.git\n/r/.git\nmain\n",
+        ""
+      ],
+      "expected": {
+        "root": "/r",
+        "repo": "r",
+        "repoRoot": "/r",
+        "branch": "main",
+        "head": "",
+        "linked": false
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "bare repo common dir",
+      "args": [
+        "/srv/wt\n/srv/repo.git\n/srv/repo.git/worktrees/wt\ntopic\n",
+        "fff0000"
+      ],
+      "expected": {
+        "root": "/srv/wt",
+        "repo": "repo.git",
+        "repoRoot": "/srv/repo.git",
+        "branch": "topic",
+        "head": "fff0000",
+        "linked": true
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "trailing slashes and CRLF",
+      "args": [
+        "C:/w/x\r\nC:\\w\\x\\.git\\\r\nC:\\w\\x\\.git\\\r\nmain\r\n",
+        "abc\r\n"
+      ],
+      "expected": {
+        "root": "C:/w/x",
+        "repo": "x",
+        "repoRoot": "C:/w/x",
+        "branch": "main",
+        "head": "abc",
+        "linked": false
+      }
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "not a repo (empty)",
+      "args": [
+        "",
+        ""
+      ],
+      "expected": null
+    },
+    {
+      "fn": "parseWorktreeInfo",
+      "name": "missing git dir line",
+      "args": [
+        "/r\n/r/.git\n",
+        "abc"
+      ],
+      "expected": null
     }
   ]
 }

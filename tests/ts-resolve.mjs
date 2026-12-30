@@ -14,3 +14,14 @@ export async function resolve(specifier, context, next) {
   }
   return next(specifier, context);
 }
+
+// Module load hook: Vite's `import.meta.glob(…)` (e.g. characters/animals.ts,
+// which globs the animal PNGs) has no Node equivalent; it becomes a function
+// returning no matches, so the module's logic can still run under Node.
+export async function load(url, context, next) {
+  const out = await next(url, context);
+  if (!url.startsWith('file:') || !url.endsWith('.ts') || out.source == null) return out;
+  const src = String(out.source);
+  if (!src.includes('import.meta.glob')) return out;
+  return { ...out, source: src.replaceAll('import.meta.glob', '(() => ({}))') };
+}

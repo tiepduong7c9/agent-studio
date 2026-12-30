@@ -24,7 +24,7 @@ pub struct Form {
 
 /// A rounded, bordered card at 85 % of the thread width (as in the Electron app).
 fn card(border: u32) -> gpui::Div {
-    div().w(relative(0.85)).flex().flex_col().rounded(px(6.)).border_1().border_color(rgb(border)).bg(rgb(PANEL))
+    div().w(relative(0.85)).flex().flex_col().rounded(px(6.)).border_1().border_color(rgb(border)).bg(rgb(PANEL()))
 }
 
 fn card_title(icon_name: &str, label: &str, color: u32) -> gpui::Div {
@@ -71,7 +71,7 @@ impl ThreadView {
         let open = !self.collapsed_thoughts.contains(id);
         let has_text = !text.trim().is_empty();
         let label = logic::thought_label(live, started_at.as_ref().and_then(|n| n.as_f64()), ended_at.as_ref().and_then(|n| n.as_f64()));
-        let color = if live { SYN_KEYWORD } else { DIM };
+        let color = if live { SYN().keyword } else { DIM() };
         let brain = icon("brain", px(14.), rgb(color));
         let brain = if live {
             brain
@@ -97,10 +97,10 @@ impl ThreadView {
                     .py(px(3.))
                     .text_size(px(12.))
                     .text_color(rgb(color))
-                    .when(has_text, |d| d.cursor_pointer().hover(|d| d.text_color(rgb(TEXT))))
+                    .when(has_text, |d| d.cursor_pointer().hover(|d| d.text_color(rgb(TEXT()))))
                     .child(brain)
                     .child(label)
-                    .when(has_text, |d| d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(12.), rgb(DIM))))
+                    .when(has_text, |d| d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(12.), rgb(DIM()))))
                     .when(has_text, |d| {
                         d.on_click(cx.listener(move |this, _, _, cx| {
                             Self::toggle_in(&mut this.collapsed_thoughts, &key);
@@ -111,7 +111,7 @@ impl ThreadView {
                     }),
             )
             .when(open && has_text, |d| {
-                d.child(div().pl(px(20.)).pt(px(2.)).text_size(px(12.)).italic().text_color(rgb(DIM)).child(self.frag(
+                d.child(div().pl(px(20.)).pt(px(2.)).text_size(px(12.)).italic().text_color(rgb(DIM())).child(self.frag(
                     ix,
                     0,
                     text,
@@ -133,9 +133,9 @@ impl ThreadView {
         let running = tc.status == "run";
         let failed = matches!(&row.item, ThreadItem::Tool { status, .. } if status == "failed");
         let status_el = match tc.status {
-            "ok" => icon("check", px(13.), rgb(GREEN)).into_any_element(),
-            "err" => icon("x", px(13.), rgb(RED)).into_any_element(),
-            _ => spinner(SharedString::from(format!("spin-{id}")), px(13.), DIM),
+            "ok" => icon("check", px(13.), rgb(GREEN())).into_any_element(),
+            "err" => icon("x", px(13.), rgb(RED())).into_any_element(),
+            _ => spinner(SharedString::from(format!("spin-{id}")), px(13.), DIM()),
         };
         let key = id.clone();
         let full_title = tc.full_title.clone();
@@ -148,9 +148,9 @@ impl ThreadView {
             .px(px(9.))
             .py(px(6.))
             .rounded(px(6.))
-            .when(tc.has_content, |d| d.cursor_pointer().hover(|d| d.bg(rgb(SURFACE))))
-            .child(icon(tc.meta.icon, px(13.), rgb(ACCENT)))
-            .child(div().flex_1().min_w_0().truncate().font_family(MONO).text_size(px(11.)).text_color(rgb(QUOTE)).child(self.frag(
+            .when(tc.has_content, |d| d.cursor_pointer().hover(|d| d.bg(rgb(SURFACE()))))
+            .child(icon(tc.meta.icon, px(13.), rgb(ACCENT())))
+            .child(div().flex_1().min_w_0().truncate().font_family(MONO).text_size(px(11.)).text_color(rgb(QUOTE())).child(self.frag(
                 ix,
                 0,
                 &tc.title,
@@ -162,13 +162,13 @@ impl ThreadView {
                         .flex()
                         .gap(px(5.))
                         .text_size(px(11.))
-                        .when(s.add > 0, |d| d.child(div().text_color(rgb(GREEN)).child(format!("+{}", s.add))))
-                        .when(s.del > 0, |d| d.child(div().text_color(rgb(RED)).child(format!("−{}", s.del)))),
+                        .when(s.add > 0, |d| d.child(div().text_color(rgb(GREEN())).child(format!("+{}", s.add))))
+                        .when(s.del > 0, |d| d.child(div().text_color(rgb(RED())).child(format!("−{}", s.del)))),
                 )
             })
             .child(status_el)
             .when(tc.has_content, |d| {
-                d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(13.), rgb(DIM)))
+                d.child(icon(if open { "chevron-down" } else { "chevron-right" }, px(13.), rgb(DIM())))
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle_tool(&key, cx)))
             });
 
@@ -178,17 +178,17 @@ impl ThreadView {
             for (si, s) in tc.sections.iter().enumerate() {
                 match s {
                     logic::CardSection::Diff { path, rows } => {
-                        let mut bx = div().flex().flex_col().rounded(px(4.)).border_1().border_color(rgb(BORDER)).overflow_hidden();
+                        let mut bx = div().flex().flex_col().rounded(px(4.)).border_1().border_color(rgb(BORDER())).overflow_hidden();
                         if let Some(p) = path {
                             bx = bx.child(
                                 div()
                                     .px_2()
                                     .py_1()
                                     .text_size(px(11.))
-                                    .text_color(rgb(DIM))
-                                    .bg(rgb(BG))
+                                    .text_color(rgb(DIM()))
+                                    .bg(rgb(BG()))
                                     .border_b_1()
-                                    .border_color(rgb(BORDER))
+                                    .border_color(rgb(BORDER()))
                                     .child(self.frag(ix, frag, p, Vec::new())),
                             );
                             frag += 1;
@@ -198,7 +198,7 @@ impl ThreadView {
                             .flex()
                             .flex_col()
                             .py(px(6.))
-                            .bg(rgb(BG))
+                            .bg(rgb(BG()))
                             .max_h(px(300.))
                             .overflow_y_scroll()
                             .font_family(MONO)
@@ -206,9 +206,9 @@ impl ThreadView {
                             .line_height(relative(1.5));
                         for d in rows {
                             let (bg, gutter) = match d.kind {
-                                DiffKind::Add => (Some(DIFF_ADD_BG), GREEN),
-                                DiffKind::Del => (Some(DIFF_DEL_BG), RED),
-                                DiffKind::Ctx => (None, DIM),
+                                DiffKind::Add => (Some(DIFF_ADD_BG()), GREEN()),
+                                DiffKind::Del => (Some(DIFF_DEL_BG()), RED()),
+                                DiffKind::Ctx => (None, DIM()),
                             };
                             lines = lines.child(
                                 div()
@@ -233,7 +233,7 @@ impl ThreadView {
                                     v.push((
                                         at..at + p.text.len(),
                                         HighlightStyle {
-                                            color: Some(rgb(FAINT).into()),
+                                            color: Some(rgb(FAINT()).into()),
                                             font_style: Some(gpui::FontStyle::Italic),
                                             ..Default::default()
                                         },
@@ -252,8 +252,8 @@ impl ThreadView {
                                 .flex_col()
                                 .rounded(px(4.))
                                 .border_1()
-                                .border_color(rgb(BORDER))
-                                .bg(rgb(BG))
+                                .border_color(rgb(BORDER()))
+                                .bg(rgb(BG()))
                                 .overflow_hidden()
                                 .child(
                                     div()
@@ -263,13 +263,13 @@ impl ThreadView {
                                         .pl_2()
                                         .pr_1()
                                         .py(px(2.))
-                                        .bg(rgb(PANEL))
+                                        .bg(rgb(PANEL()))
                                         .border_b_1()
-                                        .border_color(rgb(BORDER))
+                                        .border_color(rgb(BORDER()))
                                         .child(
                                             div()
                                                 .text_size(px(10.))
-                                                .text_color(rgb(DIM))
+                                                .text_color(rgb(DIM()))
                                                 .child(o.lang.as_deref().map(str::to_uppercase).unwrap_or_else(|| "OUTPUT".into())),
                                         )
                                         .child(copy),
@@ -293,15 +293,15 @@ impl ThreadView {
         }
 
         let tint = failed;
-        card(if tint { RED } else { BORDER })
+        card(if tint { RED() } else { BORDER() })
             .relative()
-            .when(tint, |d| d.bg(gpui::rgba(FAILED_BG)))
+            .when(tint, |d| d.bg(gpui::rgba(FAILED_BG())))
             .child(header)
             .when(!tool_images.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(6.)).px(px(9.)).pb(px(9.)).children(tool_images)))
             .when(open, |d| d.child(body))
             // TOOL-002: a pulsing line along the bottom while running.
             .when(running, |d| {
-                d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(rgb(ACCENT)).with_animation(
+                d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(rgb(ACCENT())).with_animation(
                     SharedString::from(format!("run-{id}")),
                     Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.1, 0.8)),
                     |d, t| d.opacity(t),
@@ -314,14 +314,14 @@ impl ThreadView {
 
     pub(super) fn render_plan(&self, ix: usize) -> AnyElement {
         let ThreadItem::Plan { entries, .. } = &self.rows[ix].item else { return div().into_any_element() };
-        let mut c = card(BORDER).px_3().py(px(10.)).gap_1().child(card_title("list-todo", "Plan", ACCENT).mb_1());
+        let mut c = card(BORDER()).px_3().py(px(10.)).gap_1().child(card_title("list-todo", "Plan", ACCENT()).mb_1());
         for (i, e) in logic::plan_entries(entries).iter().enumerate() {
             let hl = if e.done {
                 vec![(
                     0..e.text.len(),
                     HighlightStyle {
                         strikethrough: Some(StrikethroughStyle { thickness: px(1.), color: None }),
-                        color: Some(rgb(DIM).into()),
+                        color: Some(rgb(DIM()).into()),
                         ..Default::default()
                     },
                 )]
@@ -332,7 +332,7 @@ impl ThreadView {
                 div()
                     .flex()
                     .gap_2()
-                    .child(div().flex_none().w(px(14.)).text_color(rgb(if e.done { GREEN } else { DIM })).child(if e.done {
+                    .child(div().flex_none().w(px(14.)).text_color(rgb(if e.done { GREEN() } else { DIM() })).child(if e.done {
                         "✓"
                     } else {
                         "○"
@@ -351,16 +351,16 @@ impl ThreadView {
         let ThreadItem::Permission { id, request_id, request, resolved } = &row.item else { return div().into_any_element() };
         let title = request.pointer("/toolCall/title").and_then(Value::as_str);
         let plan = row.blocks.clone();
-        let mut c = card(if resolved.is_none() { ORANGE } else { BORDER }).px_3().py(px(10.)).gap_2();
+        let mut c = card(if resolved.is_none() { ORANGE() } else { BORDER() }).px_3().py(px(10.)).gap_2();
         let mut head =
-            div().flex().items_center().justify_between().child(card_title("shield-question-mark", "Permission required", ORANGE));
+            div().flex().items_center().justify_between().child(card_title("shield-question-mark", "Permission required", ORANGE()));
         if plan.is_some() {
             // PERM-003: "Open in tab" waits for editor tabs (Phase 4); the plan can be copied.
             head = head.child(copy_button(SharedString::from(format!("plan-copy-{id}")), plan_text(request), window, cx));
         }
         c = c.child(head);
         if let Some(t) = title {
-            c = c.child(div().text_size(px(12.)).text_color(rgb(QUOTE)).child(self.frag(ix, 0, t, Vec::new())));
+            c = c.child(div().text_size(px(12.)).text_color(rgb(QUOTE())).child(self.frag(ix, 0, t, Vec::new())));
         }
         if let Some(blocks) = plan {
             let ctx = MdContext {
@@ -378,15 +378,15 @@ impl ThreadView {
                     .p_3()
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(BG))
+                    .border_color(rgb(BORDER()))
+                    .bg(rgb(BG()))
                     .max_h(px(420.))
                     .overflow_y_scroll()
                     .child(markdown_view::render(&blocks, &ctx, window, cx)),
             );
         }
         match resolved {
-            Some(r) => c = c.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(logic::permission_resolved(request, r))),
+            Some(r) => c = c.child(div().text_size(px(12.)).text_color(rgb(DIM())).child(logic::permission_resolved(request, r))),
             None => {
                 let mut bar = div().flex().flex_wrap().gap_2();
                 for (i, a) in logic::permission_actions(request).into_iter().enumerate() {
@@ -402,7 +402,7 @@ impl ThreadView {
                         crate::workspace::button(
                             SharedString::from(format!("{request_id}-{i}")),
                             a.label,
-                            if allow { GREEN } else { TEXT },
+                            if allow { GREEN() } else { TEXT() },
                         )
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(
@@ -422,16 +422,16 @@ impl ThreadView {
         let ThreadItem::Elicitation { request_id, request, resolved, .. } = &self.rows[ix].item else { return div().into_any_element() };
         let (request_id, request, resolved) = (request_id.clone(), request.clone(), resolved.clone());
         let message = request["message"].as_str().filter(|m| !m.is_empty()).map(str::to_string);
-        let mut c = card(if resolved.is_none() { ORANGE } else { BORDER }).px_3().py(px(10.)).gap_2().child(card_title(
+        let mut c = card(if resolved.is_none() { ORANGE() } else { BORDER() }).px_3().py(px(10.)).gap_2().child(card_title(
             "circle-question-mark",
             "Question",
-            ACCENT,
+            ACCENT(),
         ));
         if let Some(m) = &message {
             c = c.child(self.frag(ix, 0, m, Vec::new()));
         }
         if let Some(r) = &resolved {
-            return c.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(logic::elicitation_resolved(r))).into_any_element();
+            return c.child(div().text_size(px(12.)).text_color(rgb(DIM())).child(logic::elicitation_resolved(r))).into_any_element();
         }
         let fields = logic::form_fields(&request);
         let form = self.forms.entry(request_id.clone()).or_insert_with(|| Form {
@@ -464,7 +464,7 @@ impl ThreadView {
                 fe = fe.child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(t.clone()));
             }
             if let Some(d) = &f.description {
-                fe = fe.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(d.clone()));
+                fe = fe.child(div().text_size(px(12.)).text_color(rgb(DIM())).child(d.clone()));
             }
             match f.kind {
                 FieldKind::Single | FieldKind::Multi => {
@@ -477,23 +477,23 @@ impl ThreadView {
                                 .flex_none()
                                 .rounded(px(3.))
                                 .border_1()
-                                .border_color(rgb(if checked { ACCENT } else { BORDER }))
-                                .when(checked, |d| d.bg(rgb(ACCENT)))
+                                .border_color(rgb(if checked { ACCENT() } else { BORDER() }))
+                                .when(checked, |d| d.bg(rgb(ACCENT())))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .when(checked, |d| d.child(icon("check", px(11.), rgb(BG))))
+                                .when(checked, |d| d.child(icon("check", px(11.), rgb(BG()))))
                         } else {
                             div()
                                 .size(px(14.))
                                 .flex_none()
                                 .rounded_full()
                                 .border_1()
-                                .border_color(rgb(if checked { ACCENT } else { BORDER }))
+                                .border_color(rgb(if checked { ACCENT() } else { BORDER() }))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .when(checked, |d| d.child(div().size(px(7.)).rounded_full().bg(rgb(ACCENT))))
+                                .when(checked, |d| d.child(div().size(px(7.)).rounded_full().bg(rgb(ACCENT()))))
                         };
                         let (rid, key, val) = (request_id.clone(), f.key.clone(), o.value.clone());
                         fe = fe.child(
@@ -506,7 +506,7 @@ impl ThreadView {
                                 .child(mark)
                                 .child(div().text_size(px(12.5)).child(o.value.clone()))
                                 .when_some(o.description.clone(), |d, desc| {
-                                    d.child(div().text_size(px(12.)).text_color(rgb(DIM)).child(format!("— {desc}")))
+                                    d.child(div().text_size(px(12.)).text_color(rgb(DIM())).child(format!("— {desc}")))
                                 })
                                 .on_click(cx.listener(move |this, _, _, cx| this.form_pick(&rid, &key, &val, multi, cx))),
                         );
@@ -521,8 +521,8 @@ impl ThreadView {
                                 .py_1()
                                 .rounded(px(4.))
                                 .border_1()
-                                .border_color(rgb(BORDER))
-                                .bg(rgb(BG))
+                                .border_color(rgb(BORDER()))
+                                .bg(rgb(BG()))
                                 .cursor_text()
                                 // Keep the thread from taking the focus / starting a selection.
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -540,12 +540,12 @@ impl ThreadView {
                     .flex()
                     .gap_2()
                     .child(
-                        crate::workspace::button(SharedString::from(format!("{request_id}-submit")), "Submit", ACCENT)
+                        crate::workspace::button(SharedString::from(format!("{request_id}-submit")), "Submit", ACCENT())
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |this, _, _, cx| this.form_submit(&rid, cx))),
                     )
                     .child(
-                        crate::workspace::button(SharedString::from(format!("{request_id}-skip")), "Skip", DIM)
+                        crate::workspace::button(SharedString::from(format!("{request_id}-skip")), "Skip", DIM())
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |this, _, _, cx| this.form_skip(&rid2, cx))),
                     ),

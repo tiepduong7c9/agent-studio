@@ -8,6 +8,12 @@
 //! window level while a drag is in progress, so dragging outside the thread
 //! (or the window) keeps extending the selection.
 
+mod app_cards;
+#[cfg(feature = "screenshot")]
+pub use app_cards::ProbeAppRow;
+/// Probe: painted bounds by key (shared with the roster's).
+#[cfg(feature = "screenshot")]
+pub type HitMap = Rc<RefCell<HashMap<String, gpui::Bounds<Pixels>>>>;
 mod bookmarks;
 mod cards;
 mod media;
@@ -34,7 +40,7 @@ use studio_core::media::ImageSrcOptions;
 use studio_core::safe;
 use studio_core::selection::{SelPos, Selection};
 use studio_core::text::floor_boundary;
-use studio_core::thread::{Delta, ThreadItem};
+use studio_core::thread::{on_rail, rail_segments, Delta, ThreadItem};
 use ui::assets::icon;
 use ui::code::HighlightCache;
 use ui::markdown_view::{self, MdContext};
@@ -91,6 +97,8 @@ pub enum ThreadEvent {
     RemoveBookmark(String),
     /// A link-menu row was chosen (id, url) — for logs and probes.
     LinkAction(String, String),
+    /// NAV-017: "Open task" on a task-update card: open that session's chat.
+    OpenSession(String),
 }
 
 impl EventEmitter<ThreadEvent> for ThreadView {}
@@ -103,6 +111,8 @@ struct Row {
     card: Option<Rc<ToolCard>>,
     /// The images the row draws, in order (MEDIA-001/004, COMP-004 in bubbles).
     images: Vec<ImageRef>,
+    /// CHAT-022/023: a user row the app sent (system line or task-update cards).
+    app: Option<Rc<app_cards::AppRow>>,
 }
 
 /// The project file index used to link file paths (CHAT-011/012).
@@ -153,6 +163,14 @@ pub struct ThreadView {
     marks: bookmarks::BookmarkUi,
     /// CHAT-010: the open link menu.
     link_menu: Option<ui::menu::OpenMenu>,
+    /// CHAT-023: "Open task" targets of the chat on screen (task id → sid).
+    task_sessions: HashMap<String, String>,
+    /// CHAT-023: replies unfolded ("Show more") and step lists opened, by "<row id>#<card>".
+    expanded_replies: HashSet<String>,
+    open_steps: HashSet<String>,
+    /// Probe: the hit map card buttons record their bounds in.
+    #[cfg(feature = "screenshot")]
+    hits: Option<HitMap>,
     _subs: Vec<Subscription>,
     debug: bool,
     /// The running session open's timing (logged by the paint pass once settled).
@@ -255,6 +273,11 @@ impl ThreadView {
             list_width: 0.,
             marks: bookmarks::BookmarkUi::default(),
             link_menu: None,
+            task_sessions: HashMap::new(),
+            expanded_replies: HashSet::new(),
+            open_steps: HashSet::new(),
+            #[cfg(feature = "screenshot")]
+            hits: None,
             trace: Rc::default(),
             last_load: Rc::default(),
         }
@@ -333,6 +356,12 @@ impl ThreadView {
     /// folders, each through its own local provider.
     fn media_opts(&self) -> (Option<String>, Vec<String>) {
         (self.cwd.clone(), self.extra_roots.clone())
+    }
+
+    /// Probe (MEDIA-003): the session folder and the agent's extra image roots.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_media_roots(&self) -> (Option<String>, Vec<String>) {
+        self.media_opts()
     }
 
     fn refresh_media(&mut self, cx: &mut Context<Self>) {
@@ -603,6 +632,16 @@ impl ThreadView {
                     }
                     _ => None,
                 };
+                // CHAT-022/023: an app-sent prompt (its replies linked like a reply's files).
+                let app = match item {
+                    ThreadItem::User { text, meta, .. } => app_cards::AppRow::parse(text, meta.as_ref(), |b| {
+                        if let Some(m) = &matcher {
+                            markdown::link_files(b, m);
+                        }
+                    })
+                    .map(Rc::new),
+                    _ => None,
+                };
                 if is_card {
                     card_time += tk.elapsed();
                 } else if blocks.is_some() {
@@ -610,7 +649,7 @@ impl ThreadView {
                 }
                 // Same sources → same refs (a streaming reply keeps its images' keys).
                 let images = media::row_images(item, blocks.as_deref().map(Vec::as_slice), &opts);
-                Row { item: item.clone(), blocks, card, images }
+                Row { item: item.clone(), blocks, card, images, app }
             })
             .collect();
         drop(matcher);
@@ -660,7 +699,10 @@ impl ThreadView {
     fn fragments(&self, row: usize) -> Vec<Fragment<'_>> {
         let Some(r) = self.rows.get(row) else { return Vec::new() };
         match &r.item {
-            ThreadItem::User { text, .. } => vec![plain(text)],
+            ThreadItem::User { text, .. } => match r.app.as_deref() {
+                Some(app) => app.fragments(),
+                None => vec![plain(text)],
+            },
             ThreadItem::Assistant { .. } => r.blocks.as_deref().map(|b| markdown::fragments(b)).unwrap_or_default(),
             ThreadItem::Thought { id, text, .. } => {
                 if !text.trim().is_empty() && !self.collapsed_thoughts.contains(id) {
@@ -699,6 +741,25 @@ impl ThreadView {
             }
             ThreadItem::Interrupted { .. } => Vec::new(),
         }
+    }
+
+    /// Probe: a point on painted text inside `within`, as high up as possible
+    /// (a press on a tool header or an image deliberately starts no selection).
+    #[cfg(feature = "screenshot")]
+    pub fn probe_text_point(&self, within: gpui::Bounds<Pixels>) -> Option<Point<Pixels>> {
+        // Well inside: the thread's edges belong to what borders it.
+        let inner =
+            gpui::Bounds::new(within.origin + gpui::point(px(0.), px(24.)), gpui::size(within.size.width, within.size.height - px(80.)));
+        let mut b: Vec<_> =
+            self.registry.painted_bounds().into_iter().filter(|b| inner.contains(&b.origin) && b.size.width > px(20.)).collect();
+        b.sort_by(|a, c| a.top().partial_cmp(&c.top()).unwrap_or(std::cmp::Ordering::Equal));
+        b.first().map(|b| gpui::point(b.left() + px(4.), b.top() + b.size.height.min(px(16.)) / 2.))
+    }
+
+    /// Probe: the selection and drag state.
+    #[cfg(feature = "screenshot")]
+    pub fn probe_selection(&self) -> String {
+        format!("{:?} dragging={}", self.selection, self.dragging)
     }
 
     pub fn selected_text(&self) -> String {
@@ -843,7 +904,9 @@ impl ThreadView {
 
     fn render_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(kind) = self.rows.get(ix).map(|r| kind_of(&r.item)) else { return div().into_any_element() };
+        let is_app = self.rows[ix].app.is_some();
         let card = match kind {
+            "user" if is_app => Some(self.render_app(ix, window, cx)),
             "thought" => Some(self.render_thought(ix, cx)),
             "tool" => Some(self.render_tool(ix, window, cx)),
             "plan" => Some(self.render_plan(ix)),
@@ -853,7 +916,7 @@ impl ThreadView {
         };
         // MEDIA-001/COMP-004: the row's images, drawn before the row borrows self.
         let images = match self.rows.get(ix).map(|r| &r.item) {
-            Some(ThreadItem::User { .. }) => self.image_els(ix, ImgStyle::User, cx),
+            Some(ThreadItem::User { .. }) if !is_app => self.image_els(ix, ImgStyle::User, cx),
             Some(ThreadItem::Assistant { .. }) => self.image_els(ix, ImgStyle::Markdown, cx),
             _ => Vec::new(),
         };
@@ -864,7 +927,7 @@ impl ThreadView {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .bg(rgb(SURFACE))
+                .bg(rgb(SURFACE()))
                 .rounded_lg()
                 .px_3()
                 .py_2()
@@ -897,8 +960,8 @@ impl ThreadView {
                 .items_center()
                 .gap_2()
                 .text_size(px(12.))
-                .text_color(rgb(DIM))
-                .child(icon(if notice.as_deref() == Some("effort") { "gauge" } else { "cpu" }, px(12.), rgb(DIM)))
+                .text_color(rgb(DIM()))
+                .child(icon(if notice.as_deref() == Some("effort") { "gauge" } else { "cpu" }, px(12.), rgb(DIM())))
                 .child(self.text(ix, text))
                 .into_any_element(),
             // CHAT-015
@@ -908,8 +971,8 @@ impl ThreadView {
                 .items_center()
                 .gap_1()
                 .text_size(px(11.))
-                .text_color(rgb(DIM))
-                .child(icon("circle-slash", px(11.), rgb(DIM)))
+                .text_color(rgb(DIM()))
+                .child(icon("circle-slash", px(11.), rgb(DIM())))
                 .child("Interrupted by user")
                 .into_any_element(),
             // CHAT-016
@@ -919,11 +982,11 @@ impl ThreadView {
                 .px_3()
                 .py_2()
                 .rounded_md()
-                .bg(rgb(0x3a2a1e))
+                .bg(rgb(WARN_BG()))
                 .border_1()
-                .border_color(rgb(ORANGE))
-                .text_color(rgb(YELLOW))
-                .child(icon("triangle-alert", px(14.), rgb(YELLOW)))
+                .border_color(rgb(ORANGE()))
+                .text_color(rgb(YELLOW()))
+                .child(icon("triangle-alert", px(14.), rgb(YELLOW())))
                 .child(div().flex_1().min_w_0().child(self.text(ix, message)))
                 .into_any_element(),
         };
@@ -931,24 +994,30 @@ impl ThreadView {
         // user bubbles, notices and interrupted rows); the live thought's pulses.
         let dot = match &row.item {
             ThreadItem::User { .. } | ThreadItem::Notice { .. } | ThreadItem::Interrupted { .. } => None,
-            ThreadItem::Tool { status, .. } if matches!(status.as_str(), "failed" | "cancelled") => Some(RED),
-            ThreadItem::Tool { .. } => Some(GREEN),
-            ThreadItem::Error { .. } => Some(0x9c5a6e),
-            _ => Some(FAINT),
+            ThreadItem::Tool { status, .. } if matches!(status.as_str(), "failed" | "cancelled") => Some(RED()),
+            ThreadItem::Tool { .. } => Some(GREEN()),
+            ThreadItem::Error { .. } => Some(mix(RED(), BG(), 0.65)),
+            _ => Some(FAINT()),
         };
         // CHAT-018: a bookmarked row shows a bookmark glyph in the gutter.
         let marked = self.is_bookmarked(row.item.id());
         let dot = if marked { None } else { dot };
         let pulse = matches!(&row.item, ThreadItem::Thought { id, .. } if self.live.live_thought.as_deref() == Some(id.as_str()));
-        let user = matches!(row.item, ThreadItem::User { .. });
+        // App messages sit on the left like the agent's output (AppMessageCard.css).
+        let user = matches!(row.item, ThreadItem::User { .. }) && !is_app;
+        // CHAT-018: the rail joining this dot to its neighbours on the timeline.
+        let (up, down) = rail_segments(|i| self.rows.get(i).map(|r| on_rail(&r.item)), ix);
+        let rail = |d: gpui::Div| d.absolute().left(px(18.25)).w(px(1.5)).bg(rgb(SURFACE()));
         div()
             .w_full()
             .pl(px(34.))
             .pr_5()
             .py_1p5()
             .relative()
+            .when(up, |d| d.child(rail(div()).top_0().h(px(16.))))
+            .when(down, |d| d.child(rail(div()).top(px(16.)).bottom_0()))
             .when_some(dot, |d, c| {
-                let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT } else { c }));
+                let dot = div().absolute().left(px(16.)).top(px(13.)).size(px(6.)).rounded_full().bg(rgb(if pulse { ACCENT() } else { c }));
                 d.child(if pulse {
                     dot.with_animation(
                         SharedString::from(format!("dot-{}", row.item.id())),
@@ -960,7 +1029,7 @@ impl ThreadView {
                     dot.into_any_element()
                 })
             })
-            .when(marked, |d| d.child(div().absolute().left(px(13.)).top(px(9.)).child(icon("bookmark", px(12.), rgb(ACCENT)))))
+            .when(marked, |d| d.child(div().absolute().left(px(13.)).top(px(9.)).child(icon("bookmark", px(12.), rgb(ACCENT())))))
             // User prompts sit on the right (CHAT-007).
             .when(user, |d| d.flex().justify_end())
             .child(if user { div().max_w(relative(0.85)).child(body).into_any_element() } else { body })
@@ -986,12 +1055,12 @@ impl ThreadView {
                         .gap_1()
                         .p_1()
                         .rounded_md()
-                        .bg(rgb(PANEL))
+                        .bg(rgb(PANEL()))
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(BORDER()))
                         .shadow_md()
                         .child(
-                            crate::workspace::button("sel-copy", "Copy", TEXT)
+                            crate::workspace::button("sel-copy", "Copy", TEXT())
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.copy(&CopySelection, window, cx);
@@ -1000,7 +1069,7 @@ impl ThreadView {
                                 })),
                         )
                         .child(
-                            crate::workspace::button("sel-mention", "@ Mention", TEXT)
+                            crate::workspace::button("sel-mention", "@ Mention", TEXT())
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, _, cx| this.mention_selection(cx))),
                         ),
@@ -1099,8 +1168,8 @@ impl Render for ThreadView {
                         .pl(px(34.))
                         .py_1()
                         .text_size(px(12.))
-                        .text_color(rgb(ACCENT))
-                        .child(icon("sparkle", px(12.), rgb(ACCENT)).with_animation(
+                        .text_color(rgb(ACCENT()))
+                        .child(icon("sparkle", px(12.), rgb(ACCENT())).with_animation(
                             "working-sparkle",
                             Animation::new(Duration::from_millis(1400)).repeat().with_easing(pulsating_between(0.3, 1.0)),
                             |d, t| d.opacity(t),
@@ -1119,9 +1188,9 @@ impl Render for ThreadView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(rgb(SURFACE))
+                            .bg(rgb(SURFACE()))
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(BORDER()))
                             .cursor_pointer()
                             .child("↓")
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -1,0 +1,955 @@
+{
+  "description": "OS notifications, badge and the prune gate (NOTIF-001…005, SESS-014, ROSTER-014, PREF-004): inline logic of src/renderer/src/App.tsx, notify.ts and src/main/ipc.ts transcribed in tests/unit/notify.mjs. watchStatuses([steps]): each step { sessions, focused } is one new session list; the previous claudeStatus per session is remembered between steps (absent until a list showed the session; sessions gone from a list are forgotten). A step returns the notifications sent: working → idle unfocused = 'done' (\"Finished responding.\"); a known non-waiting status → waiting unfocused = 'waiting' (\"Waiting for your input.\"); title = the session name, or \"Claude Code\" when empty. Nothing while focused. outstanding([[op, id]…]): op post | close (the OS closed it) | click (dismiss all, open that session) | focus (dismiss all). badgeCount(sessions, attention) = needsYouList length (snoozed waiting excluded). mayPrune(gate): the engine reported once, saved hosts resolved, every remembered host connected.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "notificationText",
+      "name": "done",
+      "args": [
+        "Sửa lỗi đăng nhập – ⌘K 🚀",
+        "done"
+      ],
+      "expected": {
+        "title": "Sửa lỗi đăng nhập – ⌘K 🚀",
+        "body": "Finished responding."
+      }
+    },
+    {
+      "fn": "notificationText",
+      "name": "waiting",
+      "args": [
+        "Sửa lỗi đăng nhập – ⌘K 🚀",
+        "waiting"
+      ],
+      "expected": {
+        "title": "Sửa lỗi đăng nhập – ⌘K 🚀",
+        "body": "Waiting for your input."
+      }
+    },
+    {
+      "fn": "notificationText",
+      "name": "empty name → Claude Code",
+      "args": [
+        "",
+        "done"
+      ],
+      "expected": {
+        "title": "Claude Code",
+        "body": "Finished responding."
+      }
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "finished while unfocused, the same while focused",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              },
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              },
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              },
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": true
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              },
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": true
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [
+          {
+            "sid": "a",
+            "kind": "done",
+            "title": "a",
+            "body": "Finished responding."
+          },
+          {
+            "sid": "v",
+            "kind": "done",
+            "title": "Sửa lỗi đăng nhập – ⌘K 🚀",
+            "body": "Finished responding."
+          }
+        ],
+        [],
+        []
+      ]
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "waiting from a known status; already waiting at start does not fire",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              },
+              {
+                "id": "b",
+                "name": "b",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              },
+              {
+                "id": "n",
+                "name": "",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              },
+              {
+                "id": "b",
+                "name": "b",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              },
+              {
+                "id": "n",
+                "name": "",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              },
+              {
+                "id": "b",
+                "name": "b",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              },
+              {
+                "id": "n",
+                "name": "",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              },
+              {
+                "id": "b",
+                "name": "b",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              },
+              {
+                "id": "n",
+                "name": "",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [
+          {
+            "sid": "b",
+            "kind": "waiting",
+            "title": "b",
+            "body": "Waiting for your input."
+          },
+          {
+            "sid": "n",
+            "kind": "waiting",
+            "title": "Claude Code",
+            "body": "Waiting for your input."
+          }
+        ],
+        [],
+        [
+          {
+            "sid": "a",
+            "kind": "waiting",
+            "title": "a",
+            "body": "Waiting for your input."
+          }
+        ]
+      ]
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "a status-less session, then working → idle",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [],
+        [],
+        [
+          {
+            "sid": "a",
+            "kind": "done",
+            "title": "a",
+            "body": "Finished responding."
+          }
+        ]
+      ]
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "a session that leaves the list is forgotten",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "a",
+                "name": "a",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              }
+            ],
+            "focused": false
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [],
+        [],
+        [
+          {
+            "sid": "a",
+            "kind": "waiting",
+            "title": "a",
+            "body": "Waiting for your input."
+          }
+        ]
+      ]
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "working → waiting → idle, background, idle → idle again",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "waiting"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "v",
+                "name": "Sửa lỗi đăng nhập – ⌘K 🚀",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [
+          {
+            "sid": "v",
+            "kind": "waiting",
+            "title": "Sửa lỗi đăng nhập – ⌘K 🚀",
+            "body": "Waiting for your input."
+          }
+        ],
+        [],
+        [
+          {
+            "sid": "v",
+            "kind": "done",
+            "title": "Sửa lỗi đăng nhập – ⌘K 🚀",
+            "body": "Finished responding."
+          }
+        ],
+        []
+      ]
+    },
+    {
+      "fn": "watchStatuses",
+      "name": "exited sessions and agent tasks notify like any other",
+      "args": [
+        [
+          {
+            "sessions": [
+              {
+                "id": "t",
+                "name": "t",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working",
+                "agentId": "ag",
+                "agentTask": "x"
+              },
+              {
+                "id": "e",
+                "name": "e",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "working"
+              }
+            ],
+            "focused": false
+          },
+          {
+            "sessions": [
+              {
+                "id": "t",
+                "name": "t",
+                "mode": "acp",
+                "status": "running",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle",
+                "agentId": "ag",
+                "agentTask": "x"
+              },
+              {
+                "id": "e",
+                "name": "e",
+                "mode": "acp",
+                "status": "exited",
+                "cwd": "/w",
+                "createdAt": "2026-12-24T12:00:00.000Z",
+                "claudeStatus": "idle"
+              }
+            ],
+            "focused": false
+          }
+        ]
+      ],
+      "expected": [
+        [],
+        [
+          {
+            "sid": "t",
+            "kind": "done",
+            "title": "t",
+            "body": "Finished responding."
+          },
+          {
+            "sid": "e",
+            "kind": "done",
+            "title": "e",
+            "body": "Finished responding."
+          }
+        ]
+      ]
+    },
+    {
+      "fn": "outstanding",
+      "name": "click dismisses all and opens one; focus dismisses the rest",
+      "args": [
+        [
+          [
+            "post",
+            "n1"
+          ],
+          [
+            "post",
+            "n2"
+          ],
+          [
+            "close",
+            "n1"
+          ],
+          [
+            "post",
+            "n3"
+          ],
+          [
+            "click",
+            "n2"
+          ],
+          [
+            "post",
+            "n4"
+          ],
+          [
+            "post",
+            "n5"
+          ],
+          [
+            "focus",
+            null
+          ],
+          [
+            "focus",
+            null
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "active": [
+            "n1"
+          ]
+        },
+        {
+          "active": [
+            "n1",
+            "n2"
+          ]
+        },
+        {
+          "active": [
+            "n2"
+          ]
+        },
+        {
+          "active": [
+            "n2",
+            "n3"
+          ]
+        },
+        {
+          "dismissed": [
+            "n2",
+            "n3"
+          ],
+          "open": "n2",
+          "active": []
+        },
+        {
+          "active": [
+            "n4"
+          ]
+        },
+        {
+          "active": [
+            "n4",
+            "n5"
+          ]
+        },
+        {
+          "dismissed": [
+            "n4",
+            "n5"
+          ],
+          "active": []
+        },
+        {
+          "dismissed": [],
+          "active": []
+        }
+      ]
+    },
+    {
+      "fn": "badgeCount",
+      "name": "waiting + done + exited unseen, snoozed excluded",
+      "args": [
+        [
+          {
+            "id": "w",
+            "name": "w",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "d",
+            "name": "d",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "x",
+            "name": "x",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "z",
+            "name": "z",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "r",
+            "name": "r",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "working"
+          }
+        ],
+        {
+          "done": {
+            "d": 1798200000000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "z": true
+          }
+        }
+      ],
+      "expected": 3
+    },
+    {
+      "fn": "badgeCount",
+      "name": "nothing needs you → 0 (clears)",
+      "args": [
+        [
+          {
+            "id": "r",
+            "name": "r",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "working"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ],
+      "expected": 0
+    },
+    {
+      "fn": "badgeCount",
+      "name": "agent task only while waiting",
+      "args": [
+        [
+          {
+            "id": "t",
+            "name": "t",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "idle",
+            "agentId": "ag",
+            "agentTask": "x"
+          },
+          {
+            "id": "u",
+            "name": "u",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting",
+            "agentId": "ag",
+            "agentTask": "y"
+          }
+        ],
+        {
+          "done": {
+            "t": 1798200000000
+          },
+          "seenExited": {},
+          "snoozed": {}
+        }
+      ],
+      "expected": 1
+    },
+    {
+      "fn": "mayPrune",
+      "name": "before the first list",
+      "args": [
+        {
+          "sessionsLoaded": false,
+          "savedHostsResolved": true,
+          "remoteHosts": [],
+          "engineStatus": {}
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "mayPrune",
+      "name": "saved hosts still reconnecting",
+      "args": [
+        {
+          "sessionsLoaded": true,
+          "savedHostsResolved": false,
+          "remoteHosts": [],
+          "engineStatus": {}
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "mayPrune",
+      "name": "local only",
+      "args": [
+        {
+          "sessionsLoaded": true,
+          "savedHostsResolved": true,
+          "remoteHosts": [],
+          "engineStatus": {}
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "mayPrune",
+      "name": "a remembered host not connected",
+      "args": [
+        {
+          "sessionsLoaded": true,
+          "savedHostsResolved": true,
+          "remoteHosts": [
+            "me@box",
+            "tôi@máy"
+          ],
+          "engineStatus": {
+            "ssh:me@box": "connected",
+            "ssh:tôi@máy": "reconnecting"
+          }
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "mayPrune",
+      "name": "a remembered host with no status yet",
+      "args": [
+        {
+          "sessionsLoaded": true,
+          "savedHostsResolved": true,
+          "remoteHosts": [
+            "me@box"
+          ],
+          "engineStatus": {}
+        }
+      ],
+      "expected": false
+    },
+    {
+      "fn": "mayPrune",
+      "name": "every host connected",
+      "args": [
+        {
+          "sessionsLoaded": true,
+          "savedHostsResolved": true,
+          "remoteHosts": [
+            "me@box",
+            "tôi@máy"
+          ],
+          "engineStatus": {
+            "ssh:me@box": "connected",
+            "ssh:tôi@máy": "connected",
+            "local": "reconnecting"
+          }
+        }
+      ],
+      "expected": true
+    }
+  ]
+}

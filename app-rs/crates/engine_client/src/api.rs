@@ -61,17 +61,31 @@ impl Usage {
     }
 }
 
-/// `AgentInfo` (ENGINE-PROTOCOL §5), the fields the app uses so far.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentInfo {
-    pub id: String,
+/// `AcpUsageDetail` (`getUsage`) lives in `studio_core::accounts`.
+pub use studio_core::accounts::UsageDetail;
+/// `AgentInfo` / `ClaudeAccount` live in `studio_core::agents` (the dialogs' logic reads them).
+pub use studio_core::agents::{AgentEdit, AgentInfo, ClaudeAccount};
+
+/// The transfer calls' reply types live in `studio_core::transfer`.
+pub use studio_core::transfer::{ExportResult, ImportOptions, ImportPreview};
+
+/// Export / inspect / import walk a whole agent home (tar, gzip, git).
+pub const TRANSFER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// `createAgent`'s reply.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CreatedAgent {
+    pub agent: AgentInfo,
+    pub session: SessionMeta,
+}
+
+/// `updateAgent`'s reply: the agent as saved and its live idle sessions,
+/// which the client restarts so they pick the settings up.
+#[derive(Clone, Debug, Deserialize)]
+pub struct UpdatedAgent {
+    pub agent: AgentInfo,
     #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub home: String,
-    #[serde(default)]
-    pub allowed_folders: Vec<String>,
+    pub restart: Vec<String>,
 }
 
 /// How a `snapshot` call spent its time (load timing).
@@ -114,6 +128,23 @@ impl Client {
         let mut arg = json!({ "cwd": cwd });
         if let Some(n) = name {
             arg["name"] = json!(n);
+        }
+        decode(self.call(SM, "create", Some(arg))?)
+    }
+
+    /// `create` with the internal agent fields: a session of agent `agent_id`,
+    /// a task session when `agent_task` is set (the engine's own task tool does
+    /// this; the demo seed and tests use it).
+    pub fn create_agent_session(
+        &self,
+        cwd: &str,
+        name: &str,
+        agent_id: &str,
+        agent_task: Option<&str>,
+    ) -> Result<SessionMeta, EngineError> {
+        let mut arg = json!({ "cwd": cwd, "name": name, "agentId": agent_id });
+        if let Some(t) = agent_task {
+            arg["agentTask"] = json!(t);
         }
         decode(self.call(SM, "create", Some(arg))?)
     }
@@ -183,6 +214,134 @@ impl Client {
         decode(self.call(SM, "listAgents", None)?)
     }
 
+    /// AGENT-006: the agent's front chat, starting a new one if it is closed.
+    /// `Unknown agent <id>` for an id this host doesn't have.
+    pub fn open_agent(&self, id: &str) -> Result<SessionMeta, EngineError> {
+        decode(self.call(SM, "openAgent", Some(json!(id)))?)
+    }
+
+    /// AGENT-001 (P2-M2's dialog; the demo seed uses it now): the agent's home
+    /// and its front chat, which starts the setup interview.
+    pub fn create_agent(&self, name: &str, role: &str) -> Result<CreatedAgent, EngineError> {
+        decode(self.call(SM, "createAgent", Some(json!({ "name": name, "role": role })))?)
+    }
+
+    /// AGENT-001 with its settings (AGENT-002/003, ACCT-001). An empty role
+    /// is left out. Errors: `An agent needs a name.`, folder errors as `update_agent`.
+    pub fn create_agent_with(&self, name: &str, role: &str, settings: &AgentEdit) -> Result<CreatedAgent, EngineError> {
+        let mut arg = json!({
+            "name": name,
+            "allowedFolders": settings.folders,
+            "allowGh": settings.allow_gh,
+            "accountId": settings.account_id,
+        });
+        if !role.is_empty() {
+            arg["role"] = json!(role);
+        }
+        decode(self.call(SM, "createAgent", Some(arg))?)
+    }
+
+    /// AGENT-004: save an agent's settings. The caller restarts the returned
+    /// sessions. Errors: `<dir> is not a folder on this host.`, `<dir> is too
+    /// broad: pick a project folder.`, `That Claude account no longer exists.`,
+    /// `Unknown agent <id>`.
+    pub fn update_agent(&self, id: &str, settings: &AgentEdit) -> Result<UpdatedAgent, EngineError> {
+        let arg = json!({
+            "id": id,
+            "settings": { "allowedFolders": settings.folders, "allowGh": settings.allow_gh, "accountId": settings.account_id },
+        });
+        decode(self.call(SM, "updateAgent", Some(arg))?)
+    }
+
+    /// AGENT-005: stops its sessions and moves its home to `agents/.trash`;
+    /// false for an unknown id.
+    pub fn delete_agent(&self, id: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "deleteAgent", Some(json!(id)))?.as_bool().unwrap_or(false))
+    }
+
+    // ── moving agents (AGENT-008…010, ENGINE-PROTOCOL §3.3) ─────────────────
+    // Older engines answer "unknown command" (`transfer::transfer_error`).
+
+    /// AGENT-008: the agent's host writes its archive to a transfer file; read
+    /// it with `read_transfer`, then `close_transfer`. Refused while the agent
+    /// is busy. Commits the home first when history is included, so it may
+    /// take a while for a big home.
+    pub fn export_agent(
+        &self,
+        id: &str,
+        include_history: bool,
+        source_label: Option<&str>,
+        app: Option<&Value>,
+    ) -> Result<ExportResult, EngineError> {
+        let arg = json!({ "id": id, "options": { "includeHistory": include_history, "sourceLabel": source_label, "app": app } });
+        decode(self.call_wire_timeout(SM, "exportAgent", crate::wire::Wire::from_json(&arg), TRANSFER_TIMEOUT)?.into_json())
+    }
+
+    /// Up to `length` bytes (the engine caps it at 4 MB) from `offset`,
+    /// base64; '' at the end.
+    pub fn read_transfer(&self, token: &str, offset: u64, length: usize) -> Result<String, EngineError> {
+        decode(self.call(SM, "readTransfer", Some(json!({ "token": token, "offset": offset, "length": length })))?)
+    }
+
+    /// Deletes the transfer file; false if it was already gone.
+    pub fn close_transfer(&self, token: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "closeTransfer", Some(json!(token)))?.as_bool().unwrap_or(false))
+    }
+
+    /// AGENT-009: an empty transfer file to write an archive into.
+    pub fn begin_import(&self) -> Result<String, EngineError> {
+        decode(self.call(SM, "beginImport", None)?)
+    }
+
+    /// Appends base64 `data`; returns the size so far (refused past 512 MB).
+    pub fn write_import(&self, token: &str, data: &str) -> Result<u64, EngineError> {
+        decode(self.call(SM, "writeImport", Some(json!({ "token": token, "data": data })))?)
+    }
+
+    /// Checks the archive and previews importing it on this host.
+    pub fn inspect_import(&self, token: &str) -> Result<ImportPreview, EngineError> {
+        decode(self.call_wire_timeout(SM, "inspectImport", crate::wire::Wire::from_json(&json!(token)), TRANSFER_TIMEOUT)?.into_json())
+    }
+
+    /// A new agent from the archive (new id, never overwrites; no front chat yet).
+    pub fn import_agent(&self, token: &str, options: &ImportOptions) -> Result<AgentInfo, EngineError> {
+        let arg = json!({ "token": token, "options": options });
+        decode(self.call_wire_timeout(SM, "importAgent", crate::wire::Wire::from_json(&arg), TRANSFER_TIMEOUT)?.into_json())
+    }
+
+    /// ACCT-001: the Claude accounts on this host (older engines: an error → treat as none).
+    pub fn list_accounts(&self) -> Result<Vec<ClaudeAccount>, EngineError> {
+        decode(self.call(SM, "listAccounts", None)?)
+    }
+
+    /// ACCT-002: a new Claude account on this host (not signed in yet).
+    /// `An account needs a name.`; older engines: `Unknown command`.
+    pub fn create_account(&self, name: &str) -> Result<ClaudeAccount, EngineError> {
+        decode(self.call(SM, "createAccount", Some(json!(name)))?)
+    }
+
+    /// ACCT-003: the shell command that signs an account in with Claude's own
+    /// login (`CLAUDE_CONFIG_DIR='<dir>' '<claude>' auth login --claudeai`).
+    /// `Unknown account <id>`.
+    pub fn account_login_command(&self, id: &str) -> Result<String, EngineError> {
+        decode(self.call(SM, "accountLoginCommand", Some(json!(id)))?)
+    }
+
+    /// ACCT-004…006: account + subscription usage of one of this host's Claude
+    /// logins (None = the host user's own). Nulls without credentials or when
+    /// the endpoint can't be reached. Can take a few seconds (it runs
+    /// `claude auth status` and an https request on the host).
+    pub fn get_usage(&self, account_id: Option<&str>) -> Result<UsageDetail, EngineError> {
+        let arg = account_id.map(|a| json!(a));
+        let v = self.call_wire_timeout(
+            SM,
+            "getUsage",
+            arg.as_ref().map(crate::wire::Wire::from_json).unwrap_or(crate::wire::Wire::Undefined),
+            std::time::Duration::from_secs(45),
+        )?;
+        decode(v.into_json())
+    }
+
     /// MODEL-001 (fire-and-forget; `acp_mode` follows).
     pub fn set_mode(&self, sid: &str, mode_id: &str) -> Result<(), EngineError> {
         self.call(SM, "setMode", Some(json!({ "sid": sid, "modeId": mode_id }))).map(|_| ())
@@ -232,6 +391,36 @@ impl Client {
 
     pub fn kill(&self, sid: &str) -> Result<bool, EngineError> {
         Ok(self.call(SM, "kill", Some(json!(sid)))?.as_bool().unwrap_or(false))
+    }
+
+    /// SESS-010: make `sid` the one controller session (None clears it).
+    /// Returns the ids whose role changed; the caller restarts the live ones.
+    /// `Unknown session <sid>` for an unknown id.
+    pub fn set_controller(&self, sid: Option<&str>) -> Result<Vec<String>, EngineError> {
+        decode(self.call(SM, "setController", Some(sid.map_or(Value::Null, |s| json!(s))))?)
+    }
+
+    /// STUDIO-001: claim a relayed request; only the first caller gets true.
+    pub fn studio_claim(&self, id: &str) -> Result<bool, EngineError> {
+        Ok(self.call(SM, "studioClaim", Some(json!(id)))?.as_bool().unwrap_or(false))
+    }
+
+    /// STUDIO-001: answer a claimed request (unknown ids are ignored).
+    pub fn studio_respond(&self, id: &str, result: &crate::studio::StudioResult) -> Result<(), EngineError> {
+        self.call(SM, "studioRespond", Some(json!({ "id": id, "result": result }))).map(|_| ())
+    }
+
+    /// What the controller's MCP server calls (tests stand in for it):
+    /// resolves when an app answers.
+    pub fn studio_request(
+        &self,
+        caller_sid: &str,
+        tool: &str,
+        args: Value,
+        timeout: std::time::Duration,
+    ) -> Result<crate::studio::StudioResult, EngineError> {
+        let arg = crate::wire::Wire::from_json(&json!({ "callerSid": caller_sid, "tool": tool, "args": args }));
+        decode(self.call_wire_timeout(SM, "studioRequest", arg, timeout)?.into_json())
     }
 
     /// Full session list on every change.

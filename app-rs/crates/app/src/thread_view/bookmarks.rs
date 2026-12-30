@@ -229,12 +229,12 @@ impl ThreadView {
                 .px_2()
                 .py(px(3.))
                 .rounded_full()
-                .bg(rgb(SURFACE))
+                .bg(rgb(SURFACE()))
                 .border_1()
-                .border_color(rgb(BORDER))
+                .border_color(rgb(BORDER()))
                 .text_size(px(12.))
                 .cursor_pointer()
-                .hover(|d| d.border_color(rgb(ACCENT)))
+                .hover(|d| d.border_color(rgb(ACCENT())))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
         let mut row = div().flex().items_center().gap_2();
@@ -243,13 +243,13 @@ impl ThreadView {
             let id = spot.item_id.clone();
             row = row.child(if marked {
                 pill("bm-offer")
-                    .text_color(rgb(ACCENT))
-                    .child(icon("bookmark-check", px(13.), rgb(ACCENT)))
+                    .text_color(rgb(ACCENT()))
+                    .child(icon("bookmark-check", px(13.), rgb(ACCENT())))
                     .child("Bookmarked")
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(ThreadEvent::RemoveBookmark(id.clone()))))
             } else {
                 pill("bm-offer")
-                    .child(icon("bookmark-plus", px(13.), rgb(TEXT)))
+                    .child(icon("bookmark-plus", px(13.), rgb(TEXT())))
                     .child("Bookmark this spot")
                     .on_click(cx.listener(move |this, _, _, cx| this.add_bookmark(spot.clone(), cx)))
             });
@@ -264,15 +264,15 @@ impl ThreadView {
                     .child(
                         pill("bm-prev")
                             .rounded_r_none()
-                            .child(icon("bookmark", px(13.), rgb(TEXT)))
+                            .child(icon("bookmark", px(13.), rgb(TEXT())))
                             .child(n.to_string())
                             .on_click(cx.listener(|this, _, _, cx| this.jump_to_previous(cx))),
                     )
                     .child(
                         pill("bm-more")
                             .rounded_l_none()
-                            .when(self.marks.list_open, |d| d.bg(rgb(BORDER)))
-                            .child(icon("chevron-down", px(13.), rgb(TEXT)))
+                            .when(self.marks.list_open, |d| d.bg(rgb(BORDER())))
+                            .child(icon("chevron-down", px(13.), rgb(TEXT())))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.marks.list_open = !this.marks.list_open;
                                 cx.notify();
@@ -297,15 +297,15 @@ impl ThreadView {
                 .py(px(4.))
                 .rounded_sm()
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(SURFACE)))
-                .child(icon("bookmark", px(12.), rgb(DIM)))
+                .hover(|d| d.bg(rgb(SURFACE())))
+                .child(icon("bookmark", px(12.), rgb(DIM())))
                 .child(div().flex_1().min_w_0().truncate().child(b.label.clone()))
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(FAINT)).child(rel_time(Some(b.created_at as f64), now)))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(FAINT())).child(rel_time(Some(b.created_at as f64), now)))
                 .child(
                     div()
                         .id(SharedString::from(format!("bm-x-{i}")))
                         .flex_none()
-                        .child(icon("x", px(12.), rgb(DIM)))
+                        .child(icon("x", px(12.), rgb(DIM())))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(ThreadEvent::RemoveBookmark(id.clone())))),
                 )
@@ -322,16 +322,16 @@ impl ThreadView {
             .flex()
             .flex_col()
             .rounded_md()
-            .bg(rgb(PANEL))
+            .bg(rgb(PANEL()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(BORDER()))
             .shadow_lg()
             .text_size(px(12.5))
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.marks.list_open = false;
                 cx.notify();
             }))
-            .child(div().px_2().py_1().text_size(px(11.)).text_color(rgb(FAINT)).child("Bookmarks"))
+            .child(div().px_2().py_1().text_size(px(11.)).text_color(rgb(FAINT())).child("Bookmarks"))
             .children(rows)
             .into_any_element()
     }

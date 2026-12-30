@@ -28,6 +28,17 @@ Companion documents:
   PROJ-006 (close a workspace). All are unreachable in today's Electron app. Their headings say
   "DROPPED (not ported)", their IDs are kept (nothing renumbers) and their acceptance tests are
   skipped. The Electron code stays as it is.
+- **Dropped — not ported** (decision 2026-12-28, PLAN D18; the user rarely uses them): the
+  integrated terminal TERM-001…TERM-008 and the status bar's Graph / Terminal buttons
+  (STATUS-003) — the only PTY left is the hidden one of the sign-in dialog (ACCT-003); and the
+  Source Control panel and Git Graph, GIT-001…GIT-006, GIT-008…GIT-010. Kept: GIT-007 (branch in
+  the status bar), GIT-011 / GIT-012 (a session's branch / worktree and remote URL), TOOL-005
+  (tool output in chat). Marked the same way.
+- **Dropped — not ported** (decision 2026-12-29, PLAN D21; the user doesn't use tags): session
+  tags TAG-001…TAG-004 (tag a session, built-in tags, manage custom tags, tag display) and the
+  tag colour palette THEME-004. The Rust app has no Tag ▸ submenu, tag button, Tags dialog, tag
+  icon or tags store; an Electron import ignores tags. Kept: TAG-005 / TAG-006 (ticket patterns
+  and PR / ticket capture badges — they classify links, not tags). Marked the same way.
 
 ## Counts
 
@@ -37,7 +48,7 @@ Companion documents:
 | 2. Sessions, roster, board, agents, accounts | SESS 14, ROSTER 16, BOARD 13, TAG 6, AGENT 10, CHAR 7, ACCT 7, LINK 5 | 78 |
 | 3. Chat thread and composer | CHAT 23, MEDIA 10, TOOL 6, PERM 6, COMP 9, CMD 7, MODEL 5, MCP 8, STUDIO 8 | 82 |
 | 4. Projects, files, editors, git, terminal, browser, SSH, skills | PROJ 7, FILE 15, EDIT 18, GIT 12, TERM 8, BROW 3, SSH 12, SKILL 13 | 88 |
-| **Total** | | **315** (310 to port, 5 dropped) |
+| **Total** | | **315** (287 to port, 28 dropped) |
 
 ## Hard in GPUI (29)
 
@@ -69,7 +80,8 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `tests/engine/sessions.contract.test.mjs` | daemon start/handshake, create/list/snapshot/events/seq, prompt, permission, cancel, error, usage, mode/model/effort, titles, rename, regenerate, conversations (/new, /resume), restart, controller, persistence across daemon restart, kill | SESS-001, SESS-004, SESS-007…SESS-012, CHAT-001, CHAT-003, CHAT-004, PERM-001, PERM-002, COMP-002, COMP-003, COMP-009, CMD-004…CMD-006, MODEL-001, MODEL-002, MODEL-004, CHAT-017, SSH-005 (connect-info) |
 | `tests/engine/agents.contract.test.mjs` | agents (create/open/update/delete, auto mode, homes), agent tasks + git worktrees, accounts, usage, studio MCP relay, projects, skills | AGENT-001…AGENT-007, PERM-006, ACCT-002, ACCT-003 (login command), ACCT-004 (getUsage), STUDIO-001, engine `listProjects` (its UI, SESS-005, is dropped), SKILL-003, SKILL-005, MCP-005 |
 | `tests/engine/transfer.contract.test.mjs` | agent export → import between two sandboxed hosts: archive contents and exclusions, manifest, history on/off, new id, name clash, folder remap, fresh permissions, refused archives (`..`, absolute paths, links, bad manifest), refused while busy | AGENT-008, AGENT-009, AGENT-010 (engine half) |
-| `fixtures/agent-transfer.json` | import/copy dialog logic: folder remap rows, blockers, import options, copy targets, busy check | AGENT-009, AGENT-010 |
+| `fixtures/agent-transfer.json` | import/copy dialog logic: folder remap rows, blockers, import options, copy targets, busy check; the dialogs' inline logic (`tests/unit/agent-transfer.mjs`: default file name, size label, "engine too old" error, Left out rows, titles / buttons / notes, the re-created character, preview face, app data); non-ASCII names and folders | AGENT-008, AGENT-009, AGENT-010 |
+| `app-rs/crates/engine_client/tests/transfer_contract.rs` (cargo) | the Rust app's transfer calls on a sandboxed daemon: chunked export to a file, stage (upload + inspect), import as a new agent and compare file by file, without history, and the errors the dialogs show (unknown agent, not an archive, busy, unknown command) | AGENT-008, AGENT-009 (Rust half) |
 | `fixtures/needs-you.json` | needs-you lanes / attention model | ROSTER-003, ROSTER-011, ROSTER-012, ROSTER-014, WIN-007, WIN-010, NAV-018, BOARD-007 |
 | `fixtures/roster-groups.json` | Team grouping | ROSTER-005, ROSTER-006, ROSTER-007 |
 | `fixtures/recent-sessions.json` | recent sessions | ROSTER-008, ROSTER-013, PREF-003 |
@@ -79,10 +91,16 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `fixtures/composer.json` | drafts store, recent commands, `/` and `@skill` suggestions, prompt history, Mention quote, what Enter sends, key handling (inline logic of `AcpThread.tsx` transcribed in `tests/unit/composer.mjs`) | COMP-001, COMP-003, COMP-005…COMP-007, CMD-001…CMD-004, CHAT-021 |
 | `fixtures/tool-cards.json` | tool card header/status/sections, LCS line diff and "+N −M" badge, tool output unfencing and system reminders, thinking label and the "Working…" row, plan entries, permission plan text/buttons/answered line, question form fields/values/answered line (inline logic of `AcpThread.tsx` transcribed in `tests/unit/tool-cards.mjs`) | CHAT-013, CHAT-014, TOOL-001…TOOL-006, PERM-001, PERM-002, PERM-003, PERM-005 |
 | `fixtures/login-code.json` | sign-in code field | ACCT-003 |
+| `fixtures/accounts.json` | usage key / target, short email, peak window, plan label, the usage button and popover texts, threshold toasts, polling targets, the sign-in dialog's texts and code hint, the "Add account…" field, account errors (`tests/unit/accounts.mjs`: `usage-store.ts` and `login-code.ts` directly, inline logic of `StatusBar.tsx`, `usage-warnings.ts`, `App.tsx`, `AccountPicker.tsx`, `acp-ipc.ts` transcribed) | ACCT-002…ACCT-007, STATUS-001, STATUS-004…STATUS-006 |
 | `fixtures/pickers.json` | mode / model / effort toolbar: legacy models under "More models", labels, placeholders, the read-only model pill, and the store's `acp_mode`/`acp_model`/`acp_effort`/optimistic updates (inline logic of `AcpThread.tsx` transcribed in `tests/unit/pickers.mjs`; `acp/store.ts` driven directly) | MODEL-001…MODEL-005 |
 | `fixtures/bookmarks.json` | bookmark labels, which stored bookmarks still show, the reading spot, "previous bookmark" stepping, and the persisted store (`tests/unit/bookmarks.mjs`; `acp/bookmarks-store.ts` driven directly) | CHAT-020 |
 | `fixtures/new-session.json` | New Session picker targets (open folders, projects, live-session folders, Browse rows, host scope) and their fuzzy ranking (`tests/unit/new-session.mjs`, from `CommandPalette.tsx`) | SESS-001, SESS-002 |
 | `fixtures/title-bar.json` | session pill status and lane, engine-status → connection banner, reconnect backoff (`tests/unit/title-bar.mjs`, from `TitleBar.tsx`, `App.tsx`, `AcpThread.tsx`, `acp-ipc.ts`) | WIN-005, CHAT-005 |
+| `fixtures/board.json` | sessions board: host columns and summaries, card ordering and texts, idle collapse, filters and search (captures; tags dropped, D21), pinned strip fit and offline pins, capture badge fit, the board button's tooltip, pin metadata and the view-prefs store's pins / unread / prune (`tests/unit/board.mjs`, from `SessionsBoard.tsx`, `ActivityBar.tsx`, `App.tsx`; `view-prefs-store.ts` driven directly) | BOARD-002…BOARD-013, NAV-002, PREF-002 |
+| `fixtures/navigation.json` | command palette commands, ranking, Escape / Backspace steps, placeholder and crumb; session switcher order and ranking (`tests/unit/navigation.mjs`, from `CommandPalette.tsx`, `SessionSwitcher.tsx`) | NAV-011, NAV-012, NAV-013 |
+| `fixtures/theme.json` | VS Code colour resolution of both built-in themes (every registered colour; VS Code's registry serialised from monaco-editor into `app-rs/crates/core/data/themes.json`), `color.js` arithmetic, tokenColors → Monaco token rules, the stored-id fallback and the picker's items (`tests/unit/theme.mjs`: `theme/resolve.ts`, `theme/tokens.ts` directly; `theme/index.ts` transcribed) | THEME-001, THEME-002, THEME-003 |
+| `fixtures/sign-in.json` | the Rust app's sign-in without a terminal and expired logins (PLAN D19; reference rules in `tests/unit/sign-in.mjs`, Electron has none): login-problem detection in errors / replies / the last turn, the dialog's phases and status line, the signed-out card, this machine's own login command | ACCT-003 |
+| `fixtures/notifications.json` | the claudeStatus watcher (finished / waiting while unfocused, nothing while focused), notification texts, outstanding notifications (click / focus dismiss all), the badge count, the prune gate (`tests/unit/notify.mjs`, from `App.tsx`, `notify.ts`, `src/main/ipc.ts`) | NOTIF-001…NOTIF-005, SESS-014, ROSTER-014, PREF-004 |
 | `fixtures/build-thread.json` | thread model from events | CHAT-002, CHAT-007, CHAT-013, CHAT-015, CHAT-016, CHAT-017, TOOL-001, TOOL-002, TOOL-006, PERM-002, PERM-005 |
 | `fixtures/app-messages.json` | app system messages and task-update cards | CHAT-022, CHAT-023 |
 | `fixtures/chat-media.json` | image source rules, placeholder text and caption (`ChatImage` inline logic transcribed in `tests/unit/chat-image.mjs`), lightbox paging, html fences, tool images | MEDIA-001…MEDIA-005, MEDIA-007 |
@@ -90,7 +108,8 @@ render via a JS runtime/webview or show source; (6) PDF/video viewers (EDIT-012/
 | `fixtures/preview-links.json` | link rules inside HTML previews | MEDIA-009, EDIT-016 |
 | `fixtures/media-url.json` | studio-media: URLs | EDIT-011…EDIT-015 |
 | `fixtures/fuzzy.json` | Quick Open matching | NAV-010, FILE-015 |
-| `fixtures/git-parse.json` | git status / log parsing | GIT-001, GIT-002, GIT-007, GIT-010 |
+| `fixtures/git-parse.json` | git status / log parsing; `parseWorktreeInfo` (worktree.ts) | GIT-001, GIT-002, GIT-007, GIT-010, GIT-011 |
+| `fixtures/session-links.json` | link extraction, repo link, the links dialog and its target menu, ticket patterns (validity, capture group, hints), URL classification and captures, the capture store (load merge, edits, setCaptures, prune), pill badges, the worktree chip, capture sync (`tests/unit/session-links.mjs`; `session-links.ts`, `capture-store.ts`, `worktree.ts` driven directly) | LINK-001…LINK-005, TAG-005, TAG-006, GIT-011 |
 | `scripts/check-*.mjs` (pre-existing, run by `npm test`) | scenario checks of the same modules + provider registry | as above, plus SSH-011 |
 | `engine/scripts/check-*.mjs` (pre-existing, run by `npm test`) | agent home settings, ai-titles, daemon retirement, prompt status, task notices | AGENT-*, SSH-004/005 |
 
@@ -154,7 +173,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only (session data from the sessions store; rename/menu actions belong to the sessions area)
 
 ### WIN-006 Title bar: session actions
-- **What:** To the right of the pill, in order: session links button, tag button, Pin toggle (filled icon when pinned, tooltip Pin/Unpin), roster toggle (WIN-007), Maximize editor / Restore panels toggle (NAV-008), and "More actions" (…), which opens the same session menu as right-clicking the pill.
+- **What:** To the right of the pill, in order: session links button, tag button, Pin toggle (filled icon when pinned, tooltip Pin/Unpin), roster toggle (WIN-007), Maximize editor / Restore panels toggle (NAV-008), and "More actions" (…), which opens the same session menu as right-clicking the pill. (Rust app: no tag button — tags are dropped, PLAN D21, 2026-12-29.)
 - **Where:** `src/renderer/src/components/TitleBar.tsx` (`SessionActions`); `SessionLinksButton.tsx`, `session-actions.tsx` (other areas)
 - **Uses:** `agent-studio.view-prefs` (pin); renderer only
 
@@ -242,7 +261,7 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only
 
 ### NAV-004 Manage (gear) menu
-- **What:** The gear opens a menu beside it, bottom-aligned with it: "New Agent…", a separator, "Skills", "Tags", "Characters", "Ticket Patterns", "Remote Hosts", a separator, "About". Each item opens its dialog: About is UI-006; the others belong to other areas.
+- **What:** The gear opens a menu beside it, bottom-aligned with it: "New Agent…", a separator, "Skills", "Tags", "Characters", "Ticket Patterns", "Remote Hosts", a separator, "About". Each item opens its dialog: About is UI-006; the others belong to other areas. (Rust app: no "Tags" item — tags are dropped, PLAN D21.)
 - **Where:** `src/renderer/src/components/ActivityBar.tsx`
 - **Uses:** `window.studio.getVersion` → `app:version` (fetched once on mount for About)
 
@@ -381,7 +400,8 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Uses:** renderer only
 - **GPUI:** hard in GPUI — depends on VS Code's colour registry and derivation functions shipped inside monaco-editor; the defaults table and transforms (transparent, lighten, ifDefinedThenElse…) must be ported, and the Monaco token mapping replaced
 
-### THEME-004 Session tag colour palette per theme
+### THEME-004 Session tag colour palette per theme — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Nine tag colours (red, orange, amber, green, teal, blue, purple, pink, grey) are registered as theme colours `studio.tag.<name>`. Each has a dark value and a darker light value chosen for at least 4.3:1 contrast on light sidebars. High-contrast themes reuse their base's values.
 - **Where:** `src/renderer/src/theme/tag-colors.ts` (consumed by `tags-store.ts`, sessions area)
 - **Uses:** renderer only
@@ -452,7 +472,8 @@ state (`SESSIONS_SIDEBAR = false`) unless it says otherwise.
 - **Where:** `src/renderer/src/components/StatusBar.tsx`, `components/BranchSwitcher.tsx` (git area)
 - **Uses:** `window.studio.gitStatus` → `git:status`
 
-### STATUS-003 Graph and Terminal buttons
+### STATUS-003 Graph and Terminal buttons — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Shown when there is an active workspace. "Graph" opens (or focuses) that workspace's Git Graph tab. "Terminal" opens a new terminal tab in the workspace root each time, numbered per session and workspace ("Terminal", "Terminal 2", …). Both tabs are owned by the active session.
 - **Where:** `src/renderer/src/components/StatusBar.tsx` (terminal/git-graph tabs: other areas)
 - **Uses:** renderer only
@@ -520,7 +541,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** `acp:create` → engine `create({cwd,name})`; `window.studio.acp.resumeConversation` → `acp:resumeConversation` → engine `resumeConversation`
 
 ### SESS-006 Session context menu
-- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27.)
+- **What:** Right-click on a roster row, board card or pin tile (and the title bar "…" button, opening below it) shows, in order: Pin/Unpin; Mark as unread/Mark as read; Tag ▸; Character ▸; Agent settings… (agent sessions only); Delete agent… (agent front chat only, not tasks); —; Rename; Regenerate title; Restart session; Make Controller Session / Remove Controller Role (local sessions only); —; Delete Session. Regenerate/Restart/Controller are disabled while one of those is running, and the row's status line shows "restarting…" / "generating title…". Menu clicks don't open the session underneath. (Rust app: the menu is drawn by the app — D9, 2026-12-27; it has no Tag ▸ — tags are dropped, D21, 2026-12-29.)
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`useSessionMenu`), `src/renderer/src/components/SessionRoster.tsx`, `src/renderer/src/components/SessionsBoard.tsx`, `src/renderer/src/components/TitleBar.tsx`
 - **Uses:** renderer only (items call the IPCs in SESS-007..011, BOARD-012, BOARD-013, TAG-001, CHAR-003, AGENT-004/005)
 
@@ -672,7 +693,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** renderer only
 
 ### BOARD-005 Board card content
-- **What:** A card shows avatar, a mail icon if marked unread, a pin icon if pinned, the title (agent-name prefix stripped, `#123` mono, full name in tooltip), controller badge, alarm icon with schedule tooltip; a badge row with the character name chip and as many PR/ticket badges as fit then "+N"; a project line with tag icon, folder name (cwd tooltip) and worktree chip; and a status line with relative time (done cards use the completion time). Idle cards show "idle · 5m" / "suspended · 2h" instead. The current session's card is highlighted; waiting cards are styled "asking". Relative times re-render every 30s; worktree info refreshes every 60s.
+- **What:** A card shows avatar, a mail icon if marked unread, a pin icon if pinned, the title (agent-name prefix stripped, `#123` mono, full name in tooltip), controller badge, alarm icon with schedule tooltip; a badge row with the character name chip and as many PR/ticket badges as fit then "+N"; a project line with tag icon, folder name (cwd tooltip) and worktree chip; and a status line with relative time (done cards use the completion time). Idle cards show "idle · 5m" / "suspended · 2h" instead. The current session's card is highlighted; waiting cards are styled "asking". Relative times re-render every 30s; worktree info refreshes every 60s. (Rust app: no tag icon — tags are dropped, PLAN D21.)
 - **Where:** `src/renderer/src/components/SessionsBoard.tsx` (`BoardCard`), `src/renderer/src/components/SessionsBoard.css`
 - **Uses:** renderer only (worktree probe via git-info store)
 - **GPUI:** hard in GPUI — running status dots pulse with CSS keyframes; badge "fit" counting measures DOM widths with ResizeObserver
@@ -693,7 +714,7 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 - **Uses:** renderer only
 
 ### BOARD-009 Board search
-- **What:** The title bar search ("Search sessions, projects, hosts", autofocus, clear ×) filters cards and pins case-insensitively by session name, full cwd, host label, captured PR/ticket id or label, or tag name. Offline pins match by cached name/cwd/host. The query persists while the app runs.
+- **What:** The title bar search ("Search sessions, projects, hosts", autofocus, clear ×) filters cards and pins case-insensitively by session name, full cwd, host label, captured PR/ticket id or label, or tag name (Rust app: not by tag name — tags are dropped, PLAN D21). Offline pins match by cached name/cwd/host. The query persists while the app runs.
 - **Where:** `src/renderer/src/components/SessionsBoard.tsx` (`BoardSearch`)
 - **Uses:** renderer only
 
@@ -719,22 +740,26 @@ browser tabs, worktree chip git probe → files/git/terminal/SSH inventory.
 
 ## Tags and ticket patterns
 
-### TAG-001 Tag a session
+### TAG-001 Tag a session — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The Tag submenu (session menu, or the title bar tag button which drops it below) lists every tag with its coloured icon as a radio group, then "No tag" and "Manage tags…". Picking a tag replaces the current one; picking the current tag or "No tag" clears it. One tag per session, persisted. The title bar button shows the current tag's icon/colour (tooltip "Tag: <name>" or "Tag this session").
 - **Where:** `src/renderer/src/components/session-actions.tsx` (`tagMenuItems`, `TagButton`), `src/renderer/src/view-prefs-store.ts` (`setSessionTag`)
 - **Uses:** localStorage `agent-studio.view-prefs` (`sessionTag`)
 
-### TAG-002 Built-in tags
+### TAG-002 Built-in tags — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Six fixed tags always listed first: Bug (red), Feature (blue), In review (purple), Blocked (amber), Experiment (teal), Urgent (orange), each with its own glyph. They can't be renamed, recoloured or deleted (shown locked in the manager).
 - **Where:** `src/renderer/src/tags-store.ts` (`BUILTIN_TAGS`)
 - **Uses:** renderer only
 
-### TAG-003 Manage custom tags
+### TAG-003 Manage custom tags — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The Tags dialog (gear menu → Tags, or "Manage tags…") lists built-ins read-only and "Your tags" ("None yet — …" when empty). "Add tag" appends a tag with an empty name (focused) and the first colour no tag uses (cycling once all 9 are used); each row has a name field (max 24, placeholder "Name (e.g. Refactor)"), 9 swatches (Red, Orange, Amber, Green, Teal, Blue, Purple, Pink, Grey) and delete, which also clears it from every session. Edits apply immediately. Unnamed tags display as "Untitled". Escape, backdrop or Done closes.
 - **Where:** `src/renderer/src/components/TagsDialog.tsx`, `src/renderer/src/tags-store.ts`, `src/renderer/src/components/ActivityBar.tsx`
 - **Uses:** localStorage `agent-studio.tags` (custom tags only; legacy hex colours mapped to ids on load)
 
-### TAG-004 Tag display on sessions
+### TAG-004 Tag display on sessions — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-29, user doesn't use tags; PLAN D21). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A tagged session shows the tag as a bare coloured icon (name in tooltip) leading the project line on board cards (and legacy rows/offline rows). Custom tags use a generic tag glyph. Colours are theme colours with per-theme values. A tag id whose definition was deleted renders nothing.
 - **Where:** `src/renderer/src/components/SessionsPanel.tsx` (`SessionTagIcon`), `src/renderer/src/tags-store.ts` (`tagColorVar`)
 - **Uses:** renderer only
@@ -1582,33 +1607,39 @@ chat / composer → area 3.
 
 ## Git
 
-### GIT-001 Source Control panel
+### GIT-001 Source Control panel — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The Changes panel shows a branch row (branch name, upstream tooltip, "N↑" ahead and "N↓" behind) and change groups in this order: "Merge Conflicts" (letter !), "Staged Changes" (index letter), "Changes" (worktree letter), "Untracked" (U), each with a count badge. A file staged and also modified appears in both Staged and Changes. Untracked folders are listed file by file. Rows show the file icon, name, a dimmed folder suffix and a coloured status letter; a renamed row's tooltip is "orig → new". "Not a git repository" and "No changes" messages. The status loads when the panel opens and on Refresh (disabled while loading); it doesn't auto-refresh.
 - **Where:** `src/renderer/src/components/GitPanel.tsx` (`buildGroups`), `src/main/git/parseStatus.ts`, providers (`gitStatus`)
 - **Uses:** `window.studio.gitStatus` → `git:status` (`git -C <root> status --porcelain=v2 --branch -z --untracked-files=all`)
 - **GPUI:** hard in GPUI — uses monaco's DOM `ObjectTree` widget; needs a native tree.
 
-### GIT-002 List / tree view of changes
+### GIT-002 List / tree view of changes — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A header toggle switches between a flat list (folder shown as a suffix) and a nested folder tree that folds single-child folder chains into one row ("src/a/b") and hides the suffix. The choice is saved across restarts.
 - **Where:** `src/renderer/src/components/GitPanel.tsx` (`buildFlat`, `buildTree`, `emitDir`), `src/renderer/src/view-prefs-store.ts` (`changesViewMode`, persisted as `agent-studio.view-prefs`)
 - **Uses:** renderer only
 
-### GIT-003 Filter and Collapse All in Source Control
+### GIT-003 Filter and Collapse All in Source Control — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The panel Search box ("Filter changes") keeps change rows whose repo-relative path contains the query (case-insensitive); groups and folders stay while a descendant matches. Collapse All collapses every folder but keeps the groups expanded.
 - **Where:** `src/renderer/src/components/GitPanel.tsx`, `src/renderer/src/components/RightPanel.tsx`
 - **Uses:** renderer only
 
-### GIT-004 Open a change as a diff
+### GIT-004 Open a change as a diff — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A single click on a change row opens its diff (EDIT-017) in the preview tab. The tab title is the file name.
 - **Where:** `src/renderer/src/components/GitPanel.tsx`, `src/renderer/src/App.tsx` (`onSelect`, `diffTabId`)
 - **Uses:** renderer only
 
-### GIT-005 Discard changes
+### GIT-005 Discard changes — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Right-clicking a change offers "Discard Changes"; right-clicking a folder or group offers "Discard All Changes" for every change under it. A confirm dialog follows ("Discard changes in <file>?" / "Discard all N changes?", "Your changes will be lost — this cannot be undone."). Each path, both sides for a rename, is restored with `git checkout HEAD -- <p>`. Paths not in HEAD are unstaged and deleted from disk. Errors show a dialog and the panel refreshes.
 - **Where:** `src/renderer/src/components/GitPanel.tsx`, providers (`gitDiscard`)
 - **Uses:** `window.studio.gitDiscard` → `git:discard`; `git checkout HEAD -- <p>`, `git reset -q -- <p>`, then `fs.rm` locally or `rm -rf --` over SSH
 
-### GIT-006 Copy path of a change
+### GIT-006 Copy path of a change — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The change context menu's "Copy Path" copies the repo-relative path.
 - **Where:** `src/renderer/src/components/GitPanel.tsx`
 - **Uses:** renderer only
@@ -1618,17 +1649,20 @@ chat / composer → area 3.
 - **Where:** `src/renderer/src/components/StatusBar.tsx`
 - **Uses:** `git:status` (branch header only)
 
-### GIT-008 Branch switcher (checkout)
+### GIT-008 Branch switcher (checkout) — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A centred popup with the header "On branch <x>" (or "Detached HEAD") and a fuzzy search box ("Search branches to switch"). It lists local branches, then remote-only branches labelled with their remote and a "remote" tag (`origin/HEAD` is excluded). Icons: check for the current branch, cloud for remote, branch otherwise. Two checkboxes: "Pull latest" (on by default) and "Ignore local changes" (off). One click or Enter switches (a remote-only branch creates a local tracking branch; "Ignore local changes" adds `--force`), then pulls if ticked. While busy it shows "Switching to X…" / "Pulling…" / "Resetting to upstream…" and the controls are disabled. Results arrive as toasts: short git output inline, long output behind "Details". A failed pull after a successful switch still updates the branch.
 - **Where:** `src/renderer/src/components/BranchSwitcher.tsx`, providers (`gitBranches`, `gitCheckout`)
 - **Uses:** `window.studio.gitBranches` → `git:branches` (`git symbolic-ref --short -q HEAD`, `git for-each-ref --format=%(refname:short) refs/heads|refs/remotes`); `window.studio.gitCheckout` → `git:checkout` (`git checkout [--force] <branch>`)
 
-### GIT-009 Pull latest / reset to upstream
+### GIT-009 Pull latest / reset to upstream — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Clicking the current branch with "Pull latest" ticked pulls in place (with it unticked the popup just closes). A normal pull is fast-forward only, so a diverged branch fails with git's message, and it reports git's output or "Already up to date.". With "Ignore local changes" it runs `fetch --prune` and then hard-resets to the upstream, reporting the output or "Reset to upstream." Untracked files are kept.
 - **Where:** `src/renderer/src/components/BranchSwitcher.tsx`, providers (`gitPull`)
 - **Uses:** `window.studio.gitPull` → `git:pull` (`git pull --ff-only` | `git fetch --prune` + `git reset --hard @{u}`)
 
-### GIT-010 Git Graph
+### GIT-010 Git Graph — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The status bar "Graph" button opens a "Git Graph" tab (one per session and workspace) showing the latest 300 commits in topological order as an SVG lane graph (rounded lines, 12-colour palette, 24 px rows). Each row shows ref badges (HEAD, local branch, remote, tag), subject, 7-char hash, author and relative time ("just now", "5m ago", "3h ago", "2d ago", then a locale date). A segmented toggle switches "All branches" (default) and "Current branch". Messages: "Loading history…", "No commits yet.", "This folder is not a git repository.".
 - **Where:** `src/renderer/src/components/GitGraphView.tsx`, `src/renderer/src/gitgraph/graph.ts`, `src/renderer/src/gitgraph/types.ts`, `src/main/git/parseLog.ts`, `src/renderer/src/components/StatusBar.tsx` (`openGraph`)
 - **Uses:** `window.studio.gitLog(wsId, 300, allBranches)` → `git:log` (`git log [--all] --topo-order --max-count=300 --format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e`)
@@ -1646,43 +1680,51 @@ chat / composer → area 3.
 
 ## Terminal
 
-### TERM-001 Open a terminal tab
+### TERM-001 Open a terminal tab — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** The status bar "Terminal" button (shown when there's an active workspace) opens a new terminal tab in the workspace root on the workspace's host, every time it's clicked. Tabs are numbered per session and workspace ("Terminal", "Terminal 2", …).
 - **Where:** `src/renderer/src/components/StatusBar.tsx` (`openTerminal`), `src/renderer/src/tabs-store.ts` (`terminalTabId`)
 - **Uses:** renderer only
 
-### TERM-002 Local shell (node-pty)
+### TERM-002 Local shell (node-pty) — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A local terminal runs `$SHELL` (else `bash`; `powershell.exe` on Windows) in a real PTY with `TERM=xterm-256color` and `COLORTERM=truecolor`, starting in the workspace root (or home if empty), so full-screen programs work.
 - **Where:** `src/main/terminal-ipc.ts` (`openLocal`)
 - **Uses:** `window.studio.terminal.create({cwd, host:null, cols, rows})` → `terminal:create`; `terminal:input`, `terminal:resize`, `terminal:kill` (send); `terminal:data`, `terminal:exit` (events)
 
-### TERM-003 Remote shell over SSH
+### TERM-003 Remote shell over SSH — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A terminal for an SSH workspace opens a PTY channel on the host's existing connection and runs `cd '<cwd>' 2>/dev/null; exec ${SHELL:-bash} -il`, so it starts in the folder with no visible `cd`. Resizes call `setWindow`; closing sends KILL and ends the channel. If the host isn't connected: "Not connected to <host>".
 - **Where:** `src/main/terminal-ipc.ts` (`openSsh`), `src/main/engine.ts` (`sshTargetFor`)
 - **Uses:** `terminal:create` with `host`; `ssh exec` with `pty: {term: 'xterm-256color'}`
 
-### TERM-004 Terminal lifetime
+### TERM-004 Terminal lifetime — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** A terminal keeps running while its tab is hidden (the view stays mounted) and is killed when the tab closes. When the shell exits, the terminal prints a grey "[process exited]" or "[process exited with code N]" and stops sending input. A failed start prints a red "Failed to start terminal: <error>". A PTY that finishes starting after its tab closed is killed straight away.
 - **Where:** `src/renderer/src/components/TerminalView.tsx`, `src/renderer/src/components/EditorArea.tsx` (terminal layer), `src/main/terminal-ipc.ts`
 - **Uses:** `terminal:kill`, `terminal:exit`
 
-### TERM-005 Terminal rendering
+### TERM-005 Terminal rendering — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** xterm.js with a WebGL renderer (falls back to the DOM renderer when WebGL is missing or lost), a monospace font stack (Cascadia Code, JetBrains Mono, Fira Code, SF Mono, Menlo, …), size 13, line height 1.2, blinking bar cursor, 10,000 lines of scrollback and VS Code's dark palette regardless of app theme. It refits and resizes the PTY when the pane resizes, and refits and takes focus when the tab becomes active. Clicking it focuses it.
 - **Where:** `src/renderer/src/components/TerminalView.tsx`, `src/renderer/src/components/TerminalView.css`
 - **Uses:** `terminal:resize`
 - **GPUI:** hard in GPUI — xterm.js is a web terminal emulator; needs a native VT parser and grid renderer (e.g. alacritty_terminal).
 
-### TERM-006 Terminal clipboard shortcuts
+### TERM-006 Terminal clipboard shortcuts — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Ctrl+Shift+C or Ctrl+Insert copies the selection; Ctrl+Shift+V or Shift+Insert pastes (once, with no double paste). Ctrl+C goes to the shell as an interrupt.
 - **Where:** `src/renderer/src/components/TerminalView.tsx`
 - **Uses:** `terminal:input` (paste)
 
-### TERM-007 Terminal context menu
+### TERM-007 Terminal context menu — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** Right-clicking opens a native menu: "Copy" (enabled only with a selection), "Paste", separator, "Select All".
 - **Where:** `src/renderer/src/components/TerminalView.tsx`, `src/main/terminal-ipc.ts`
 - **Uses:** `window.studio.terminal.contextMenu({hasSelection})` → `terminal:contextMenu`
 
-### TERM-008 Programmatic terminal input
+### TERM-008 Programmatic terminal input — DROPPED (not ported)
+- **Status:** Dropped — not ported to the Rust app (dropped from the rewrite 2026-12-28, user rarely uses it; PLAN D18). The Electron code stays. Keep the ID; do not reuse it.
 - **What:** An embedding view can pass text that's typed into the shell once it starts, and is told the PTY id so it can keep typing. Used by the account sign-in flow (area 2) to run a login command.
 - **Where:** `src/renderer/src/components/TerminalView.tsx` (`initialInput`, `onStart`)
 - **Uses:** `terminal:input`

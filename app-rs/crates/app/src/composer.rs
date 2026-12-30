@@ -158,6 +158,11 @@ impl Composer {
     }
 
     /// Forget drafts of sessions that are gone.
+    /// The recent commands, replaced (an Electron import rewrote them).
+    pub fn set_recent(&mut self, r: RecentCommands) {
+        self.recent = r;
+    }
+
     pub fn prune_drafts(&mut self, live: &HashSet<String>) {
         self.drafts.prune(live);
     }
@@ -658,8 +663,8 @@ impl Composer {
                 .py(px(3.))
                 .rounded_md()
                 .cursor_pointer()
-                .when(active, |d| d.bg(rgb(SURFACE)))
-                .hover(|d| d.bg(rgb(SURFACE)))
+                .when(active, |d| d.bg(rgb(SURFACE())))
+                .hover(|d| d.bg(rgb(SURFACE())))
         };
         let frame = |id: &'static str| {
             div()
@@ -675,31 +680,26 @@ impl Composer {
                 .max_h(px(320.))
                 .overflow_y_scroll()
                 .rounded_lg()
-                .bg(rgb(PANEL))
+                .bg(rgb(PANEL()))
                 .border_1()
-                .border_color(rgb(BORDER))
+                .border_color(rgb(BORDER()))
                 .shadow_md()
                 .text_size(px(12.5))
         };
-        let dim = |s: String| div().text_color(rgb(DIM)).truncate().child(s);
+        let dim = |s: String| div().text_color(rgb(DIM())).truncate().child(s);
         match self.popup(text)? {
             Popup::Resume => {
                 let p = self.resume.as_ref()?;
                 let matches = self.resume_matches(text).unwrap_or_default();
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
                 let mut el = frame("resume-picker").child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .px_2()
-                        .py_1()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Resume a conversation")
-                        .child(div().text_color(rgb(FAINT)).font_weight(FontWeight::NORMAL).child("↑↓ choose · Enter resume · Esc close")),
+                    div().flex().justify_between().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child("Resume a conversation").child(
+                        div().text_color(rgb(FAINT())).font_weight(FontWeight::NORMAL).child("↑↓ choose · Enter resume · Esc close"),
+                    ),
                 );
                 el = match &p.list {
-                    None => el.child(div().px_2().py_1().text_color(rgb(DIM)).child("Loading conversations…")),
-                    Some(l) if matches.is_empty() => el.child(div().px_2().py_1().text_color(rgb(DIM)).child(if l.is_empty() {
+                    None => el.child(div().px_2().py_1().text_color(rgb(DIM())).child("Loading conversations…")),
+                    Some(l) if matches.is_empty() => el.child(div().px_2().py_1().text_color(rgb(DIM())).child(if l.is_empty() {
                         "No past conversations in this folder."
                     } else {
                         "No conversation matches."
@@ -729,7 +729,7 @@ impl Composer {
                         .children(list.into_iter().enumerate().map(|(i, s)| {
                             let name = s.name.clone();
                             row(format!("mention-{i}").into(), i == self.mention_highlight)
-                                .child(div().text_color(rgb(ACCENT)).child(format!("@{}", s.name)))
+                                .child(div().text_color(rgb(ACCENT())).child(format!("@{}", s.name)))
                                 .when(!s.description.is_empty(), |d| d.child(dim(s.description.clone())))
                                 .when(s.scope == "host", |d| d.child(tag("personal")))
                                 .on_mouse_down(
@@ -751,9 +751,9 @@ impl Composer {
                             let recent = self.recent.contains(&c.name);
                             let cmd = c.clone();
                             row(format!("cmd-{i}").into(), i == self.cmd_highlight)
-                                .child(div().text_color(rgb(ACCENT)).child(format!("/{}", c.name)))
+                                .child(div().text_color(rgb(ACCENT())).child(format!("/{}", c.name)))
                                 .when(!c.description.is_empty(), |d| d.child(dim(c.description.clone())))
-                                .when(recent, |d| d.child(div().text_color(rgb(FAINT)).child("◷")))
+                                .when(recent, |d| d.child(div().text_color(rgb(FAINT())).child("◷")))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _, window, cx| {
@@ -787,13 +787,13 @@ impl Composer {
                 .px_2()
                 .py(px(2.))
                 .rounded_md()
-                .text_color(rgb(DIM))
+                .text_color(rgb(DIM()))
                 .cursor_pointer()
-                .when(open, |d| d.bg(rgb(BG)))
-                .hover(|d| d.bg(rgb(BG)).text_color(rgb(TEXT)))
-                .child(icon(ic, px(12.), rgb(DIM)))
+                .when(open, |d| d.bg(rgb(BG())))
+                .hover(|d| d.bg(rgb(BG())).text_color(rgb(TEXT())))
+                .child(icon(ic, px(12.), rgb(DIM())))
                 .child(label)
-                .child(icon("chevron-down", px(11.), rgb(FAINT)))
+                .child(icon("chevron-down", px(11.), rgb(FAINT())))
         };
         let open = |tag: &str| self.menu.as_ref().is_some_and(|m| m.tag == tag);
         let mut out = Vec::new();
@@ -805,8 +805,8 @@ impl Composer {
                         .items_center()
                         .gap_1()
                         .px_2()
-                        .text_color(rgb(FAINT))
-                        .child(icon(ic, px(12.), rgb(FAINT)))
+                        .text_color(rgb(FAINT()))
+                        .child(icon(ic, px(12.), rgb(FAINT())))
                         .child(l)
                         .with_animation(
                             SharedString::from(format!("ph-{l}")),
@@ -836,8 +836,8 @@ impl Composer {
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .text_color(rgb(DIM))
-                    .child(icon("cpu", px(12.), rgb(DIM)))
+                    .text_color(rgb(DIM()))
+                    .child(icon("cpu", px(12.), rgb(DIM())))
                     .child(label.clone())
                     .into_any_element(),
             ),
@@ -858,7 +858,7 @@ impl Composer {
 }
 
 fn tag(label: &'static str) -> gpui::Div {
-    div().flex_none().px_1().rounded_sm().bg(rgb(SURFACE)).text_color(rgb(DIM)).text_size(px(10.5)).child(label)
+    div().flex_none().px_1().rounded_sm().bg(rgb(SURFACE())).text_color(rgb(DIM())).text_size(px(10.5)).child(label)
 }
 
 impl Render for Composer {
@@ -877,7 +877,7 @@ impl Render for Composer {
                     .rounded_md()
                     .overflow_hidden()
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(rgb(BORDER()))
                     .child(img(image.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
                     .child(
                         div()
@@ -890,7 +890,7 @@ impl Render for Composer {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(rgb(PANEL))
+                            .bg(rgb(PANEL()))
                             .text_size(px(10.))
                             .cursor_pointer()
                             .child("×")
@@ -911,19 +911,19 @@ impl Render for Composer {
             .children(self.render_pickers(cx))
             .when_some(self.usage_pct, |d, pct| {
                 let color = if pct >= 90 {
-                    RED
+                    RED()
                 } else if pct >= 75 {
-                    ORANGE
+                    ORANGE()
                 } else {
-                    DIM
+                    DIM()
                 };
                 d.child(div().text_color(rgb(color)).child(format!("{pct}% context")))
             })
             .child(div().flex_1())
             .child(if self.working {
-                round_button("stop", "■", RED, true).on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::Cancel)))
+                round_button("stop", "■", RED(), true).on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::Cancel)))
             } else {
-                round_button("send", "↑", ACCENT, can_send).on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
+                round_button("send", "↑", ACCENT(), can_send).on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
             });
 
         let input = Textarea::new(&self.input)
@@ -937,7 +937,7 @@ impl Render for Composer {
             .flex()
             .flex_col()
             .when(self.waiting, |d| {
-                d.child(div().pb_1().text_size(px(12.)).text_color(rgb(ORANGE)).child("Claude is waiting for your permission above."))
+                d.child(div().pb_1().text_size(px(12.)).text_color(rgb(ORANGE())).child("Claude is waiting for your permission above."))
             })
             .child(
                 div()
@@ -947,9 +947,9 @@ impl Render for Composer {
                     .px_3()
                     .py_2()
                     .rounded_lg()
-                    .bg(rgb(SURFACE))
+                    .bg(rgb(SURFACE()))
                     .border_1()
-                    .border_color(rgb(if self.focused { BORDER } else { SURFACE }))
+                    .border_color(rgb(if self.focused { BORDER() } else { SURFACE() }))
                     .children(popup)
                     .children(attachments)
                     .child(
@@ -1000,8 +1000,8 @@ fn round_button(id: &'static str, glyph: &'static str, color: u32, enabled: bool
         .items_center()
         .justify_center()
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(BG))
-        .bg(rgb(if enabled { color } else { FAINT }))
+        .text_color(rgb(BG()))
+        .bg(rgb(if enabled { color } else { FAINT() }))
         .when(enabled, |d| d.cursor_pointer())
         .child(glyph)
 }

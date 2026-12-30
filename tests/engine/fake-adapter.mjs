@@ -9,6 +9,11 @@
 //   "title: X"    → writes an ai-title record "X" into the transcript
 //   "usage"       → sends a usage_update (context window)
 //   "error"       → the prompt request fails with a JSON-RPC error
+//   "expired-login" → fails like the real adapter when the login has expired:
+//                   RequestError.authRequired (-32000) with the CLI's text
+//   (any prompt) while $CLAUDE_CONFIG_DIR/.fake-expired exists → the same: the
+//                   login of that config folder has expired (the fake
+//                   `claude auth login` removes the marker when it succeeds)
 //   "demo-tools"  → thinking, tool calls (read with fenced output and a system
 //                   reminder, edit with a diff, a failed command, a search) and
 //                   plan updates, then a short reply (app-rs M3 demo)
@@ -43,7 +48,7 @@ import path from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import zlib from 'node:zlib';
-import { AgentSideConnection, ndJsonStream } from '@agentclientprotocol/sdk';
+import { AgentSideConnection, RequestError, ndJsonStream } from '@agentclientprotocol/sdk';
 
 const MODES = {
   currentModeId: 'default',
@@ -367,6 +372,7 @@ const agent = {
     await sdkState('running');
     let reply;
     let stopReason = 'end_turn';
+    const expired = fs.existsSync(path.join(configDir, '.fake-expired'));
 
     if (text === 'slow') {
       await new Promise((resolve) => { s.pendingCancel = resolve; });
@@ -468,6 +474,9 @@ const agent = {
     } else if (text === 'usage') {
       await update(sessionId, { sessionUpdate: 'usage_update', used: 1234, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
       reply = 'Usage sent.';
+    } else if (expired || text === 'expired-login') {
+      await sdkState('idle');
+      throw RequestError.authRequired(undefined, 'Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile');
     } else if (text === 'error') {
       await sdkState('idle');
       throw new Error('fake adapter failure');

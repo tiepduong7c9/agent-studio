@@ -4,9 +4,17 @@
 //! sandbox engine. Prints one PASS/FAIL line per check and quits; exit code 1
 //! when anything failed.
 
+mod accounts;
+mod agents;
+mod board;
+mod links;
 mod load;
 mod m5;
+mod roster;
 mod stress;
+mod tasks;
+mod theme;
+mod transfer;
 
 use crate::composer::Composer;
 use crate::workspace::Workspace;
@@ -75,7 +83,16 @@ impl P {
     fn describe(&self, cx: &App) -> String {
         let (popup, labels, atts, sel) = self.composer.read(cx).probe_state(cx);
         let (users, n) = self.ws.read(cx).probe_thread();
-        format!("text={:?} sel={sel:?} popup={popup:?} {labels:?} atts={atts} users={users:?} items={n}", self.text(cx))
+        let ws = self.ws.read(cx);
+        let users: Vec<String> = users.into_iter().map(|u| u.chars().take(60).collect()).collect();
+        format!(
+            "text={:?} sel={sel:?} popup={popup:?} {labels:?} atts={atts} users={users:?} items={n} session={:?} board={} filter={:?} menu={:?}",
+            self.text(cx),
+            ws.selected,
+            ws.board.open,
+            ws.board.filter,
+            ws.chrome.menu.as_ref().map(|m| m.tag.clone())
+        )
     }
 
     fn check(&mut self, what: &str, ok: bool, detail: &str) {
@@ -109,7 +126,11 @@ impl P {
 }
 
 pub fn run(cx: &mut App) {
+    // App Nap would throttle the probe's timers while its window is behind
+    // other work (the P2-M7 / P2-M8 stalls: 0 % CPU, no progress).
+    let awake = host::awake::keep_awake("Agent Studio window probe");
     cx.spawn(async move |cx| {
+        let _awake = awake;
         // Wait for the demo session to be seeded and selected.
         cx.background_executor().timer(Duration::from_millis(9000)).await;
         let found = cx.update(|cx| {
@@ -136,6 +157,22 @@ pub fn run(cx: &mut App) {
             stress::steps(&mut p, cx).await;
         } else if which == "load" {
             load::steps(&mut p, cx).await;
+        } else if which == "roster" {
+            roster::steps(&mut p, cx).await;
+        } else if which == "agents" {
+            agents::steps(&mut p, cx).await;
+        } else if which == "board" {
+            board::steps(&mut p, cx).await;
+        } else if which == "tasks" {
+            tasks::steps(&mut p, cx).await;
+        } else if which == "accounts" {
+            accounts::steps(&mut p, cx).await;
+        } else if which == "theme" {
+            theme::steps(&mut p, cx).await;
+        } else if which == "links" {
+            links::steps(&mut p, cx).await;
+        } else if which == "transfer" {
+            transfer::steps(&mut p, cx).await;
         } else if which == "m5" {
             m5::steps(&mut p, cx).await;
         } else {
@@ -552,7 +589,9 @@ async fn card_steps(p: &mut P, cx: &mut AsyncApp) {
             _ => None,
         }) == Some("Thought for 1s".into())
     });
-    p.expect(cx, "CHAT-013 no live thought once idle", |_, cx| tv.read(cx).probe_state().1.is_none());
+    // The reply lands before the idle status (the fake adapter reports idle ~20 ms
+    // after its last chunk): wait for it rather than checking at once.
+    p.until(cx, "CHAT-013 no live thought once idle", |_, cx| tv.read(cx).probe_state().1.is_none()).await;
     p.expect(cx, "TOOL-006 one plan card, entries replaced in place", |p, cx| {
         let items = p.items(cx);
         let plans: Vec<_> = items.iter().filter(|i| matches!(i, ThreadItem::Plan { .. })).collect();

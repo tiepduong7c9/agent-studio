@@ -2,6 +2,7 @@
 //! markdown view. Never talks to the engine.
 
 pub mod assets;
+pub mod avatar;
 pub mod code;
 pub mod markdown_view;
 pub mod menu;

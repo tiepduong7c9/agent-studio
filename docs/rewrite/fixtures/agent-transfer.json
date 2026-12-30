@@ -1,5 +1,5 @@
 {
-  "description": "Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting.",
+  "description": "Agent import / copy dialog (src/renderer/src/agent-transfer.ts). folderRows: same path, kept. A kept row is flagged when its target is empty, or still the source path that does not exist on the target host. importBlockers: name (case-insensitive clash with agent names on the target host), flagged folders. importOptions: kept targets trimmed, trailing slashes removed, de-duplicated. copyTargets: every host but the source, this computer (null) first. busyReason: a running session of the agent (same id and host) that is working or waiting. Trimming / case are JavaScript's (String.prototype.trim: NBSP and BOM count, U+0085 does not; toLowerCase). The rest is the dialogs' inline logic (tests/unit/agent-transfer.mjs: AgentTransferDialog.tsx, acp-ipc.ts): hostName (null = this computer), exportFileName (the save dialog's default), sizeLabel (toFixed(1): a tie rounds up), transferError (an engine without the transfer commands → \"too old\"), skippedRow (\"<path> — <why>\"), the dialogs' texts, importedCharacter (look null = pick a random face) and previewLook (toAnimal of the saved look, else of the name), appData.",
   "generatedBy": "tests/unit/gen-fixtures.mjs",
   "cases": [
     {
@@ -433,6 +433,612 @@
         ]
       ],
       "expected": null
+    },
+    {
+      "fn": "rowFlagged",
+      "name": "NBSP / BOM only target",
+      "args": [
+        {
+          "source": "/a",
+          "target": " ﻿",
+          "exists": true,
+          "removed": false
+        }
+      ],
+      "expected": true
+    },
+    {
+      "fn": "importBlockers",
+      "name": "Vietnamese name taken, other case",
+      "args": [
+        "TRỢ LÝ – ⌘ 🚀",
+        [
+          "trợ lý – ⌘ 🚀"
+        ],
+        []
+      ],
+      "expected": [
+        "An agent named “TRỢ LÝ – ⌘ 🚀” already exists there."
+      ]
+    },
+    {
+      "fn": "importBlockers",
+      "name": "name of only BOM / NBSP",
+      "args": [
+        "﻿ ",
+        [],
+        []
+      ],
+      "expected": [
+        "Give the agent a name."
+      ]
+    },
+    {
+      "fn": "importOptions",
+      "name": "non-ASCII folders, root kept",
+      "args": [
+        "Trợ lý 🚀",
+        null,
+        false,
+        [
+          {
+            "source": "/Users/tiếp/dự-án/",
+            "target": "/Users/tiếp/dự-án///",
+            "exists": true,
+            "removed": false
+          },
+          {
+            "source": "/",
+            "target": " / ",
+            "exists": true,
+            "removed": false
+          },
+          {
+            "source": "/x",
+            "target": "/Users/tiếp/dự-án",
+            "exists": true,
+            "removed": false
+          }
+        ]
+      ],
+      "expected": {
+        "name": "Trợ lý 🚀",
+        "accountId": null,
+        "allowGh": false,
+        "allowedFolders": [
+          "/Users/tiếp/dự-án",
+          "/"
+        ]
+      }
+    },
+    {
+      "fn": "busyReason",
+      "name": "Vietnamese name, a task working",
+      "args": [
+        {
+          "id": "a1",
+          "name": "Trợ lý – ⌘",
+          "host": null
+        },
+        [
+          {
+            "agentId": "a1",
+            "agentTask": "t1",
+            "status": "running",
+            "claudeStatus": "working"
+          }
+        ]
+      ],
+      "expected": "Trợ lý – ⌘ is busy (a task is running). Wait until it is idle, then try again."
+    },
+    {
+      "fn": "hostName",
+      "name": "this computer / a host",
+      "args": [
+        [
+          null,
+          "me@vm1",
+          "vm2"
+        ]
+      ],
+      "expected": [
+        "this computer",
+        "vm1",
+        "vm2"
+      ]
+    },
+    {
+      "fn": "exportFileName",
+      "name": "names",
+      "args": [
+        [
+          "Mover",
+          " Trợ lý: a/b – ⌘ 🚀 ",
+          "...hidden",
+          "  ",
+          "a\u0001b|c?",
+          "\"*<>\""
+        ]
+      ],
+      "expected": [
+        "Mover.agent-studio-agent",
+        "Trợ lý- a-b – ⌘ 🚀.agent-studio-agent",
+        "hidden.agent-studio-agent",
+        "agent.agent-studio-agent",
+        "a-b-c-.agent-studio-agent",
+        "-.agent-studio-agent"
+      ]
+    },
+    {
+      "fn": "sizeLabel",
+      "name": "sizes",
+      "args": [
+        [
+          0,
+          1023,
+          1024,
+          1280,
+          1331,
+          1048575,
+          1048576,
+          1572864,
+          5347737
+        ]
+      ],
+      "expected": [
+        "0 B",
+        "1023 B",
+        "1.0 KB",
+        "1.3 KB",
+        "1.3 KB",
+        "1024.0 KB",
+        "1.0 MB",
+        "1.5 MB",
+        "5.1 MB"
+      ]
+    },
+    {
+      "fn": "transferError",
+      "name": "messages",
+      "args": [
+        [
+          "sessionManager channel: unknown command 'exportAgent'",
+          "Error invoking remote method 'agents:export': Error: Mover is busy. Wait until its chat and tasks are idle, then try again.",
+          "Not an Agent Studio agent file (not gzip).",
+          "Unknown agent a1"
+        ]
+      ],
+      "expected": [
+        "This host's Agent Studio engine is too old to move agents. Reconnect it to update the engine.",
+        "Mover is busy. Wait until its chat and tasks are idle, then try again.",
+        "Not an Agent Studio agent file (not gzip).",
+        "Unknown agent a1"
+      ]
+    },
+    {
+      "fn": "skippedRow",
+      "name": "rows",
+      "args": [
+        [
+          "repos — cloned again on the first task",
+          "state/.env — looks like a credential — left out",
+          "dự-án/ghi chú.md"
+        ]
+      ],
+      "expected": [
+        {
+          "path": "repos",
+          "why": "cloned again on the first task"
+        },
+        {
+          "path": "state/.env",
+          "why": "looks like a credential — left out"
+        },
+        {
+          "path": "dự-án/ghi chú.md",
+          "why": ""
+        }
+      ]
+    },
+    {
+      "fn": "exportTexts",
+      "name": "before",
+      "args": [
+        "Trợ lý 🚀",
+        null,
+        null
+      ],
+      "expected": {
+        "title": "Export “Trợ lý 🚀”",
+        "detail": "Saves the agent from this computer to one .agent-studio-agent file you can import on another host."
+      }
+    },
+    {
+      "fn": "exportTexts",
+      "name": "saved",
+      "args": [
+        "Mover",
+        null,
+        {
+          "path": "/Users/tiếp/Tải xuống/Mover.agent-studio-agent",
+          "size": 1572864
+        }
+      ],
+      "expected": {
+        "title": "Export “Mover”",
+        "detail": "Saved to /Users/tiếp/Tải xuống/Mover.agent-studio-agent (1.5 MB). Import it on any host with Team → Import agent…."
+      }
+    },
+    {
+      "fn": "exportTexts",
+      "name": "unknown agent, remote",
+      "args": [
+        null,
+        "me@vm1",
+        null
+      ],
+      "expected": {
+        "title": "Export agent",
+        "detail": "Saves the agent from vm1 to one .agent-studio-agent file you can import on another host."
+      }
+    },
+    {
+      "fn": "flagText",
+      "name": "missing",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/a",
+          "exists": false,
+          "removed": false
+        },
+        null,
+        true
+      ],
+      "expected": "Not a folder on this computer."
+    },
+    {
+      "fn": "flagText",
+      "name": "empty",
+      "args": [
+        {
+          "source": "/a",
+          "target": "  ",
+          "exists": true,
+          "removed": false
+        },
+        "me@vm1",
+        true
+      ],
+      "expected": "Enter a folder, or remove it."
+    },
+    {
+      "fn": "flagText",
+      "name": "not flagged",
+      "args": [
+        {
+          "source": "/a",
+          "target": "/b",
+          "exists": false,
+          "removed": false
+        },
+        null,
+        false
+      ],
+      "expected": null
+    },
+    {
+      "fn": "importChrome",
+      "name": "import, form",
+      "args": [
+        null,
+        false,
+        "form"
+      ],
+      "expected": {
+        "title": "Import agent",
+        "hostLabel": "Import to",
+        "button": "Import",
+        "sourceLine": "Choose an agent file…",
+        "doneTitle": "Imported"
+      }
+    },
+    {
+      "fn": "importChrome",
+      "name": "import, importing",
+      "args": [
+        null,
+        false,
+        "importing"
+      ],
+      "expected": {
+        "title": "Import agent",
+        "hostLabel": "Import to",
+        "button": "Importing…",
+        "sourceLine": "Choose an agent file…",
+        "doneTitle": "Imported"
+      }
+    },
+    {
+      "fn": "importChrome",
+      "name": "copy, importing",
+      "args": [
+        "Trợ lý 🚀",
+        true,
+        "importing"
+      ],
+      "expected": {
+        "title": "Copy “Trợ lý 🚀” to another host",
+        "hostLabel": "Copy to",
+        "button": "Copying…",
+        "sourceLine": "Exporting Trợ lý 🚀…",
+        "doneTitle": "Copied"
+      }
+    },
+    {
+      "fn": "importChrome",
+      "name": "copy, name not loaded",
+      "args": [
+        null,
+        true,
+        "source"
+      ],
+      "expected": {
+        "title": "Copy “…” to another host",
+        "hostLabel": "Copy to",
+        "button": "Copy",
+        "sourceLine": "Exporting the agent…",
+        "doneTitle": "Copied"
+      }
+    },
+    {
+      "fn": "importNotes",
+      "name": "name taken, account missing",
+      "args": [
+        "Mover",
+        "Công việc – ⌘",
+        null,
+        true,
+        null
+      ],
+      "expected": {
+        "nameTaken": "“Mover” already exists on this computer: it gets a new name, and the existing agent is left alone.",
+        "account": "It ran on the account “Công việc – ⌘”, which this computer doesn’t have.",
+        "permissions": "Its permission files are made fresh on this computer (as for a new agent), keeping its own deny and ask rules."
+      }
+    },
+    {
+      "fn": "importNotes",
+      "name": "account matched",
+      "args": [
+        "Mover",
+        "Work",
+        "work-ab12",
+        false,
+        "me@vm1"
+      ],
+      "expected": {
+        "nameTaken": null,
+        "account": null,
+        "permissions": "Its permission files are made fresh on vm1 (as for a new agent), keeping its own deny and ask rules."
+      }
+    },
+    {
+      "fn": "importNotes",
+      "name": "own login",
+      "args": [
+        "Mover",
+        null,
+        null,
+        false,
+        null
+      ],
+      "expected": {
+        "nameTaken": null,
+        "account": null,
+        "permissions": "Its permission files are made fresh on this computer (as for a new agent), keeping its own deny and ask rules."
+      }
+    },
+    {
+      "fn": "doneText",
+      "name": "set up",
+      "args": [
+        {
+          "name": "Trợ lý 🚀",
+          "home": "/Users/tiếp/.agent-studio/agents/tro-ly-ab12cd",
+          "setupDone": true
+        },
+        null
+      ],
+      "expected": "“Trợ lý 🚀” now lives on this computer (home /Users/tiếp/.agent-studio/agents/tro-ly-ab12cd)."
+    },
+    {
+      "fn": "doneText",
+      "name": "no ROLE.md",
+      "args": [
+        {
+          "name": "Mover",
+          "home": "/h/agents/mover-x1",
+          "setupDone": false
+        },
+        "me@vm1"
+      ],
+      "expected": "“Mover” now lives on vm1 (home /h/agents/mover-x1). It has no ROLE.md yet: its chat starts with the setup interview."
+    },
+    {
+      "fn": "importedCharacter",
+      "name": "face and role from the archive",
+      "args": [
+        {
+          "id": "tro-ly-ab12cd",
+          "name": "Trợ lý (2)",
+          "role": "engine role",
+          "host": null
+        },
+        {
+          "character": {
+            "name": "Trợ lý",
+            "role": "Phát hành 🚀",
+            "look": "panda"
+          }
+        }
+      ],
+      "expected": {
+        "name": "Trợ lý (2)",
+        "role": "Phát hành 🚀",
+        "look": "panda",
+        "agent": {
+          "id": "tro-ly-ab12cd",
+          "host": null
+        }
+      }
+    },
+    {
+      "fn": "importedCharacter",
+      "name": "legacy look object",
+      "args": [
+        {
+          "id": "m1",
+          "name": "Mia",
+          "role": "",
+          "host": null
+        },
+        {
+          "character": {
+            "name": "Mia",
+            "role": 7,
+            "look": {
+              "body": "character-a",
+              "head": "head-b"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "name": "Mia",
+        "role": "",
+        "look": "pig",
+        "agent": {
+          "id": "m1",
+          "host": null
+        }
+      }
+    },
+    {
+      "fn": "importedCharacter",
+      "name": "no app data",
+      "args": [
+        {
+          "id": "m1",
+          "name": "Mia",
+          "role": "Release",
+          "host": "me@vm1"
+        },
+        null
+      ],
+      "expected": {
+        "name": "Mia",
+        "role": "Release",
+        "look": null,
+        "agent": {
+          "id": "m1",
+          "host": "me@vm1"
+        }
+      }
+    },
+    {
+      "fn": "importedCharacter",
+      "name": "character without a look",
+      "args": [
+        {
+          "id": "m1",
+          "name": "Mia",
+          "role": "Release"
+        },
+        {
+          "character": {
+            "name": "Mia"
+          }
+        }
+      ],
+      "expected": {
+        "name": "Mia",
+        "role": "Release",
+        "look": null,
+        "agent": {
+          "id": "m1",
+          "host": null
+        }
+      }
+    },
+    {
+      "fn": "previewLook",
+      "name": "saved look, else from the name",
+      "args": [
+        [
+          [
+            {
+              "character": {
+                "look": "owl"
+              }
+            },
+            "X"
+          ],
+          [
+            null,
+            "Trợ lý 🚀"
+          ],
+          [
+            {
+              "character": {}
+            },
+            "Mover"
+          ],
+          [
+            {
+              "character": {
+                "look": "not-an-animal"
+              }
+            },
+            "Mover"
+          ]
+        ]
+      ],
+      "expected": [
+        "owl",
+        "hippo",
+        "sheep",
+        "peacock"
+      ]
+    },
+    {
+      "fn": "appData",
+      "name": "a character / none",
+      "args": [
+        [
+          {
+            "id": "c1",
+            "name": "Trợ lý",
+            "role": "🚀",
+            "look": "panda",
+            "agent": {
+              "id": "a",
+              "host": null
+            }
+          },
+          null
+        ]
+      ],
+      "expected": [
+        {
+          "character": {
+            "name": "Trợ lý",
+            "role": "🚀",
+            "look": "panda"
+          }
+        },
+        null
+      ]
     }
   ]
 }

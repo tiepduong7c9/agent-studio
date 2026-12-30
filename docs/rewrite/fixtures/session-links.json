@@ -1,0 +1,2207 @@
+{
+  "description": "Session links (LINK-001…005), ticket patterns and capture badges (TAG-005/006): src/renderer/src/session-links.ts (extractLinks, extractCaptures, classifyUrl, isValidRegex, hasCaptureGroup, repoWebUrl) and capture-store.ts driven directly, plus the inline logic of SessionLinksButton.tsx, SessionsPanel.tsx (CaptureBadges with max 2, WorktreeChip), CapturePatternsDialog.tsx and App.tsx useCaptureSync, transcribed in tests/unit/session-links.mjs. Events are raw engine events (acp_user / acp_update …). Patterns are { id, name, kind: pr|ticket, urlRegex (JS regex source), label ($1 template), builtin? }. captureStoreOps(persisted JSON or null, ops) returns the store state after loading and after each op; ids made by addPattern read \"new:<n>\". linksView(events, remote): remote = `git remote get-url` output or null.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "extractLinks",
+      "name": "a URL split across streamed chunks is joined; sources; tool calls and thoughts end a run",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "https://vi.wikipedia.org/wiki/Việt_Nam",
+          "source": "user"
+        },
+        {
+          "url": "https://github.com/tiep/agent-studio/pull/104",
+          "source": "user"
+        },
+        {
+          "url": "https://github.com/owner/repo/pull/42",
+          "source": "assistant"
+        },
+        {
+          "url": "https://acme.atlassian.net/browse/AB-7",
+          "source": "assistant"
+        },
+        {
+          "url": "https://docs.example.com/guide",
+          "source": "assistant"
+        },
+        {
+          "url": "https://replay.example/a/b",
+          "source": "user"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "a prompt is scanned whole, never spliced with the next chunk",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "see https://a.example"
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/x and https://b.example/y"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "https://a.example",
+          "source": "user"
+        },
+        {
+          "url": "https://b.example/y",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "trailing punctuation, markdown and wrappers",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "One **https://x.example/a**. Two (https://y.example/b), [link](https://z.example/c) `https://code.example/d` \"https://q.example/e\" end https://t.example/f?!… and https://u.example/g;:"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "https://x.example/a",
+          "source": "assistant"
+        },
+        {
+          "url": "https://y.example/b",
+          "source": "assistant"
+        },
+        {
+          "url": "https://z.example/c",
+          "source": "assistant"
+        },
+        {
+          "url": "https://code.example/d",
+          "source": "assistant"
+        },
+        {
+          "url": "https://q.example/e",
+          "source": "assistant"
+        },
+        {
+          "url": "https://t.example/f",
+          "source": "assistant"
+        },
+        {
+          "url": "https://u.example/g",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "fragments dropped except hash routes",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "https://d.example/page#L42. https://d.example/page https://app.example/#/settings https://app.example/#!/x https://app.example/#top"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "https://d.example/page",
+          "source": "assistant"
+        },
+        {
+          "url": "https://app.example/#/settings",
+          "source": "assistant"
+        },
+        {
+          "url": "https://app.example/#!/x",
+          "source": "assistant"
+        },
+        {
+          "url": "https://app.example/",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "only real hosts count",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "https://… https://example http://localhost:3000/x http://127.0.0.1:8080/y https://例え.jp/パス https://sub.domain.co.uk/z ftp://f.example https://user:pw@auth.example/p https://a.b http://[::1]:80/ https://999.1.1.1/ https://x.123"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "http://localhost:3000/x",
+          "source": "assistant"
+        },
+        {
+          "url": "http://127.0.0.1:8080/y",
+          "source": "assistant"
+        },
+        {
+          "url": "https://例え.jp/パス",
+          "source": "assistant"
+        },
+        {
+          "url": "https://sub.domain.co.uk/z",
+          "source": "assistant"
+        },
+        {
+          "url": "https://user:pw@auth.example/p",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "case, word boundaries and non-ASCII around links",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "HTTPS://UPPER.EXAMPLE/X xhttps://glued.example éhttps://accent.example/a ⌘https://cmd.example/b –https://dash.example/c 🚀https://emoji.example/d https://e.example/x–y"
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": " https://nbsp.example/a b https://bom.example/q﻿z https://nel.example/rs"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "HTTPS://UPPER.EXAMPLE/X",
+          "source": "user"
+        },
+        {
+          "url": "https://accent.example/a",
+          "source": "user"
+        },
+        {
+          "url": "https://cmd.example/b",
+          "source": "user"
+        },
+        {
+          "url": "https://dash.example/c",
+          "source": "user"
+        },
+        {
+          "url": "https://emoji.example/d",
+          "source": "user"
+        },
+        {
+          "url": "https://e.example/x–y",
+          "source": "user"
+        },
+        {
+          "url": "https://nbsp.example/a",
+          "source": "assistant"
+        },
+        {
+          "url": "https://bom.example/q",
+          "source": "assistant"
+        },
+        {
+          "url": "https://nel.example/rs",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "duplicates keep the first source",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "https://same.example/p"
+              }
+            }
+          },
+          {
+            "type": "acp_user",
+            "seq": 2,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "https://same.example/p again"
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "https://same.example/p"
+              }
+            }
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "url": "https://same.example/p",
+          "source": "assistant"
+        }
+      ]
+    },
+    {
+      "fn": "extractLinks",
+      "name": "nothing",
+      "args": [
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "GitHub PR",
+      "args": [
+        "https://github.com/o/r/pull/42/files",
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          },
+          {
+            "id": "user:jira",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "$1"
+          }
+        ]
+      ],
+      "expected": {
+        "patternId": "builtin:github-pr",
+        "kind": "pr",
+        "id": "42",
+        "label": "#42",
+        "url": "https://github.com/o/r/pull/42/files"
+      }
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "first matching pattern wins; invalid regex skipped",
+      "args": [
+        "https://acme.atlassian.net/browse/AB-7",
+        [
+          {
+            "id": "user:bad",
+            "name": "Broken",
+            "kind": "pr",
+            "urlRegex": "gitlab\\.com/(",
+            "label": "!$1"
+          },
+          {
+            "id": "user:jira",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "$1"
+          },
+          {
+            "id": "user:jira2",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "J:$1"
+          }
+        ]
+      ],
+      "expected": {
+        "patternId": "user:jira",
+        "kind": "ticket",
+        "id": "AB-7",
+        "label": "AB-7",
+        "url": "https://acme.atlassian.net/browse/AB-7"
+      }
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "no capture group → the whole match; $1 replaced every time",
+      "args": [
+        "https://linear.app/team/issue/ENG-12/x",
+        [
+          {
+            "id": "user:nogroup",
+            "name": "Whole match",
+            "kind": "ticket",
+            "urlRegex": "linear\\.app/[a-z]+/issue/[A-Z]+-\\d+",
+            "label": "$1 / $1"
+          }
+        ]
+      ],
+      "expected": {
+        "patternId": "user:nogroup",
+        "kind": "ticket",
+        "id": "linear.app/team/issue/ENG-12",
+        "label": "linear.app/team/issue/ENG-12 / linear.app/team/issue/ENG-12",
+        "url": "https://linear.app/team/issue/ENG-12/x"
+      }
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "an optional group that did not take part → the whole match",
+      "args": [
+        "https://x.example/t/abc",
+        [
+          {
+            "id": "user:opt",
+            "name": "Opt",
+            "kind": "ticket",
+            "urlRegex": "x\\.example/t/(\\d+)?",
+            "label": "$1"
+          }
+        ]
+      ],
+      "expected": {
+        "patternId": "user:opt",
+        "kind": "ticket",
+        "id": "x.example/t/",
+        "label": "x.example/t/",
+        "url": "https://x.example/t/abc"
+      }
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "no match",
+      "args": [
+        "https://gitlab.com/o/r/-/merge_requests/3",
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          },
+          {
+            "id": "user:jira",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "$1"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "classifyUrl",
+      "name": "non-ASCII label and id",
+      "args": [
+        "https://clachan.example/w/123",
+        [
+          {
+            "id": "user:clachan",
+            "name": "Clachan",
+            "kind": "ticket",
+            "urlRegex": "^https://clachan\\.example/w/(\\d+)",
+            "label": "Việc – $1 🚀"
+          }
+        ]
+      ],
+      "expected": {
+        "patternId": "user:clachan",
+        "kind": "ticket",
+        "id": "123",
+        "label": "Việc – 123 🚀",
+        "url": "https://clachan.example/w/123"
+      }
+    },
+    {
+      "fn": "extractCaptures",
+      "name": "deduped by pattern + id, in first-seen order",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          },
+          {
+            "id": "user:jira",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "$1"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "104",
+          "label": "#104",
+          "url": "https://github.com/tiep/agent-studio/pull/104"
+        },
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "42",
+          "label": "#42",
+          "url": "https://github.com/owner/repo/pull/42"
+        },
+        {
+          "patternId": "user:jira",
+          "kind": "ticket",
+          "id": "AB-7",
+          "label": "AB-7",
+          "url": "https://acme.atlassian.net/browse/AB-7"
+        }
+      ]
+    },
+    {
+      "fn": "extractCaptures",
+      "name": "no patterns → none",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ],
+        []
+      ],
+      "expected": []
+    },
+    {
+      "fn": "extractCaptures",
+      "name": "one URL, two patterns: the first wins",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "https://github.com/o/r/pull/7 https://github.com/o/r/pull/7/files https://github.com/x/y/pull/7"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          },
+          {
+            "id": "user:dup",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "PR $1"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "7",
+          "label": "#7",
+          "url": "https://github.com/o/r/pull/7"
+        }
+      ]
+    },
+    {
+      "fn": "isValidRegex",
+      "name": "valid, invalid, empty",
+      "args": [
+        [
+          "^https?://a\\.example/(\\d+)",
+          "gitlab\\.com/(",
+          "",
+          "(?:a|b)+",
+          "[unclosed",
+          "x{2,1}",
+          "(?<id>\\d+)"
+        ]
+      ],
+      "expected": [
+        true,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "fn": "hasCaptureGroup",
+      "name": "groups, escaped and non-capturing parens",
+      "args": [
+        [
+          "a/(\\d+)",
+          "a/\\(\\d+\\)",
+          "a/(?:\\d+)",
+          "(?<id>\\d+)",
+          "a/[(]x",
+          "(",
+          "",
+          "x(?=y)",
+          "((a)b)"
+        ]
+      ],
+      "expected": [
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "fn": "patternHint",
+      "name": "the regex field hints",
+      "args": [
+        [
+          "",
+          "   ",
+          "gitlab\\.com/(",
+          "atlassian\\.net/browse/[A-Z]+-\\d+",
+          "atlassian\\.net/browse/([A-Z]+-\\d+)"
+        ]
+      ],
+      "expected": [
+        null,
+        null,
+        {
+          "kind": "error",
+          "text": "Invalid regular expression."
+        },
+        {
+          "kind": "warn",
+          "text": "Add a ( ) capture group for the id — $1 uses group 1."
+        },
+        null
+      ]
+    },
+    {
+      "fn": "repoWebUrl",
+      "name": "remotes → browsable https",
+      "args": [
+        [
+          "git@github.com:tiepduong7c9/agent-studio.git",
+          "https://github.com/tiepduong7c9/agent-studio.git",
+          "https://user:tok@gitlab.example.com:8443/grp/sub/proj.git/",
+          "ssh://git@github.com:22/o/r.git",
+          "git://git.example.org/o/r",
+          "http://forge.local:3000/o/r",
+          "  git@bitbucket.org:team/repo.git\n",
+          "/srv/git/repo.git",
+          "file:///srv/git/repo.git",
+          "git@localhost:o/r.git",
+          "git@nodot:o/r.git",
+          "",
+          "https://github.com/o/dự-án.git",
+          "ssh://git@[::1]/o/r"
+        ]
+      ],
+      "expected": [
+        "https://github.com/tiepduong7c9/agent-studio",
+        "https://github.com/tiepduong7c9/agent-studio",
+        "https://gitlab.example.com:8443/grp/sub/proj",
+        "https://github.com/o/r",
+        "https://git.example.org/o/r",
+        "http://forge.local:3000/o/r",
+        "https://bitbucket.org/team/repo",
+        null,
+        null,
+        "https://localhost/o/r",
+        null,
+        null,
+        "https://github.com/o/d%E1%BB%B1-%C3%A1n",
+        null
+      ]
+    },
+    {
+      "fn": "linksView",
+      "name": "repo first; the chat copy of it dropped; host / rest",
+      "args": [
+        [
+          {
+            "type": "acp_update",
+            "seq": 1,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "PR https://github.com/tiepduong7c9/agent-studio/pull/104 and https://github.com/tiepduong7c9/agent-studio and https://www.example.com/ and https://www.example.com/a?b=1#/r"
+              }
+            }
+          }
+        ],
+        "git@github.com:tiepduong7c9/agent-studio.git"
+      ],
+      "expected": {
+        "title": "Session links (4)",
+        "badge": "4",
+        "empty": null,
+        "rows": [
+          {
+            "url": "https://github.com/tiepduong7c9/agent-studio",
+            "source": "repo",
+            "label": "Repo",
+            "sourceTitle": "This session's git repository",
+            "host": "github.com",
+            "rest": "/tiepduong7c9/agent-studio"
+          },
+          {
+            "url": "https://github.com/tiepduong7c9/agent-studio/pull/104",
+            "source": "assistant",
+            "label": "Claude",
+            "sourceTitle": "Sent by Claude",
+            "host": "github.com",
+            "rest": "/tiepduong7c9/agent-studio/pull/104"
+          },
+          {
+            "url": "https://www.example.com/",
+            "source": "assistant",
+            "label": "Claude",
+            "sourceTitle": "Sent by Claude",
+            "host": "example.com",
+            "rest": ""
+          },
+          {
+            "url": "https://www.example.com/a?b=1#/r",
+            "source": "assistant",
+            "label": "Claude",
+            "sourceTitle": "Sent by Claude",
+            "host": "example.com",
+            "rest": "/a?b=1#/r"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "linksView",
+      "name": "no remote, no links",
+      "args": [
+        [],
+        null
+      ],
+      "expected": {
+        "title": "Session links",
+        "badge": null,
+        "empty": "No links in this session yet",
+        "rows": []
+      }
+    },
+    {
+      "fn": "linksView",
+      "name": "a remote that is not a web URL",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "https://vi.wikipedia.org/wiki/Việt_Nam"
+              }
+            ]
+          }
+        ],
+        "/srv/git/repo.git"
+      ],
+      "expected": {
+        "title": "Session links (1)",
+        "badge": "1",
+        "empty": null,
+        "rows": [
+          {
+            "url": "https://vi.wikipedia.org/wiki/Việt_Nam",
+            "source": "user",
+            "label": "You",
+            "sourceTitle": "Sent by you",
+            "host": "vi.wikipedia.org",
+            "rest": "/wiki/Vi%E1%BB%87t_Nam"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "targetMenu",
+      "name": "default only, then detected browsers",
+      "args": [
+        [
+          {
+            "id": "default",
+            "name": "System default"
+          },
+          {
+            "id": "firefox",
+            "name": "Firefox"
+          },
+          {
+            "id": "google-chrome",
+            "name": "Google Chrome"
+          }
+        ]
+      ],
+      "expected": [
+        "Open in app",
+        "Open in new window",
+        null,
+        "Open in system default",
+        "Open in Firefox",
+        "Open in Google Chrome",
+        null,
+        "Copy link"
+      ]
+    },
+    {
+      "fn": "pillBadges",
+      "name": "two shown, the rest in +N",
+      "args": [
+        [
+          {
+            "patternId": "builtin:github-pr",
+            "kind": "pr",
+            "id": "1",
+            "label": "#1",
+            "url": "https://github.com/o/r/pull/1"
+          },
+          {
+            "patternId": "user:jira",
+            "kind": "ticket",
+            "id": "AB-7",
+            "label": "AB-7",
+            "url": "https://a.atlassian.net/browse/AB-7"
+          },
+          {
+            "patternId": "builtin:github-pr",
+            "kind": "pr",
+            "id": "3",
+            "label": "#3",
+            "url": "https://github.com/o/r/pull/3"
+          },
+          {
+            "patternId": "user:c",
+            "kind": "ticket",
+            "id": "9",
+            "label": "Việc – 9",
+            "url": "https://clachan.example/w/9"
+          }
+        ]
+      ],
+      "expected": {
+        "shown": [
+          {
+            "label": "#1",
+            "kind": "pr",
+            "url": "https://github.com/o/r/pull/1"
+          },
+          {
+            "label": "AB-7",
+            "kind": "ticket",
+            "url": "https://a.atlassian.net/browse/AB-7"
+          }
+        ],
+        "more": {
+          "text": "+2",
+          "title": "#3, Việc – 9"
+        }
+      }
+    },
+    {
+      "fn": "pillBadges",
+      "name": "two or fewer",
+      "args": [
+        [
+          {
+            "patternId": "builtin:github-pr",
+            "kind": "pr",
+            "id": "1",
+            "label": "#1",
+            "url": "https://github.com/o/r/pull/1"
+          }
+        ]
+      ],
+      "expected": {
+        "shown": [
+          {
+            "label": "#1",
+            "kind": "pr",
+            "url": "https://github.com/o/r/pull/1"
+          }
+        ],
+        "more": null
+      }
+    },
+    {
+      "fn": "pillBadges",
+      "name": "none",
+      "args": [
+        []
+      ],
+      "expected": {
+        "shown": [],
+        "more": null
+      }
+    },
+    {
+      "fn": "worktreeChip",
+      "name": "linked worktree on a branch",
+      "args": [
+        {
+          "root": "/h/agents/mia/work/fix-ab12",
+          "repo": "dự-án",
+          "repoRoot": "/Users/me/dự-án",
+          "branch": "feat/sửa-lỗi",
+          "head": "deadbee",
+          "linked": true
+        }
+      ],
+      "expected": {
+        "repo": "dự-án",
+        "title": "Worktree of dự-án\n/h/agents/mia/work/fix-ab12\nMain worktree: /Users/me/dự-án\nOn feat/sửa-lỗi"
+      }
+    },
+    {
+      "fn": "worktreeChip",
+      "name": "linked, detached",
+      "args": [
+        {
+          "root": "/w/x",
+          "repo": "repo.git",
+          "repoRoot": "/srv/repo.git",
+          "branch": null,
+          "head": "0123abc",
+          "linked": true
+        }
+      ],
+      "expected": {
+        "repo": "repo.git",
+        "title": "Worktree of repo.git\n/w/x\nMain worktree: /srv/repo.git\nDetached at 0123abc"
+      }
+    },
+    {
+      "fn": "worktreeChip",
+      "name": "main checkout → none",
+      "args": [
+        {
+          "root": "/r",
+          "repo": "r",
+          "repoRoot": "/r",
+          "branch": "main",
+          "head": "abc",
+          "linked": false
+        }
+      ],
+      "expected": null
+    },
+    {
+      "fn": "worktreeChip",
+      "name": "not a repo → none",
+      "args": [
+        null
+      ],
+      "expected": null
+    },
+    {
+      "fn": "syncCaptures",
+      "name": "working → not scanned",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ],
+        "working",
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "fn": "syncCaptures",
+      "name": "idle → scanned",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ],
+        "idle",
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "104",
+          "label": "#104",
+          "url": "https://github.com/tiep/agent-studio/pull/104"
+        },
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "42",
+          "label": "#42",
+          "url": "https://github.com/owner/repo/pull/42"
+        }
+      ]
+    },
+    {
+      "fn": "syncCaptures",
+      "name": "waiting → scanned",
+      "args": [
+        [
+          {
+            "type": "acp_user",
+            "seq": 1,
+            "blocks": [
+              {
+                "type": "text",
+                "text": "Xem https://vi.wikipedia.org/wiki/Việt_Nam nhé – và PR https://github.com/tiep/agent-studio/pull/104."
+              }
+            ]
+          },
+          {
+            "type": "acp_update",
+            "seq": 2,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Mình đã mở https://github.com/o"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 3,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "wner/repo/pull/"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 4,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "42 🚀 và ticket https://acme.atlassian.net/browse/AB-7#comment-9, xong!"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 5,
+            "update": {
+              "sessionUpdate": "tool_call",
+              "toolCallId": "t1",
+              "title": "Fetch https://tool.example/should-not-count",
+              "status": "completed"
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 6,
+            "update": {
+              "sessionUpdate": "agent_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "Lặp lại: https://github.com/owner/repo/pull/42#issuecomment-1 và **https://docs.example.com/guide**."
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 7,
+            "update": {
+              "sessionUpdate": "agent_thought_chunk",
+              "content": {
+                "type": "text",
+                "text": "thinking about https://thought.example/x"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 8,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "replayed prompt https://replay.example/a"
+              }
+            }
+          },
+          {
+            "type": "acp_update",
+            "seq": 9,
+            "update": {
+              "sessionUpdate": "user_message_chunk",
+              "content": {
+                "type": "text",
+                "text": "/b ⌘"
+              }
+            }
+          }
+        ],
+        "waiting",
+        [
+          {
+            "id": "builtin:github-pr",
+            "name": "GitHub PR",
+            "kind": "pr",
+            "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+            "label": "#$1",
+            "builtin": true
+          },
+          {
+            "id": "user:jira",
+            "name": "Jira",
+            "kind": "ticket",
+            "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+            "label": "$1"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "104",
+          "label": "#104",
+          "url": "https://github.com/tiep/agent-studio/pull/104"
+        },
+        {
+          "patternId": "builtin:github-pr",
+          "kind": "pr",
+          "id": "42",
+          "label": "#42",
+          "url": "https://github.com/owner/repo/pull/42"
+        },
+        {
+          "patternId": "user:jira",
+          "kind": "ticket",
+          "id": "AB-7",
+          "label": "AB-7",
+          "url": "https://acme.atlassian.net/browse/AB-7"
+        }
+      ]
+    },
+    {
+      "fn": "captureStoreOps",
+      "name": "fresh store: the built-in only",
+      "args": [
+        null,
+        []
+      ],
+      "expected": [
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {}
+        }
+      ]
+    },
+    {
+      "fn": "captureStoreOps",
+      "name": "load puts the built-in first and drops a saved copy of it",
+      "args": [
+        "{\"state\":{\"patterns\":[{\"id\":\"user:jira\",\"name\":\"Jira\",\"kind\":\"ticket\",\"urlRegex\":\"atlassian\\\\.net/browse/([A-Z][A-Z0-9]+-\\\\d+)\",\"label\":\"$1\"},{\"id\":\"builtin:github-pr\",\"name\":\"GitHub PR\",\"kind\":\"pr\",\"urlRegex\":\"^https?://github\\\\.com/[^/]+/[^/]+/pull/(\\\\d+)\",\"label\":\"old\",\"builtin\":true}],\"capturesBySid\":{\"s1\":[{\"patternId\":\"builtin:github-pr\",\"kind\":\"pr\",\"id\":\"5\",\"label\":\"#5\",\"url\":\"https://github.com/o/r/pull/5\"}]}},\"version\":0}",
+        []
+      ],
+      "expected": [
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "id": "user:jira",
+              "name": "Jira",
+              "kind": "ticket",
+              "urlRegex": "atlassian\\.net/browse/([A-Z][A-Z0-9]+-\\d+)",
+              "label": "$1"
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "5",
+                "label": "#5",
+                "url": "https://github.com/o/r/pull/5"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "fn": "captureStoreOps",
+      "name": "garbage and missing keys",
+      "args": [
+        "{\"state\":{\"patterns\":\"x\"},\"version\":0}",
+        []
+      ],
+      "expected": [
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {}
+        }
+      ]
+    },
+    {
+      "fn": "captureStoreOps",
+      "name": "add / edit / remove patterns; the built-in is locked",
+      "args": [
+        null,
+        [
+          [
+            "addPattern",
+            {
+              "name": "",
+              "kind": "ticket",
+              "urlRegex": "",
+              "label": "$1"
+            }
+          ],
+          [
+            "updatePattern",
+            "new:1",
+            {
+              "name": "Jira – Việt 🚀",
+              "urlRegex": "atlassian\\.net/browse/([A-Z]+-\\d+)"
+            }
+          ],
+          [
+            "addPattern",
+            {
+              "name": "Second",
+              "kind": "pr",
+              "urlRegex": "x/(\\d+)",
+              "label": "!$1"
+            }
+          ],
+          [
+            "updatePattern",
+            "builtin:github-pr",
+            {
+              "label": "hacked"
+            }
+          ],
+          [
+            "removePattern",
+            "builtin:github-pr"
+          ],
+          [
+            "removePattern",
+            "new:1"
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "",
+              "kind": "ticket",
+              "urlRegex": "",
+              "label": "$1",
+              "id": "new:1"
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "Jira – Việt 🚀",
+              "kind": "ticket",
+              "urlRegex": "atlassian\\.net/browse/([A-Z]+-\\d+)",
+              "label": "$1",
+              "id": "new:1"
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "Jira – Việt 🚀",
+              "kind": "ticket",
+              "urlRegex": "atlassian\\.net/browse/([A-Z]+-\\d+)",
+              "label": "$1",
+              "id": "new:1"
+            },
+            {
+              "name": "Second",
+              "kind": "pr",
+              "urlRegex": "x/(\\d+)",
+              "label": "!$1",
+              "id": "new:2"
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "Jira – Việt 🚀",
+              "kind": "ticket",
+              "urlRegex": "atlassian\\.net/browse/([A-Z]+-\\d+)",
+              "label": "$1",
+              "id": "new:1"
+            },
+            {
+              "name": "Second",
+              "kind": "pr",
+              "urlRegex": "x/(\\d+)",
+              "label": "!$1",
+              "id": "new:2"
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "Jira – Việt 🚀",
+              "kind": "ticket",
+              "urlRegex": "atlassian\\.net/browse/([A-Z]+-\\d+)",
+              "label": "$1",
+              "id": "new:1"
+            },
+            {
+              "name": "Second",
+              "kind": "pr",
+              "urlRegex": "x/(\\d+)",
+              "label": "!$1",
+              "id": "new:2"
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            },
+            {
+              "name": "Second",
+              "kind": "pr",
+              "urlRegex": "x/(\\d+)",
+              "label": "!$1",
+              "id": "new:2"
+            }
+          ],
+          "capturesBySid": {}
+        }
+      ]
+    },
+    {
+      "fn": "captureStoreOps",
+      "name": "setCaptures: unchanged is a no-op, empty drops the key; prune",
+      "args": [
+        null,
+        [
+          [
+            "setCaptures",
+            "s1",
+            [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "#1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ]
+          ],
+          [
+            "setCaptures",
+            "s2",
+            [
+              {
+                "patternId": "user:jira",
+                "kind": "ticket",
+                "id": "AB-7",
+                "label": "AB-7",
+                "url": "https://a.atlassian.net/browse/AB-7"
+              }
+            ]
+          ],
+          [
+            "setCaptures",
+            "s1",
+            [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "PR 1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ]
+          ],
+          [
+            "setCaptures",
+            "s3",
+            []
+          ],
+          [
+            "setCaptures",
+            "s2",
+            []
+          ],
+          [
+            "pruneCaptures",
+            [
+              "s2",
+              "s3"
+            ]
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {}
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "#1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ]
+          }
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "#1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ],
+            "s2": [
+              {
+                "patternId": "user:jira",
+                "kind": "ticket",
+                "id": "AB-7",
+                "label": "AB-7",
+                "url": "https://a.atlassian.net/browse/AB-7"
+              }
+            ]
+          }
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "PR 1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ],
+            "s2": [
+              {
+                "patternId": "user:jira",
+                "kind": "ticket",
+                "id": "AB-7",
+                "label": "AB-7",
+                "url": "https://a.atlassian.net/browse/AB-7"
+              }
+            ]
+          }
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "PR 1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ],
+            "s2": [
+              {
+                "patternId": "user:jira",
+                "kind": "ticket",
+                "id": "AB-7",
+                "label": "AB-7",
+                "url": "https://a.atlassian.net/browse/AB-7"
+              }
+            ]
+          }
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {
+            "s1": [
+              {
+                "patternId": "builtin:github-pr",
+                "kind": "pr",
+                "id": "1",
+                "label": "PR 1",
+                "url": "https://github.com/o/r/pull/1"
+              }
+            ]
+          }
+        },
+        {
+          "patterns": [
+            {
+              "id": "builtin:github-pr",
+              "name": "GitHub PR",
+              "kind": "pr",
+              "urlRegex": "^https?://github\\.com/[^/]+/[^/]+/pull/(\\d+)",
+              "label": "#$1",
+              "builtin": true
+            }
+          ],
+          "capturesBySid": {}
+        }
+      ]
+    }
+  ]
+}

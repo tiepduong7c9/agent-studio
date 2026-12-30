@@ -12,16 +12,31 @@
 //! Env: AGENT_STUDIO_ENGINE_DIR + AGENT_STUDIO_NODE (another engine folder and
 //! its Node), AGENT_STUDIO_ELECTRON_APP (an Agent Studio.app elsewhere).
 
+mod agents;
 mod bench;
+mod board;
 mod chrome;
 mod composer;
 mod images;
+mod import;
+mod links;
 mod load_trace;
+mod login;
+mod notifications;
 mod palette;
 #[cfg(feature = "screenshot")]
 mod probe;
+mod roster;
+mod signed_out;
 mod startup_error;
+mod switcher;
+mod tasks;
+mod team;
+mod theme_ctl;
 mod thread_view;
+mod titlebar;
+mod transfer;
+mod usage;
 mod workspace;
 
 use anyhow::Result;
@@ -36,7 +51,7 @@ use studio_core::engine_guard::ALLOW_RESTART_FLAG;
 
 const CTX: &str = "agent-studio-gpui";
 
-gpui::actions!(app, [Quit]);
+gpui::actions!(app, [Quit, ToggleBoard, TogglePalette, ToggleSwitcher, BoardEscape]);
 
 pub struct Startup {
     pub client: Client,
@@ -46,6 +61,9 @@ pub struct Startup {
     pub select_first: bool,
     /// How to connect again after the transport drops (CHAT-003/005).
     pub connector: engine_client::hub::Connector,
+    /// The engine folder in use (its bundled Claude binary signs in this
+    /// machine's own login, D19).
+    pub engine_dir: Option<std::path::PathBuf>,
 }
 
 fn connect(args: &[String]) -> Result<Startup> {
@@ -79,7 +97,8 @@ fn connect(args: &[String]) -> Result<Startup> {
         let engine_id = info.version.clone();
         sb.info = Some(info);
         let connector = eng.connector(CTX);
-        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector });
+        let engine_dir = Some(sb.engine_dir.clone());
+        return Ok(Startup { client, engine_id, sandbox: Some(sb), demo, select_first, connector, engine_dir });
     }
     // The installed Electron app's engine by default (PLAN §2.8); never the repo's.
     let choice = choose_engine(&Overrides::from_env(), Platform::current(), |p| p.is_file(), engine::node_on_path)?;
@@ -87,7 +106,15 @@ fn connect(args: &[String]) -> Result<Startup> {
     let eng = LocalEngine::for_user(&choice, allow_restart)?;
     let (client, info) = eng.connect(CTX)?;
     let connector = eng.connector(CTX);
-    Ok(Startup { client, engine_id: info.version, sandbox: None, demo: false, select_first, connector })
+    Ok(Startup {
+        client,
+        engine_id: info.version,
+        sandbox: None,
+        demo: false,
+        select_first,
+        connector,
+        engine_dir: Some(choice.engine_dir),
+    })
 }
 
 /// AGENT_STUDIO_SCREENSHOT=<png> [AGENT_STUDIO_SCREENSHOT_DELAY_MS]: save the
@@ -128,6 +155,34 @@ fn screenshot_after_delay(cx: &mut App) {
                 for _ in 0..6 {
                     cx.update(|cx| {
                         let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_media(scroll, lightbox, window, cx)));
+                        redraw(w, cx)
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                }
+            }
+            // P2-M1: AGENT_STUDIO_SCREENSHOT_P2=team|hidden (window focused, the
+            // finished sessions looked at, Mia's front chat open; "hidden" also
+            // hides the roster); AGENT_STUDIO_SCREENSHOT_WIDTH=<px> resizes first.
+            if let Ok(mode) = std::env::var("AGENT_STUDIO_SCREENSHOT_P2") {
+                let width = std::env::var("AGENT_STUDIO_SCREENSHOT_WIDTH").ok().and_then(|v| v.parse::<f32>().ok());
+                for _ in 0..6 {
+                    cx.update(|cx| {
+                        let _ = w.update(cx, |_, window, cx| {
+                            if let Some(wd) = width {
+                                window.resize(gpui::size(px(wd), px(820.)));
+                            }
+                            ws.update(cx, |ws, cx| ws.demo_p2(&mode, window, cx))
+                        });
+                        redraw(w, cx)
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                }
+            }
+            // P2-M2: AGENT_STUDIO_SCREENSHOT_P2M2=new-agent|settings|delete|characters|char-menu|gear|about.
+            if let Ok(mode) = std::env::var("AGENT_STUDIO_SCREENSHOT_P2M2") {
+                for _ in 0..8 {
+                    cx.update(|cx| {
+                        let _ = w.update(cx, |_, window, cx| ws.update(cx, |ws, cx| ws.demo_p2m2(&mode, window, cx)));
                         redraw(w, cx)
                     });
                     cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
@@ -236,26 +291,47 @@ fn screenshot_after_delay(cx: &mut App) {
     .detach();
 }
 
-/// gpui-component's theme in the app's palette (only the composer uses it so far).
-fn apply_theme(cx: &mut App) {
-    use gpui::rgb;
-    use gpui_component::{Theme, ThemeMode};
-    use ui::theme::*;
-    Theme::change(ThemeMode::Dark, None, cx);
-    Theme::update(cx, |t| {
-        t.font_size = px(13.5);
-        t.colors.background = rgb(SURFACE).into();
-        t.colors.input = rgb(SURFACE).into();
-        t.colors.foreground = rgb(TEXT).into();
-        t.colors.muted_foreground = rgb(DIM).into();
-        t.colors.caret = rgb(TEXT).into();
-        t.colors.selection = gpui::rgba(SELECTION).into();
-        t.colors.border = rgb(BORDER).into();
-        t.colors.ring = rgb(ACCENT).into();
-        t.colors.popover = rgb(PANEL).into();
-        t.colors.popover_foreground = rgb(TEXT).into();
-    });
+/// NAV-014: Ctrl/Cmd+Shift+P palette, Ctrl/Cmd+E switcher, Ctrl/Cmd+Space
+/// board — ahead of a focused text field (bound in its "Input" context too,
+/// after gpui-component's own bindings, so ours win there), not with Alt.
+fn bind_nav_keys(cx: &mut App) {
+    let sets: &[[&'static str; 3]] = if cfg!(target_os = "macos") {
+        &[["cmd-shift-p", "cmd-e", "cmd-space"], ["ctrl-shift-p", "ctrl-e", "ctrl-space"]]
+    } else {
+        &[["ctrl-shift-p", "ctrl-e", "ctrl-space"]]
+    };
+    let mut keys = Vec::new();
+    for [p, e, space] in sets {
+        for ctx in [None, Some("Input")] {
+            keys.push(KeyBinding::new(p, TogglePalette, ctx));
+            keys.push(KeyBinding::new(e, ToggleSwitcher, ctx));
+            keys.push(KeyBinding::new(space, ToggleBoard, ctx));
+        }
+    }
+    keys.push(KeyBinding::new("escape", BoardEscape, Some("Board")));
+    cx.bind_keys(keys);
 }
+
+/// gpui and its platform crates report through `log`: warnings and errors,
+/// plus the system notifications' info lines (authorisation denied, not in an
+/// app bundle), go to stderr (app.log when bundled).
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn || (m.level() <= log::Level::Info && m.target().contains("system_notifications"))
+    }
+
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("[{}] {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static LOGGER: StderrLog = StderrLog;
 
 /// Launched from Finder, stderr goes nowhere. Inside an `.app` bundle without a
 /// terminal, append it to `~/Library/Logs/Agent Studio GPUI/app.log` (one
@@ -298,6 +374,9 @@ fn show_startup_error(screen: studio_core::engine_guard::Screen) {
     application().with_assets(ui::assets::Assets).with_quit_mode(QuitMode::LastWindowClosed).run(move |cx: &mut App| {
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        // THEME-002: the stored theme of the real profile (no sandbox here).
+        let choice = theme_ctl::read_choice(workspace::app_data_dir().as_deref());
+        ui::theme::set_theme(studio_core::theme::builtin().theme_for_choice(choice.as_deref(), theme_ctl::is_dark(cx.window_appearance())));
         let bounds = Bounds::centered(None, size(px(760.), px(520.)), cx);
         let mut screen = Some(screen);
         cx.open_window(
@@ -320,6 +399,9 @@ fn main() {
     let t0 = Instant::now();
     #[cfg(unix)]
     log_to_file_when_bundled();
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     // Finder adds `-psn_…` on old macOS versions; ignore anything unknown anyway.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--bench") {
@@ -348,18 +430,27 @@ fn main() {
         gpui_component::init(cx);
         // Decompress the syntax definitions off the UI thread before the first code block.
         cx.background_executor().spawn(async { studio_core::highlight::warm_up() }).detach();
-        apply_theme(cx);
+        // The workspace applies the stored theme before its first frame.
+        theme_ctl::apply_component_theme(cx);
         thread_view::bind_keys(cx);
         ui::menu::bind_keys(cx);
         crate::chrome::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        bind_nav_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let bounds = Bounds::new(gpui::point(px(80.), px(80.)), size(px(1100.), px(820.)));
+        // WIN-001: 1400×900 (within the screen), at least 800×500, not remembered.
+        let bounds = Bounds::centered(None, size(px(1400.), px(900.)), cx);
         let mut startup = Some(startup);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("Agent Studio GPUI".into()), ..Default::default() }),
+                // WIN-001…003: the app draws the title bar; macOS keeps its traffic lights.
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Agent Studio GPUI".into()),
+                    appears_transparent: cfg!(target_os = "macos"),
+                    traffic_light_position: titlebar::traffic_lights(),
+                }),
+                window_min_size: Some(size(px(800.), px(500.))),
                 focus: true,
                 ..Default::default()
             },
@@ -375,7 +466,23 @@ fn main() {
         #[cfg(feature = "screenshot")]
         screenshot_after_delay(cx);
         #[cfg(feature = "screenshot")]
-        if matches!(std::env::var("AGENT_STUDIO_PROBE").as_deref(), Ok("composer" | "cards" | "media" | "m5" | "stress" | "load")) {
+        if matches!(
+            std::env::var("AGENT_STUDIO_PROBE").as_deref(),
+            Ok("composer"
+                | "cards"
+                | "media"
+                | "m5"
+                | "stress"
+                | "load"
+                | "roster"
+                | "agents"
+                | "tasks"
+                | "board"
+                | "accounts"
+                | "theme"
+                | "links"
+                | "transfer")
+        ) {
             probe::run(cx);
         }
     });

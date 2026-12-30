@@ -8,6 +8,8 @@ dist/
 release/
 *.tsbuildinfo
 *.log
+# Test fixture: a throwaway Chromium localStorage LevelDB (app-rs host tests).
+!app-rs/crates/host/tests/fixtures/electron-leveldb/*.log
 .DS_Store
 
 icon-draft.png

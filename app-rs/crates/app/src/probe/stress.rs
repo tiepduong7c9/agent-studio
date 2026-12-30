@@ -15,7 +15,7 @@ use gpui::{
 };
 
 impl P {
-    fn dispatch(&self, cx: &mut AsyncApp, ev: PlatformInput) {
+    pub(super) fn dispatch(&self, cx: &mut AsyncApp, ev: PlatformInput) {
         cx.update(|cx| {
             let _ = self.w.update(cx, |_, window, cx| {
                 window.dispatch_event(ev, cx);
@@ -23,7 +23,7 @@ impl P {
         });
     }
 
-    fn mouse_move(&self, cx: &mut AsyncApp, at: Point<Pixels>, pressed: Option<MouseButton>) {
+    pub(super) fn mouse_move(&self, cx: &mut AsyncApp, at: Point<Pixels>, pressed: Option<MouseButton>) {
         self.dispatch(
             cx,
             PlatformInput::MouseMove(MouseMoveEvent { position: at, pressed_button: pressed, modifiers: Modifiers::default() }),
@@ -31,7 +31,7 @@ impl P {
     }
 
     /// One wheel notch at `at`: positive `dy` scrolls up (towards older rows).
-    async fn wheel(&self, cx: &mut AsyncApp, at: Point<Pixels>, dy: f32) {
+    pub(super) async fn wheel(&self, cx: &mut AsyncApp, at: Point<Pixels>, dy: f32) {
         self.mouse_move(cx, at, None);
         self.dispatch(
             cx,
@@ -41,7 +41,7 @@ impl P {
         self.wait(cx, 8).await;
     }
 
-    fn click_at(&self, cx: &mut AsyncApp, at: Point<Pixels>) {
+    pub(super) fn click_at(&self, cx: &mut AsyncApp, at: Point<Pixels>) {
         let m = Modifiers::default();
         self.mouse_move(cx, at, None);
         self.dispatch(
@@ -146,7 +146,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     }
     p.wait(cx, 60).await;
     let vp = p.viewport(cx);
-    let start = point(vp.left() + px(60.), vp.top() + px(30.));
+    // Start on painted text: what sits at a fixed spot depends on how far the
+    // stream has scrolled, and a tool header or an image starts no selection
+    // (by design) — the old fixed point made this check flaky.
+    let start = cx
+        .update(|cx| p.ws.read(cx).probe_thread_view().read(cx).probe_text_point(vp))
+        .unwrap_or(point(vp.left() + px(60.), vp.top() + px(30.)));
     let m = Modifiers::default();
     p.mouse_move(cx, start, None);
     p.dispatch(
@@ -178,7 +183,12 @@ pub async fn steps(p: &mut P, cx: &mut AsyncApp) {
     p.dispatch(cx, PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: end, modifiers: m, click_count: 1 }));
     p.wait(cx, 60).await;
     let sel = cx.update(|cx| p.ws.read(cx).probe_thread_view().read(cx).selected_text());
-    p.check(&format!("drag past the edge selects ({} chars)", sel.chars().count()), !sel.is_empty(), "");
+    let state = cx.update(|cx| p.ws.read(cx).probe_thread_view().read(cx).probe_selection());
+    p.check(
+        &format!("drag past the edge selects ({} chars)", sel.chars().count()),
+        !sel.is_empty(),
+        &format!("pressed at {start:?}; {state}"),
+    );
 
     // 5. Resize while streaming and scrolled up.
     for (w, h) in [(700., 520.), (1300., 900.), (900., 640.), (1100., 820.)] {

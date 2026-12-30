@@ -12,6 +12,12 @@ const DOCS = path.dirname(FIXTURES);
 const read = (f) => fs.readFileSync(path.join(DOCS, f), 'utf8');
 const ids = (text) => [...text.matchAll(/^### ([A-Z]+-\d{3}) /gm)].map((m) => m[1]);
 
+// D18 (2026-12-28): dropped from the rewrite, user rarely uses them.
+const D18_IDS = ['STATUS-003', ...[1, 2, 3, 4, 5, 6, 8, 9, 10].map((n) => `GIT-${String(n).padStart(3, '0')}`), ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `TERM-00${n}`)];
+
+// D21 (2026-12-29): tags dropped from the rewrite, user doesn't use them.
+const D21_IDS = ['TAG-001', 'TAG-002', 'TAG-003', 'TAG-004', 'THEME-004'];
+
 const features = ids(read('FEATURES.md'));
 const acceptance = ids(read('ACCEPTANCE.md'));
 
@@ -24,12 +30,12 @@ test('every feature has one acceptance test, in the same order', () => {
 });
 
 test('dropped features are the same in both docs and each is marked', () => {
-  const DROPPED = ['SESS-003', 'SESS-005', 'ROSTER-015', 'ROSTER-016', 'PROJ-006'];
+  const DROPPED = ['SESS-003', 'SESS-005', 'ROSTER-015', 'ROSTER-016', 'PROJ-006', ...D18_IDS, ...D21_IDS];
   const dropped = (text) => [...text.matchAll(/^### ([A-Z]+-\d{3}) .* — DROPPED \(not ported\)$/gm)].map((m) => m[1]);
   const f = read('FEATURES.md');
   const a = read('ACCEPTANCE.md');
-  assert.deepEqual(dropped(f), DROPPED);
-  assert.deepEqual(dropped(a), DROPPED);
+  assert.deepEqual(dropped(f).sort(), [...DROPPED].sort());
+  assert.deepEqual(dropped(a).sort(), [...DROPPED].sort());
   assert.equal([...f.matchAll(/— DROPPED \(not ported\)\n- \*\*Status:\*\* Dropped — not ported/g)].length, DROPPED.length);
   assert.equal([...a.matchAll(/— DROPPED \(not ported\)\n\*\*SKIP — dropped, not ported\.\*\*/g)].length, DROPPED.length);
 });
@@ -78,7 +84,7 @@ test('PLAN.md maps every feature to exactly one phase', () => {
   assert.deepEqual(all.filter((id, i) => all.indexOf(id) !== i), [], 'mapped twice');
   assert.deepEqual(features.filter((id) => !all.includes(id)), [], 'not mapped');
   assert.deepEqual(all.filter((id) => !features.includes(id)), [], 'unknown IDs');
-  assert.deepEqual(columns.Dropped.sort(), ['PROJ-006', 'ROSTER-015', 'ROSTER-016', 'SESS-003', 'SESS-005']);
+  assert.deepEqual(columns.Dropped.sort(), ['PROJ-006', 'ROSTER-015', 'ROSTER-016', 'SESS-003', 'SESS-005', ...D18_IDS, ...D21_IDS].sort());
 });
 
 test('PLAN.md map counts line matches the map', () => {
@@ -100,4 +106,22 @@ test('PLAN.md phase sections list the same IDs as the map', () => {
     assert.ok(ids, `Phase ${phase} has an IDs list`);
     assert.deepEqual(expand(ids[1]).sort(), [...columns[`P${phase}`]].sort(), `Phase ${phase}`);
   }
+});
+
+// PLAN.md Phase 2 milestones: every Phase 2 ID is in some milestone's *IDs*
+// list and no other ID is; only IDs marked "(part" appear in more than one.
+test('PLAN.md Phase 2 milestones cover the Phase 2 IDs', () => {
+  const { plan, columns } = planMap();
+  const at = plan.indexOf('\n#### Phase 2 milestones');
+  assert.ok(at > 0, 'Phase 2 milestones section');
+  const section = plan.slice(at, plan.indexOf('\n### ', at + 1));
+  const lists = [...section.matchAll(/^- \*IDs:\*([\s\S]*?)(?=\n- \*|\n\n)/gm)].map((m) => m[1]);
+  assert.equal(lists.length, 8, 'eight milestones');
+  const all = lists.flatMap((l) => [...new Set(expand(l))]);
+  const p2 = new Set(columns.P2);
+  assert.deepEqual([...new Set(all)].filter((id) => !p2.has(id)), [], 'not Phase 2 IDs');
+  assert.deepEqual([...p2].filter((id) => !all.includes(id)), [], 'in no milestone');
+  const parts = new Set(lists.flatMap((l) => [...l.matchAll(/\b([A-Z]+-\d{3}) \(part/g)].map((m) => m[1])));
+  const twice = [...new Set(all.filter((id, i) => all.indexOf(id) !== i))];
+  assert.deepEqual(twice.filter((id) => !parts.has(id)), [], 'in two milestones without "(part"');
 });

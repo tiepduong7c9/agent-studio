@@ -16,8 +16,9 @@ for (const file of Object.keys(INPUTS)) {
       assert.deepEqual(fx.cases.map((c) => `${c.fn}: ${c.name}`), INPUTS[file].cases.map(([fn, name]) => `${fn}: ${name}`));
     });
     for (const c of fx.cases) {
-      test(`${c.fn}: ${c.name}`, () => {
-        const got = asJson(withNow(c.now, () => SUBJECTS[file][c.fn](c.args)));
+      test(`${c.fn}: ${c.name}`, async () => {
+        // Async subjects (studio-tools) return a promise.
+        const got = asJson(await withNow(c.now, () => SUBJECTS[file][c.fn](c.args)));
         assert.deepEqual(got, c.expected);
       });
     }

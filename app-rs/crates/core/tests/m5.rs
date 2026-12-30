@@ -248,7 +248,9 @@ fn session_format_fixture() {
         "relTime" => Some(json!(rel_time(a[0].as_f64(), now.unwrap()))),
         "projectLabel" => Some(json!(project_label(a[0].as_str().unwrap()))),
         "hostLabel" => Some(json!(host_label(a[0].as_str()))),
+        "scheduleLabel" => Some(json!(studio_core::session::schedule_label(&a[0], now.unwrap()))),
+        "scheduleShort" => Some(json!(studio_core::session::schedule_short(&a[0], now.unwrap()))),
         _ => None,
     });
-    assert_eq!(ran, 11);
+    assert_eq!(ran, 15);
 }

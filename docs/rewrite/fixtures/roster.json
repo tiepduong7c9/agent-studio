@@ -1,0 +1,3708 @@
+{
+  "description": "The roster (SessionRoster.tsx: useActiveSessions, statusOf, rows, sections), the running strip (RunningBar.tsx: reasonOf, cards, lanes; RunningBar.css: Recent cards by width), the roster toggle (TitleBar.tsx ActiveBarToggle), clampRosterWidth (App.tsx) and characterTitle (CharacterAvatar.tsx). Inline logic transcribed in tests/unit/roster.mjs; the modules it calls are the real ones. chars = { characters, assignments } as the characters store holds them. Cases with `now` pin the clock.",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "activeSessions",
+      "name": "lanes in list order; snoozed skipped; task waiting counts, task done does not",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        null
+      ],
+      "expected": {
+        "needs": [
+          "mia-front",
+          "mia-t1",
+          "plain-x",
+          "done-plain"
+        ],
+        "running": [
+          "bo-front",
+          "bo-t1"
+        ],
+        "scheduled": [
+          "sched"
+        ]
+      }
+    },
+    {
+      "fn": "activeSessions",
+      "name": "the excluded (on-screen) session left out",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        "mia-front"
+      ],
+      "expected": {
+        "needs": [
+          "mia-t1",
+          "plain-x",
+          "done-plain"
+        ],
+        "running": [
+          "bo-front",
+          "bo-t1"
+        ],
+        "scheduled": [
+          "sched"
+        ]
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "waiting",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        false,
+        true
+      ],
+      "expected": {
+        "cls": "needs",
+        "text": "Needs your approval",
+        "motion": "alert"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "exited",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false,
+        true
+      ],
+      "expected": {
+        "cls": "needs",
+        "text": "Exited",
+        "motion": "alert"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "done",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle"
+        },
+        true,
+        true
+      ],
+      "expected": {
+        "cls": "done",
+        "text": "Done · not viewed",
+        "motion": "done"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "scheduled",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "idle",
+          "schedule": {
+            "loop": {
+              "at": 1798200300000,
+              "reason": "watch CI"
+            },
+            "crons": []
+          }
+        },
+        false,
+        true
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "scheduled",
+        "text": "Looping · next in 5m",
+        "motion": "idle"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "scheduled but working → running",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working",
+          "schedule": {
+            "loop": {
+              "at": 1798200300000,
+              "reason": "watch CI"
+            },
+            "crons": []
+          }
+        },
+        false,
+        true
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "running",
+        "text": "Running",
+        "motion": "busy"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "running",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "working"
+        },
+        false,
+        true
+      ],
+      "expected": {
+        "cls": "running",
+        "text": "Running",
+        "motion": "busy"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "inactive done → quiet marker",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        true,
+        false
+      ],
+      "expected": {
+        "cls": "done",
+        "text": "Done · not viewed"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "inactive idle",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "lastAttachedAt": "2026-12-25T11:55:00.000Z"
+        },
+        false,
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "Idle · 5m"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "inactive suspended",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "suspended",
+          "cwd": "/w",
+          "createdAt": "2026-12-25T10:00:00.000Z"
+        },
+        false,
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "Suspended · 2h"
+      }
+    },
+    {
+      "fn": "statusOf",
+      "name": "inactive, unparseable time",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "nope"
+        },
+        false,
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "cls": "idle",
+        "text": "Idle"
+      }
+    },
+    {
+      "fn": "rosterModel",
+      "name": "every section",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        "mia-front"
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "needs": [
+          {
+            "id": "mia-front",
+            "current": true,
+            "nested": false,
+            "avatar": 36,
+            "character": "c-mia",
+            "name": "Mia",
+            "sub": "Mia",
+            "status": {
+              "cls": "needs",
+              "text": "Needs your approval",
+              "motion": "alert"
+            },
+            "tooltip": "Mia — Mia\nlocal › w"
+          },
+          {
+            "id": "mia-t1",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "c-mia",
+            "name": "Mia",
+            "sub": "Task · Fix the build #42",
+            "status": {
+              "cls": "needs",
+              "text": "Needs your approval",
+              "motion": "alert"
+            },
+            "tooltip": "Mia — Mia · Fix the build #42\nlocal › w"
+          },
+          {
+            "id": "plain-x",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "exited one",
+            "status": {
+              "cls": "needs",
+              "text": "Exited",
+              "motion": "alert"
+            },
+            "tooltip": "exited one\nlocal › w"
+          },
+          {
+            "id": "done-plain",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "finished while away",
+            "status": {
+              "cls": "done",
+              "text": "Done · not viewed",
+              "motion": "done"
+            },
+            "tooltip": "finished while away\nlocal › w"
+          }
+        ],
+        "scheduled": [
+          {
+            "id": "sched",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "nightly",
+            "status": {
+              "cls": "scheduled",
+              "text": "Looping · next in 5m",
+              "motion": "idle"
+            },
+            "tooltip": "nightly\nlocal › w\nLooping — next check in 5m: watch CI"
+          }
+        ],
+        "empty": false,
+        "teamCount": 6,
+        "team": [
+          {
+            "characterId": "c-mia",
+            "head": {
+              "kind": "elsewhere",
+              "session": "mia-front",
+              "name": "Mia",
+              "text": "Needs you · listed above",
+              "lane": "needs",
+              "tooltip": "Mia: front chat is under Needs you above. Click to open it."
+            },
+            "tasks": [
+              {
+                "id": "mia-t2",
+                "current": false,
+                "nested": true,
+                "avatar": 24,
+                "character": "c-mia",
+                "name": "Release notes",
+                "status": {
+                  "cls": "done",
+                  "text": "Done · not viewed"
+                },
+                "tooltip": "Mia — Mia - Release notes\nlocal › w"
+              },
+              {
+                "id": "mia-t3",
+                "current": false,
+                "nested": true,
+                "avatar": 24,
+                "character": "c-mia",
+                "name": "tidy",
+                "status": {
+                  "cls": "idle",
+                  "text": "Idle · 5h"
+                },
+                "tooltip": "Mia — Mia: tidy\nlocal › w"
+              }
+            ]
+          },
+          {
+            "characterId": "c-bo",
+            "head": {
+              "kind": "sessions",
+              "rows": [
+                {
+                  "id": "bo-front",
+                  "current": false,
+                  "nested": false,
+                  "avatar": 36,
+                  "character": "c-bo",
+                  "name": "Bo Builder",
+                  "sub": "Bo Builder",
+                  "status": {
+                    "cls": "running",
+                    "text": "Running",
+                    "motion": "busy"
+                  },
+                  "tooltip": "Bo Builder — Bo Builder\nlocal › w"
+                }
+              ]
+            },
+            "tasks": [
+              {
+                "id": "bo-t1",
+                "current": false,
+                "nested": true,
+                "avatar": 24,
+                "character": "c-bo",
+                "name": "Port the roster",
+                "status": {
+                  "cls": "running",
+                  "text": "Running",
+                  "motion": "busy"
+                },
+                "tooltip": "Bo Builder — Bo Builder · Port the roster\nlocal › w"
+              }
+            ]
+          },
+          {
+            "characterId": "c-dot",
+            "head": {
+              "kind": "sessions",
+              "rows": [
+                {
+                  "id": "dotted",
+                  "current": false,
+                  "nested": false,
+                  "avatar": 36,
+                  "character": "c-dot",
+                  "name": "Dot",
+                  "sub": "Sửa lỗi đăng nhập",
+                  "status": {
+                    "cls": "idle",
+                    "text": "Idle · 8h"
+                  },
+                  "tooltip": "Dot — Sửa lỗi đăng nhập\nvm1 › app"
+                }
+              ]
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-cy",
+            "head": {
+              "kind": "agent",
+              "name": "Cy",
+              "text": "Not running · click to start",
+              "tooltip": "Cy\nvm1 · agent"
+            },
+            "tasks": []
+          }
+        ],
+        "recent": [
+          {
+            "id": "snz",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "snoozed prompt",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 9h"
+            },
+            "tooltip": "snoozed prompt\nlocal › w"
+          },
+          {
+            "id": "old0",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 0",
+            "status": {
+              "cls": "idle",
+              "text": "Suspended · 11h"
+            },
+            "tooltip": "old session 0\nlocal › w"
+          },
+          {
+            "id": "old1",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 1",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 16h"
+            },
+            "tooltip": "old session 1\nlocal › w"
+          },
+          {
+            "id": "old2",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 2",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 21h"
+            },
+            "tooltip": "old session 2\nlocal › w"
+          },
+          {
+            "id": "old3",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 3",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 1d"
+            },
+            "tooltip": "old session 3\nlocal › w"
+          },
+          {
+            "id": "old4",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 4",
+            "status": {
+              "cls": "idle",
+              "text": "Suspended · 1d"
+            },
+            "tooltip": "old session 4\nlocal › w"
+          },
+          {
+            "id": "old5",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 5",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 1d"
+            },
+            "tooltip": "old session 5\nlocal › w"
+          },
+          {
+            "id": "old6",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 6",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 1d"
+            },
+            "tooltip": "old session 6\nlocal › w"
+          },
+          {
+            "id": "old7",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 7",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 1d"
+            },
+            "tooltip": "old session 7\nlocal › w"
+          },
+          {
+            "id": "old8",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 8",
+            "status": {
+              "cls": "idle",
+              "text": "Suspended · 2d"
+            },
+            "tooltip": "old session 8\nlocal › w"
+          },
+          {
+            "id": "old9",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 9",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 2d"
+            },
+            "tooltip": "old session 9\nlocal › w"
+          },
+          {
+            "id": "old10",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 10",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 2d"
+            },
+            "tooltip": "old session 10\nlocal › w"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "rosterModel",
+      "name": "nothing active → empty note; agent rows for agents without a front chat",
+      "args": [
+        [
+          {
+            "id": "p",
+            "name": "p",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T11:00:00.000Z"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        null
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "needs": [],
+        "scheduled": [],
+        "empty": true,
+        "teamCount": 3,
+        "team": [
+          {
+            "characterId": "c-mia",
+            "head": {
+              "kind": "agent",
+              "name": "Mia",
+              "text": "Not running · click to start",
+              "tooltip": "Mia\nlocal · agent"
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-bo",
+            "head": {
+              "kind": "agent",
+              "name": "Bo Builder",
+              "text": "Not running · click to start",
+              "tooltip": "Bo Builder\nlocal · agent"
+            },
+            "tasks": []
+          },
+          {
+            "characterId": "c-cy",
+            "head": {
+              "kind": "agent",
+              "name": "Cy",
+              "text": "Not running · click to start",
+              "tooltip": "Cy\nvm1 · agent"
+            },
+            "tasks": []
+          }
+        ],
+        "recent": [
+          {
+            "id": "p",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "p",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 1h"
+            },
+            "tooltip": "p\nlocal › w"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "rosterModel",
+      "name": "no characters",
+      "args": [
+        [
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        {
+          "characters": [],
+          "assignments": {}
+        },
+        "sched"
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "needs": [
+          {
+            "id": "plain-x",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "exited one",
+            "status": {
+              "cls": "needs",
+              "text": "Exited",
+              "motion": "alert"
+            },
+            "tooltip": "exited one\nlocal › w"
+          },
+          {
+            "id": "done-plain",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "finished while away",
+            "status": {
+              "cls": "done",
+              "text": "Done · not viewed",
+              "motion": "done"
+            },
+            "tooltip": "finished while away\nlocal › w"
+          }
+        ],
+        "scheduled": [
+          {
+            "id": "sched",
+            "current": true,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "nightly",
+            "status": {
+              "cls": "scheduled",
+              "text": "Looping · next in 5m",
+              "motion": "idle"
+            },
+            "tooltip": "nightly\nlocal › w\nLooping — next check in 5m: watch CI"
+          }
+        ],
+        "empty": false,
+        "teamCount": 0,
+        "team": [],
+        "recent": [
+          {
+            "id": "dotted",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "Sửa lỗi đăng nhập",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 8h"
+            },
+            "tooltip": "Sửa lỗi đăng nhập\nvm1 › app"
+          },
+          {
+            "id": "snz",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "snoozed prompt",
+            "status": {
+              "cls": "idle",
+              "text": "Idle · 9h"
+            },
+            "tooltip": "snoozed prompt\nlocal › w"
+          },
+          {
+            "id": "old0",
+            "current": false,
+            "nested": false,
+            "avatar": 36,
+            "character": "generic",
+            "name": "old session 0",
+            "status": {
+              "cls": "idle",
+              "text": "Suspended · 11h"
+            },
+            "tooltip": "old session 0\nlocal › w"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "reasonOf",
+      "name": "waiting",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z",
+          "claudeStatus": "waiting"
+        },
+        true
+      ],
+      "expected": {
+        "text": "Needs approval",
+        "motion": "alert"
+      }
+    },
+    {
+      "fn": "reasonOf",
+      "name": "exited",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "exited",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false
+      ],
+      "expected": {
+        "text": "Exited",
+        "motion": "alert"
+      }
+    },
+    {
+      "fn": "reasonOf",
+      "name": "done",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        true
+      ],
+      "expected": {
+        "text": "Done",
+        "motion": "done"
+      }
+    },
+    {
+      "fn": "reasonOf",
+      "name": "other",
+      "args": [
+        {
+          "id": "a",
+          "name": "a",
+          "mode": "acp",
+          "status": "running",
+          "cwd": "/w",
+          "createdAt": "2026-12-24T12:00:00.000Z"
+        },
+        false
+      ],
+      "expected": {
+        "text": "Needs you",
+        "motion": "alert"
+      }
+    },
+    {
+      "fn": "runningBar",
+      "name": "needs, running and recent; tasks left out of needs",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        {
+          "old3": 1798198200000,
+          "bo-front": 1798199940000,
+          "dotted": 1798199820000
+        },
+        "mia-front",
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "tone": "needs",
+        "needs": [
+          {
+            "id": "mia-front",
+            "lane": "needs",
+            "current": true,
+            "dot": true,
+            "character": "c-mia",
+            "motion": "alert",
+            "name": "Mia",
+            "reason": "Needs approval",
+            "sub": "Mia",
+            "tooltip": "Mia — Mia\nlocal › w — needs approval"
+          },
+          {
+            "id": "plain-x",
+            "lane": "needs",
+            "current": false,
+            "dot": true,
+            "character": "generic",
+            "motion": "alert",
+            "name": "exited one",
+            "reason": "Exited",
+            "tooltip": "exited one\nlocal › w — exited"
+          },
+          {
+            "id": "done-plain",
+            "lane": "needs",
+            "current": false,
+            "dot": true,
+            "character": "generic",
+            "motion": "done",
+            "name": "finished while away",
+            "reason": "Done",
+            "tooltip": "finished while away\nlocal › w — done"
+          }
+        ],
+        "running": [
+          {
+            "id": "bo-front",
+            "lane": "running",
+            "current": false,
+            "dot": true,
+            "character": "c-bo",
+            "motion": "busy",
+            "name": "Bo Builder",
+            "sub": "Bo Builder",
+            "tooltip": "Bo Builder — Bo Builder\nlocal › w — running"
+          },
+          {
+            "id": "bo-t1",
+            "lane": "running",
+            "current": false,
+            "dot": true,
+            "character": "c-bo",
+            "motion": "busy",
+            "name": "Bo Builder",
+            "sub": "Task · Port the roster",
+            "tooltip": "Bo Builder — Bo Builder · Port the roster\nlocal › w — running"
+          }
+        ],
+        "recent": [
+          {
+            "id": "dotted",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "c-dot",
+            "name": "Dot",
+            "sub": "Sửa lỗi đăng nhập",
+            "tooltip": "Dot — Sửa lỗi đăng nhập\nvm1 › app — viewed 3m ago"
+          },
+          {
+            "id": "old3",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "generic",
+            "name": "old session 3",
+            "tooltip": "old session 3\nlocal › w — viewed 30m ago"
+          },
+          {
+            "id": "mia-t1",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "c-mia",
+            "name": "Mia",
+            "sub": "Task · Fix the build #42",
+            "tooltip": "Mia — Mia · Fix the build #42\nlocal › w — used 3h ago"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "runningBar",
+      "name": "only recent → quiet tone; never-viewed fill by activity",
+      "args": [
+        [
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        {
+          "old5": 1798199990000
+        },
+        "old0",
+        false
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "tone": "recent",
+        "needs": [],
+        "running": [],
+        "recent": [
+          {
+            "id": "old5",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "generic",
+            "name": "old session 5",
+            "tooltip": "old session 5\nlocal › w — viewed just now"
+          },
+          {
+            "id": "done-plain",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "generic",
+            "name": "finished while away",
+            "tooltip": "finished while away\nlocal › w — used 10h ago"
+          },
+          {
+            "id": "old1",
+            "lane": "recent",
+            "current": false,
+            "dot": false,
+            "character": "generic",
+            "name": "old session 1",
+            "tooltip": "old session 1\nlocal › w — used 16h ago"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "runningBar",
+      "name": "on the board: needs only, no recent",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        {
+          "old3": 1798200000000
+        },
+        null,
+        true
+      ],
+      "now": 1798200000000,
+      "expected": {
+        "tone": "needs",
+        "needs": [
+          {
+            "id": "mia-front",
+            "lane": "needs",
+            "current": false,
+            "dot": true,
+            "character": "c-mia",
+            "motion": "alert",
+            "name": "Mia",
+            "reason": "Needs approval",
+            "sub": "Mia",
+            "tooltip": "Mia — Mia\nlocal › w — needs approval"
+          },
+          {
+            "id": "plain-x",
+            "lane": "needs",
+            "current": false,
+            "dot": true,
+            "character": "generic",
+            "motion": "alert",
+            "name": "exited one",
+            "reason": "Exited",
+            "tooltip": "exited one\nlocal › w — exited"
+          },
+          {
+            "id": "done-plain",
+            "lane": "needs",
+            "current": false,
+            "dot": true,
+            "character": "generic",
+            "motion": "done",
+            "name": "finished while away",
+            "reason": "Done",
+            "tooltip": "finished while away\nlocal › w — done"
+          }
+        ],
+        "running": [
+          {
+            "id": "bo-front",
+            "lane": "running",
+            "current": false,
+            "dot": true,
+            "character": "c-bo",
+            "motion": "busy",
+            "name": "Bo Builder",
+            "sub": "Bo Builder",
+            "tooltip": "Bo Builder — Bo Builder\nlocal › w — running"
+          },
+          {
+            "id": "bo-t1",
+            "lane": "running",
+            "current": false,
+            "dot": true,
+            "character": "c-bo",
+            "motion": "busy",
+            "name": "Bo Builder",
+            "sub": "Task · Port the roster",
+            "tooltip": "Bo Builder — Bo Builder · Port the roster\nlocal › w — running"
+          }
+        ],
+        "recent": []
+      }
+    },
+    {
+      "fn": "runningBar",
+      "name": "on the board with nothing needing you → hidden",
+      "args": [
+        [
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        {},
+        null,
+        true
+      ],
+      "now": 1798200000000,
+      "expected": null
+    },
+    {
+      "fn": "runningBar",
+      "name": "nothing at all → hidden",
+      "args": [
+        [],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "Release",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-bo",
+              "name": "Bo Builder",
+              "role": "",
+              "look": "bear",
+              "agent": {
+                "id": "bo",
+                "host": null
+              }
+            },
+            {
+              "id": "c-cy",
+              "name": "Cy",
+              "role": "Docs",
+              "look": "otter",
+              "agent": {
+                "id": "cy",
+                "host": "me@vm1"
+              }
+            },
+            {
+              "id": "c-dot",
+              "name": "Dot",
+              "role": "",
+              "look": "duck"
+            },
+            {
+              "id": "c-unused",
+              "name": "",
+              "role": "",
+              "look": "cow"
+            }
+          ],
+          "assignments": {
+            "mia-front": "c-mia",
+            "mia-t1": "c-mia",
+            "mia-t2": "c-mia",
+            "mia-t3": "c-mia",
+            "bo-front": "c-bo",
+            "bo-t1": "c-bo",
+            "dotted": "c-dot"
+          }
+        },
+        {},
+        null,
+        false
+      ],
+      "now": 1798200000000,
+      "expected": null
+    },
+    {
+      "fn": "recentCardsShown",
+      "name": "width thresholds 432 / 306 / 180, capped by count",
+      "args": [
+        [
+          [
+            500,
+            3
+          ],
+          [
+            432,
+            3
+          ],
+          [
+            431,
+            3
+          ],
+          [
+            306,
+            3
+          ],
+          [
+            305,
+            3
+          ],
+          [
+            180,
+            3
+          ],
+          [
+            179,
+            3
+          ],
+          [
+            500,
+            1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ],
+      "expected": [
+        3,
+        3,
+        2,
+        2,
+        1,
+        1,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "fn": "rosterToggle",
+      "name": "visible: no badge",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        "mia-front",
+        true
+      ],
+      "expected": {
+        "active": true,
+        "badge": 0,
+        "tooltip": "Hide the sessions roster"
+      }
+    },
+    {
+      "fn": "rosterToggle",
+      "name": "hidden: badge counts the others",
+      "args": [
+        [
+          {
+            "id": "mia-front",
+            "name": "Mia",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T06:00:00.000Z",
+            "agentId": "mia",
+            "claudeStatus": "waiting",
+            "lastAttachedAt": "2026-12-25T11:00:00.000Z"
+          },
+          {
+            "id": "mia-t1",
+            "name": "Mia · Fix the build #42",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T09:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k1",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "mia-t2",
+            "name": "Mia - Release notes",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T08:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k2",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "mia-t3",
+            "name": "Mia: tidy",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T07:00:00.000Z",
+            "agentId": "mia",
+            "agentTask": "k3"
+          },
+          {
+            "id": "bo-front",
+            "name": "Bo Builder",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T16:00:00.000Z",
+            "agentId": "bo",
+            "claudeStatus": "working",
+            "lastAttachedAt": "2026-12-25T10:00:00.000Z"
+          },
+          {
+            "id": "bo-t1",
+            "name": "Bo Builder · Port the roster",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T10:30:00.000Z",
+            "agentId": "bo",
+            "agentTask": "k4",
+            "claudeStatus": "working"
+          },
+          {
+            "id": "dotted",
+            "name": "Sửa lỗi đăng nhập",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/home/me/app/",
+            "createdAt": "2026-12-25T04:00:00.000Z",
+            "claudeStatus": "idle",
+            "host": "me@vm1"
+          },
+          {
+            "id": "plain-x",
+            "name": "exited one",
+            "mode": "acp",
+            "status": "exited",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T06:00:00.000Z"
+          },
+          {
+            "id": "sched",
+            "name": "nightly",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T05:00:00.000Z",
+            "claudeStatus": "idle",
+            "schedule": {
+              "loop": {
+                "at": 1798200300000,
+                "reason": "watch CI"
+              },
+              "crons": []
+            }
+          },
+          {
+            "id": "snz",
+            "name": "snoozed prompt",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T03:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "done-plain",
+            "name": "finished while away",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T02:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old0",
+            "name": "old session 0",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-25T01:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old1",
+            "name": "old session 1",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T20:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old2",
+            "name": "old session 2",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T15:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old3",
+            "name": "old session 3",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old4",
+            "name": "old session 4",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T05:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old5",
+            "name": "old session 5",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T00:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old6",
+            "name": "old session 6",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T19:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old7",
+            "name": "old session 7",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T14:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old8",
+            "name": "old session 8",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T09:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old9",
+            "name": "old session 9",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-23T04:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old10",
+            "name": "old session 10",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T23:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old11",
+            "name": "old session 11",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T18:00:00.000Z",
+            "claudeStatus": "idle"
+          },
+          {
+            "id": "old12",
+            "name": "old session 12",
+            "mode": "acp",
+            "status": "suspended",
+            "cwd": "/w",
+            "createdAt": "2026-12-22T13:00:00.000Z",
+            "claudeStatus": "idle"
+          }
+        ],
+        {
+          "done": {
+            "mia-t2": 1798196400000,
+            "done-plain": 1798192800000
+          },
+          "seenExited": {},
+          "snoozed": {
+            "snz": true
+          }
+        },
+        "mia-front",
+        false
+      ],
+      "expected": {
+        "active": false,
+        "badge": 3,
+        "tooltip": "Show the sessions roster — 3 need you"
+      }
+    },
+    {
+      "fn": "rosterToggle",
+      "name": "hidden: one needs you",
+      "args": [
+        [
+          {
+            "id": "a",
+            "name": "a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "claudeStatus": "waiting"
+          },
+          {
+            "id": "b",
+            "name": "b",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        "b",
+        false
+      ],
+      "expected": {
+        "active": false,
+        "badge": 1,
+        "tooltip": "Show the sessions roster — 1 needs you"
+      }
+    },
+    {
+      "fn": "rosterToggle",
+      "name": "hidden: none",
+      "args": [
+        [
+          {
+            "id": "a",
+            "name": "a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        {
+          "done": {},
+          "seenExited": {},
+          "snoozed": {}
+        },
+        null,
+        false
+      ],
+      "expected": {
+        "active": false,
+        "badge": 0,
+        "tooltip": "Show the sessions roster"
+      }
+    },
+    {
+      "fn": "clampRosterWidth",
+      "name": "min 160, max a third of the window",
+      "args": [
+        [
+          [
+            220,
+            1200
+          ],
+          [
+            100,
+            1200
+          ],
+          [
+            500,
+            1200
+          ],
+          [
+            500,
+            300
+          ],
+          [
+            233.6,
+            1200
+          ]
+        ]
+      ],
+      "expected": [
+        220,
+        160,
+        400,
+        160,
+        234
+      ]
+    },
+    {
+      "fn": "characterTitle",
+      "name": "generic, named + role, unnamed",
+      "args": [
+        [
+          {
+            "id": "generic",
+            "name": "",
+            "role": "",
+            "look": "owl"
+          },
+          {
+            "id": "c1",
+            "name": "Mia",
+            "role": " Release ",
+            "look": "fox"
+          },
+          {
+            "id": "c2",
+            "name": " ",
+            "role": "",
+            "look": "cow"
+          }
+        ]
+      ],
+      "expected": [
+        "No character assigned",
+        "Mia · Release",
+        "Unnamed"
+      ]
+    }
+  ]
+}

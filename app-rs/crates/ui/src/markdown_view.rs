@@ -45,9 +45,9 @@ fn open_html_button(id: SharedString, source: String) -> AnyElement {
         .py(px(1.))
         .rounded_md()
         .text_size(px(11.))
-        .text_color(rgb(theme::DIM))
+        .text_color(rgb(theme::DIM()))
         .cursor_pointer()
-        .hover(|d| d.bg(rgb(theme::SURFACE)))
+        .hover(|d| d.bg(rgb(theme::SURFACE())))
         .child("Open in browser")
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
@@ -65,10 +65,10 @@ fn open_html_button(id: SharedString, source: String) -> AnyElement {
 
 pub fn text_colors() -> TextColors {
     TextColors {
-        link: rgb(theme::ACCENT).into(),
-        code_fg: rgb(theme::CODE_FG).into(),
-        code_bg: rgb(theme::SURFACE).into(),
-        selection: gpui::rgba(theme::SELECTION).into(),
+        link: rgb(theme::ACCENT()).into(),
+        code_fg: rgb(theme::CODE_FG()).into(),
+        code_bg: rgb(theme::SURFACE()).into(),
+        selection: gpui::rgba(theme::SELECTION()).into(),
     }
 }
 
@@ -82,9 +82,9 @@ pub fn copy_button(id: SharedString, text: String, window: &mut Window, cx: &mut
         .py(px(1.))
         .rounded_md()
         .text_size(px(11.))
-        .text_color(rgb(if is_copied { theme::GREEN } else { theme::DIM }))
+        .text_color(rgb(if is_copied { theme::GREEN() } else { theme::DIM() }))
         .cursor_pointer()
-        .hover(|d| d.bg(rgb(theme::SURFACE)))
+        .hover(|d| d.bg(rgb(theme::SURFACE())))
         .child(if is_copied { "✓ Copied" } else { "Copy" })
         // Don't start a text selection under the button.
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -136,10 +136,10 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                     }
                     BlockKind::Item { depth, marker } => {
                         let (m, color) = match marker {
-                            Marker::Bullet => ("•".to_string(), theme::DIM),
-                            Marker::Ordered(n) => (format!("{n}."), theme::DIM),
-                            Marker::Task(true) => ("☑".to_string(), theme::GREEN),
-                            Marker::Task(false) => ("☐".to_string(), theme::DIM),
+                            Marker::Bullet => ("•".to_string(), theme::DIM()),
+                            Marker::Ordered(n) => (format!("{n}."), theme::DIM()),
+                            Marker::Task(true) => ("☑".to_string(), theme::GREEN()),
+                            Marker::Task(false) => ("☐".to_string(), theme::DIM()),
                         };
                         div()
                             .flex()
@@ -168,9 +168,9 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                     .flex()
                     .flex_col()
                     .rounded_md()
-                    .bg(rgb(theme::PANEL))
+                    .bg(rgb(theme::PANEL()))
                     .border_1()
-                    .border_color(rgb(theme::SURFACE))
+                    .border_color(rgb(theme::SURFACE()))
                     .child(
                         div()
                             .flex()
@@ -178,7 +178,7 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                             .items_center()
                             .px_2()
                             .pt_1()
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::DIM)).child(lang.clone()))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::DIM())).child(lang.clone()))
                             .child(div().flex().gap_1().children(html).child(copy_button(id, text.clone(), window, cx))),
                     )
                     .child(
@@ -187,18 +187,18 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                             .pb_2()
                             .font_family(MONO)
                             .text_size(px(12.5))
-                            .when(file.is_some(), |d| d.text_color(rgb(theme::ACCENT)))
+                            .when(file.is_some(), |d| d.text_color(rgb(theme::ACCENT())))
                             .child(st),
                     )
                     .into_any_element()
             }
             Body::Table { aligns, header, rows } => {
                 let ncols = aligns.len().max(header.len()).max(1);
-                let mut table = div().flex().flex_col().border_1().border_color(rgb(theme::BORDER)).rounded_sm();
+                let mut table = div().flex().flex_col().border_1().border_color(rgb(theme::BORDER())).rounded_sm();
                 for (ri, cells) in std::iter::once(header).chain(rows.iter()).enumerate() {
-                    let mut r = div().flex().flex_row().when(ri > 0, |d| d.border_t_1().border_color(rgb(theme::BORDER)));
+                    let mut r = div().flex().flex_row().when(ri > 0, |d| d.border_t_1().border_color(rgb(theme::BORDER())));
                     if ri == 0 {
-                        r = r.bg(rgb(theme::PANEL)).font_weight(FontWeight::BOLD);
+                        r = r.bg(rgb(theme::PANEL())).font_weight(FontWeight::BOLD);
                     }
                     for ci in 0..ncols {
                         let cell = div()
@@ -206,7 +206,7 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                             .min_w_0()
                             .px_2()
                             .py_1()
-                            .when(ci > 0, |d| d.border_l_1().border_color(rgb(theme::BORDER)))
+                            .when(ci > 0, |d| d.border_l_1().border_color(rgb(theme::BORDER())))
                             .when(matches!(aligns.get(ci), Some(Align::Right)), |d| d.flex().justify_end())
                             .when(matches!(aligns.get(ci), Some(Align::Center)), |d| d.flex().justify_center());
                         let cell = match cells.get(ci) {
@@ -222,20 +222,20 @@ pub fn render(blocks: &[Block], ctx: &MdContext<'_>, window: &mut Window, cx: &m
                 }
                 table.into_any_element()
             }
-            Body::Rule => div().my_1().h(px(1.)).bg(rgb(theme::BORDER)).into_any_element(),
+            Body::Rule => div().my_1().h(px(1.)).bg(rgb(theme::BORDER())).into_any_element(),
             Body::Image { alt, .. } => {
                 let el = ctx.images.and_then(|v| v.borrow_mut().get_mut(image_ix).and_then(Option::take));
                 image_ix += 1;
-                el.unwrap_or_else(|| div().text_color(rgb(theme::DIM)).child(format!("🖼 {alt}")).into_any_element())
+                el.unwrap_or_else(|| div().text_color(rgb(theme::DIM())).child(format!("🖼 {alt}")).into_any_element())
             }
         };
         let el = if b.quote > 0 {
             div()
                 .border_l_2()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::BORDER()))
                 .pl_3()
                 .ml(px(12. * (b.quote - 1) as f32))
-                .text_color(rgb(theme::QUOTE))
+                .text_color(rgb(theme::QUOTE()))
                 .child(el)
                 .into_any_element()
         } else {

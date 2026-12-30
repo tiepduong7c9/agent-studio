@@ -1,0 +1,543 @@
+{
+  "description": "Characters (src/renderer/src/characters-store.ts, characters/animals.ts): toAnimal maps any stored look to one of the 54 animals (an animal id as is; a 3D look {body, head} and anything else by FNV-1a over UTF-16 code units of \"body|head\" / JSON.stringify(look)); characterLabel; the persisted store { state: { characters, assignments }, version } migrated to version 3 by the store itself (accent dropped, looks mapped); adoptAgentSessions gives an agent session without a character its agent's character (matched by agent id and host).",
+  "generatedBy": "tests/unit/gen-fixtures.mjs",
+  "cases": [
+    {
+      "fn": "toAnimal",
+      "name": "animals, 3D looks, other values",
+      "args": [
+        [
+          "owl",
+          "polar-bear",
+          {
+            "body": "character-a",
+            "head": "head-b"
+          },
+          {
+            "body": "x",
+            "head": "y"
+          },
+          {
+            "body": 1,
+            "head": null
+          },
+          "unicorn",
+          "tiếng ⌘",
+          42,
+          null,
+          {
+            "look": "odd"
+          },
+          [
+            "fox"
+          ]
+        ]
+      ],
+      "expected": [
+        "owl",
+        "polar-bear",
+        "pig",
+        "hippo",
+        "chicken",
+        "frog",
+        "panda",
+        "alligator",
+        "duck",
+        "moose",
+        "mandrill"
+      ]
+    },
+    {
+      "fn": "characterLabel",
+      "name": "named, generic, unnamed",
+      "args": [
+        [
+          {
+            "id": "c",
+            "name": " Mia ",
+            "role": ""
+          },
+          {
+            "id": "generic",
+            "name": "",
+            "role": ""
+          },
+          {
+            "id": "c2",
+            "name": "",
+            "role": ""
+          }
+        ]
+      ],
+      "expected": [
+        "Mia",
+        "Generic",
+        "Unnamed"
+      ]
+    },
+    {
+      "fn": "migrate",
+      "name": "v1: 3D looks and accent colours",
+      "args": [
+        {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "Release",
+                "look": {
+                  "body": "character-a",
+                  "head": "head-b"
+                },
+                "accent": "#f00",
+                "agent": {
+                  "id": "mia",
+                  "host": null
+                }
+              },
+              {
+                "id": "c2",
+                "name": "Bo",
+                "role": "",
+                "look": "fox"
+              }
+            ],
+            "assignments": {
+              "s1": "c1"
+            }
+          },
+          "version": 1
+        }
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c1",
+            "name": "Mia",
+            "role": "Release",
+            "look": "pig",
+            "agent": {
+              "id": "mia",
+              "host": null
+            }
+          },
+          {
+            "id": "c2",
+            "name": "Bo",
+            "role": "",
+            "look": "fox"
+          }
+        ],
+        "assignments": {
+          "s1": "c1"
+        },
+        "stored": {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "Release",
+                "look": "pig",
+                "agent": {
+                  "id": "mia",
+                  "host": null
+                }
+              },
+              {
+                "id": "c2",
+                "name": "Bo",
+                "role": "",
+                "look": "fox"
+              }
+            ],
+            "assignments": {
+              "s1": "c1"
+            }
+          },
+          "version": 3
+        }
+      }
+    },
+    {
+      "fn": "migrate",
+      "name": "v2: accent dropped, animal kept",
+      "args": [
+        {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "",
+                "look": "panda",
+                "accent": "blue"
+              }
+            ],
+            "assignments": {}
+          },
+          "version": 2
+        }
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c1",
+            "name": "Mia",
+            "role": "",
+            "look": "panda"
+          }
+        ],
+        "assignments": {},
+        "stored": {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "",
+                "look": "panda"
+              }
+            ],
+            "assignments": {}
+          },
+          "version": 3
+        }
+      }
+    },
+    {
+      "fn": "migrate",
+      "name": "v3 as is",
+      "args": [
+        {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "",
+                "look": "panda"
+              }
+            ],
+            "assignments": {
+              "s": "c1"
+            }
+          },
+          "version": 3
+        }
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c1",
+            "name": "Mia",
+            "role": "",
+            "look": "panda"
+          }
+        ],
+        "assignments": {
+          "s": "c1"
+        },
+        "stored": {
+          "state": {
+            "characters": [
+              {
+                "id": "c1",
+                "name": "Mia",
+                "role": "",
+                "look": "panda"
+              }
+            ],
+            "assignments": {
+              "s": "c1"
+            }
+          },
+          "version": 3
+        }
+      }
+    },
+    {
+      "fn": "adoptAgentSessions",
+      "name": "by agent id and host; assigned sessions untouched; no character → none",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c-mia",
+              "name": "Mia",
+              "role": "",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": null
+              }
+            },
+            {
+              "id": "c-mia-vm",
+              "name": "Mia",
+              "role": "",
+              "look": "fox",
+              "agent": {
+                "id": "mia",
+                "host": "me@vm1"
+              }
+            }
+          ],
+          "assignments": {
+            "s0": "c-other"
+          }
+        },
+        [
+          {
+            "id": "s0",
+            "agentId": "mia"
+          },
+          {
+            "id": "s1",
+            "agentId": "mia"
+          },
+          {
+            "id": "s2",
+            "agentId": "mia",
+            "host": "me@vm1"
+          },
+          {
+            "id": "s3",
+            "agentId": "ghost"
+          },
+          {
+            "id": "s4"
+          }
+        ]
+      ],
+      "expected": {
+        "s0": "c-other",
+        "s1": "c-mia",
+        "s2": "c-mia-vm"
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "CHAR-004: new, edit, duplicate (\"Mia 2\"), delete reverts its sessions",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c-bo",
+              "name": "Bo",
+              "role": "",
+              "look": "bear"
+            }
+          ],
+          "assignments": {
+            "s9": "c-bo"
+          }
+        },
+        [
+          [
+            "add"
+          ],
+          [
+            "update",
+            "new-1",
+            {
+              "name": "Mia",
+              "role": "Release",
+              "look": "panda"
+            }
+          ],
+          [
+            "assign",
+            "s1",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s2",
+            "new-1"
+          ],
+          [
+            "duplicate",
+            "new-1"
+          ],
+          [
+            "remove",
+            "new-1"
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c-bo",
+            "name": "Bo",
+            "role": "",
+            "look": "bear"
+          },
+          {
+            "id": "new-2",
+            "name": "Mia 2",
+            "role": "Release",
+            "look": "panda"
+          }
+        ],
+        "assignments": {
+          "s9": "c-bo"
+        }
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "CHAR-003: New character… (random face, assigned), then Generic",
+      "args": [
+        {
+          "characters": [],
+          "assignments": {}
+        },
+        [
+          [
+            "add"
+          ],
+          [
+            "assign",
+            "s1",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s2",
+            "new-1"
+          ],
+          [
+            "assign",
+            "s1",
+            null
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "new-1",
+            "name": "",
+            "role": "",
+            "look": "<random>"
+          }
+        ],
+        "assignments": {
+          "s2": "new-1"
+        }
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "duplicate a nameless character → nameless copy",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c1",
+              "name": "",
+              "role": "x",
+              "look": "cow"
+            }
+          ],
+          "assignments": {}
+        },
+        [
+          [
+            "duplicate",
+            "c1"
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c1",
+            "name": "",
+            "role": "x",
+            "look": "cow"
+          },
+          {
+            "id": "new-1",
+            "name": "",
+            "role": "x",
+            "look": "cow"
+          }
+        ],
+        "assignments": {}
+      }
+    },
+    {
+      "fn": "storeOps",
+      "name": "AGENT-001 creates a character linked to the agent; AGENT-005 removes it (by agent id and host)",
+      "args": [
+        {
+          "characters": [
+            {
+              "id": "c-vm",
+              "name": "Mia",
+              "role": "",
+              "look": "fox",
+              "agent": {
+                "id": "mia-1",
+                "host": "me@vm1"
+              }
+            }
+          ],
+          "assignments": {
+            "s0": "c-vm"
+          }
+        },
+        [
+          [
+            "add",
+            {
+              "name": "Mia",
+              "role": "Release",
+              "look": "panda",
+              "agent": {
+                "id": "mia-1",
+                "host": null
+              }
+            }
+          ],
+          [
+            "assign",
+            "front",
+            "new-1"
+          ],
+          [
+            "assign",
+            "task",
+            "new-1"
+          ],
+          [
+            "removeAgent",
+            "mia-1",
+            null
+          ]
+        ]
+      ],
+      "expected": {
+        "characters": [
+          {
+            "id": "c-vm",
+            "name": "Mia",
+            "role": "",
+            "look": "fox",
+            "agent": {
+              "id": "mia-1",
+              "host": "me@vm1"
+            }
+          }
+        ],
+        "assignments": {
+          "s0": "c-vm"
+        }
+      }
+    }
+  ]
+}

@@ -15,7 +15,7 @@ use engine_client::sandbox::Sandbox;
 use engine_client::{Client, SessionMeta, SessionThread, Snapshot, Subscription};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt;
-use gpui::{div, prelude::*, px, rgb, ClickEvent, Context, Entity, Hsla, SharedString, Window};
+use gpui::{div, prelude::*, px, rgb, Context, Entity, Hsla, SharedString, Window};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -31,8 +31,10 @@ use ui::theme::*;
 pub enum Msg {
     Sessions(Vec<SessionMeta>),
     /// A live session event, and when it reached the socket (load timing).
-    Event(String, Value, Instant),
-    Snapshot(String, Option<Box<Snapshot>>, SnapshotTiming),
+    /// A live event of an attached session, with the attach generation it came from.
+    Event(String, Value, Instant, u64),
+    /// A snapshot, with the attach generation that asked for it.
+    Snapshot(String, Option<Box<Snapshot>>, SnapshotTiming, u64),
     Files(String, FileIndex),
     /// MEDIA-003: an agent session's extra image folders.
     AgentRoots(String, Vec<String>),
@@ -60,6 +62,14 @@ pub enum Msg {
     Toast(crate::chrome::ToastKind, String, Option<String>),
     /// A new session was created: open it (SESS-001).
     Created(String),
+    /// `listAgents` (the roster's Team section).
+    Agents(Vec<engine_client::api::AgentInfo>),
+    /// AGENT-006: an agent's front chat (and the saved character to assign).
+    AgentOpened(String, Option<String>),
+    /// P2-M2: look at the Electron app's data again now (the demo seed wrote it).
+    ElectronCheck,
+    /// P2-M5: a `getUsage` answer for a usageKey (ACCT-004…007).
+    Usage(String, Result<Box<engine_client::api::UsageDetail>, String>),
 }
 
 pub struct Workspace {
@@ -74,7 +84,7 @@ pub struct Workspace {
     reconnect_attempt: u32,
     /// Set on quit: an in-flight reconnect loop stops.
     quitting: Arc<AtomicBool>,
-    engine_id: String,
+    pub(crate) engine_id: String,
     _sandbox: Option<Sandbox>,
     pub(crate) tx: UnboundedSender<Msg>,
     _sessions_sub: Subscription,
@@ -100,7 +110,32 @@ pub struct Workspace {
     select_first: bool,
     /// AGENT_STUDIO_SESSION=<name>: open the session with this name once it is listed (screenshots).
     select_name: Option<String>,
-    named: bool,
+    pub(crate) named: bool,
+    /// P2-M1: needs-you, characters, view prefs, motion.
+    pub(crate) roster: crate::roster::Roster,
+    /// P2-M4: the sessions board, pins, unread, captures / tags read in.
+    pub(crate) board: crate::board::Board,
+    /// P2-M7: session links, ticket patterns and captures, git info.
+    pub(crate) links: crate::links::LinksCtl,
+    _activation: gpui::Subscription,
+    /// P2-M2: the Electron data import.
+    pub(crate) import: crate::import::ImportCtl,
+    /// P2-M3 (STUDIO-001): this app answers the controller's relayed tool calls.
+    _studio_sub: Subscription,
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
+    pub(crate) relay_log: crate::tasks::RelayLog,
+    /// P2-M5: subscription usage per login, its warnings and the popover.
+    pub(crate) usage: crate::usage::UsageCtl,
+    /// P2-M6: the colour theme (THEME-001…003).
+    pub(crate) theme: crate::theme_ctl::ThemeCtl,
+    _appearance: gpui::Subscription,
+    /// P2-M6: OS notifications and the dock badge (NOTIF-001…005).
+    pub(crate) notify: crate::notifications::NotifyCtl,
+    /// D19: sessions whose login is gone (the card in their chat).
+    pub(crate) signed_out: std::collections::HashMap<String, crate::signed_out::SignedOut>,
+    pub(crate) engine_dir: Option<std::path::PathBuf>,
+    /// Bumped on every attach (stale snapshots / events are dropped).
+    attach_gen: u64,
 }
 
 /// Where the app keeps small state files until the prefs store (PLAN §2.4):
@@ -173,15 +208,34 @@ impl Workspace {
         let (tx, mut rx) = unbounded::<Msg>();
         let client = s.client;
         let sessions_sub = watch_client(&client, &tx, 0);
+        let relay_log = crate::tasks::RelayLog::default();
+        let studio_sub = crate::tasks::start_relay(&client, relay_log.clone());
+        // P2-M2 (PLAN D10): import the Electron app's data before the stores load.
+        let data_dir = match &s.sandbox {
+            Some(sb) => Some(sb.root.clone()),
+            None => app_data_dir(),
+        };
+        let import = crate::import::ImportCtl::startup(
+            data_dir.clone(),
+            crate::import::electron_dir(s.sandbox.as_ref().map(|sb| sb.root.as_path())),
+        );
         {
             let (c, t) = (client.clone(), tx.clone());
             let demo = s.demo;
             let cwd = s.sandbox.as_ref().map(|sb| sb.root.join("proj"));
+            let electron = import.electron.clone();
             bg_spawn(cx, move || {
                 if demo {
                     if let Some(cwd) = cwd {
                         if let Some(sid) = seed_demo(&c, &cwd) {
                             let _ = t.unbounded_send(Msg::Select(sid));
+                        }
+                        // The Electron app's data for the team (written after the
+                        // agents exist, so the import has their ids).
+                        if let Some(dir) = electron {
+                            if seed_electron_export(&c, &dir) {
+                                let _ = t.unbounded_send(Msg::ElectronCheck);
+                            }
                         }
                         if real_shape_demo() {
                             seed_real_shape(&c, &cwd);
@@ -239,6 +293,8 @@ impl Workspace {
                 }
                 this.last_link_action = Some((id.clone(), url.clone()));
             }
+            // NAV-017: "Open task" on a task-update card.
+            ThreadEvent::OpenSession(sid) => this.select(sid.clone(), window, cx),
         })
         .detach();
 
@@ -254,10 +310,23 @@ impl Workspace {
             Some(sb) => Some(sb.root.join("agent-studio.bookmarks.json")),
             None => app_data_dir().map(|d| d.join("agent-studio.bookmarks.json")),
         };
+        // THEME-002: the stored theme (after the import) before the first frame.
+        let theme = crate::theme_ctl::ThemeCtl::load(data_dir.as_deref(), crate::theme_ctl::is_dark(window.appearance()));
+        theme.apply(cx);
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| this.theme_on_appearance(window.appearance(), cx));
+        let notify = crate::notifications::NotifyCtl::new(s.sandbox.is_some());
+        crate::notifications::register_click_handler(cx.entity().downgrade(), window.window_handle(), cx);
+        let board = crate::board::Board::default();
+        let links = crate::links::LinksCtl::load(data_dir.as_deref(), s.sandbox.is_some());
+        let mut roster = crate::roster::Roster::new(data_dir);
+        roster.focused = window.is_window_active();
+        #[cfg(feature = "screenshot")]
+        thread_view.update(cx, |tv, _| tv.set_hits(roster.hits.clone()));
+        let activation = cx.observe_window_activation(window, |this, window, cx| this.roster_on_focus(window.is_window_active(), cx));
         let bookmarks =
             bookmarks_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| BookmarkStore::from_json(&s)).unwrap_or_default();
 
-        Workspace {
+        let mut ws = Workspace {
             client,
             client_gen: 0,
             connector: s.connector,
@@ -286,7 +355,37 @@ impl Workspace {
             select_first: s.select_first,
             select_name: std::env::var("AGENT_STUDIO_SESSION").ok(),
             named: std::env::var_os("AGENT_STUDIO_SESSION").is_some(),
-        }
+            roster,
+            board,
+            links,
+            _activation: activation,
+            import,
+            _studio_sub: studio_sub,
+            relay_log,
+            usage: Default::default(),
+            theme,
+            _appearance: appearance,
+            notify,
+            signed_out: Default::default(),
+            engine_dir: s.engine_dir,
+            attach_gen: 0,
+        };
+        ws.start_import_poll(cx);
+        crate::notifications::self_test(cx);
+        ws
+    }
+
+    /// PREF-004: may state of sessions missing from this list be dropped? A
+    /// list in hand means the engine reported (Electron's `sessionsLoaded`);
+    /// there are no SSH hosts to wait for until Phase 3 (saved hosts resolved,
+    /// none remembered — pins on remote hosts are kept by `prune_sessions`);
+    /// the Rust app also wants its local connection up, so a list from a
+    /// half-dead transport never prunes.
+    pub(crate) fn may_prune(&self) -> bool {
+        let status = std::collections::HashMap::new();
+        let gate =
+            studio_core::notify::PruneGate { sessions_loaded: true, saved_hosts_resolved: true, remote_hosts: &[], engine_status: &status };
+        studio_core::notify::may_prune(&gate) && self.engine_status == EngineStatus::Connected
     }
 
     /// Update the open's load trace, if one is running; redraw the thread when
@@ -326,6 +425,10 @@ impl Workspace {
             self.composer.update(cx, |c, _| c.set_history(hist));
         }
         self.sync_composer(cx);
+        // D19: an expired login ends this turn → the card.
+        self.signed_out_check(cx);
+        // P2-M7: links and captures (LINK-004, TAG-006).
+        self.links_sync(cx);
     }
 
     /// Working/waiting, context meter, advertised commands, conversation id.
@@ -395,6 +498,7 @@ impl Workspace {
     fn reconnected(&mut self, client: Client, cx: &mut Context<Self>) {
         self.client_gen += 1;
         self._sessions_sub = watch_client(&client, &self.tx, self.client_gen);
+        self._studio_sub = crate::tasks::start_relay(&client, self.relay_log.clone());
         self.client = client;
         self.engine_status = EngineStatus::Connected;
         let (c, t) = (self.client.clone(), self.tx.clone());
@@ -421,16 +525,22 @@ impl Workspace {
     /// The attach protocol: subscribe, then snapshot (the thread buffers live events until it lands).
     fn attach(&mut self, sid: String, cx: &mut Context<Self>) {
         self.session_sub = None;
+        // Each attach has its own generation: a snapshot or events of an earlier
+        // attach of the same session (A → B → A while an 11 MB snapshot is in
+        // flight) arriving late must not roll the thread back (stress flake:
+        // a stale "working" status outlived the turn).
+        self.attach_gen += 1;
+        let gen = self.attach_gen;
         let t = self.tx.clone();
         let s2 = sid.clone();
         self.session_sub = Some(self.client.on_session_event(&sid, move |ev| {
-            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now()));
+            let _ = t.unbounded_send(Msg::Event(s2.clone(), ev, Instant::now(), gen));
         }));
         let (c, t) = (self.client.clone(), self.tx.clone());
         bg_spawn(cx, move || {
             let (r, timing) = c.snapshot_timed(&sid);
             let m = match r {
-                Ok(s) => Msg::Snapshot(sid, s.map(Box::new), timing),
+                Ok(s) => Msg::Snapshot(sid, s.map(Box::new), timing, gen),
                 Err(e) => Msg::Error(e.message),
             };
             let _ = t.unbounded_send(m);
@@ -469,6 +579,19 @@ impl Workspace {
         let list = self.selected.as_deref().map(|s| self.bookmarks.get(s).to_vec()).unwrap_or_default();
         let items = self.thread.thread_items();
         self.thread_view.update(cx, |tv, cx| tv.set_bookmarks(list, items, cx));
+    }
+
+    /// After an Electron import rewrote the bookmarks file.
+    pub(crate) fn reload_bookmarks(&mut self, text: Option<String>, cx: &mut Context<Self>) {
+        if let Some(t) = text {
+            self.bookmarks = BookmarkStore::from_json(&t);
+            self.push_bookmarks(cx);
+        }
+    }
+
+    /// After an Electron import rewrote the recent commands.
+    pub(crate) fn set_recent_commands(&mut self, r: studio_core::composer::RecentCommands, cx: &mut Context<Self>) {
+        self.composer.update(cx, |c, _| c.set_recent(r));
     }
 
     fn save_bookmarks(&self) {
@@ -596,6 +719,8 @@ impl Workspace {
         let (c, t) = (self.client.clone(), self.tx.clone());
         match ev {
             ComposerEvent::Prompt(blocks) => {
+                // COMP-008: sending clears the "follow up" flag.
+                self.clear_unread_on_send(&sid, cx);
                 self.thread_view.update(cx, |tv, cx| tv.stick_to_bottom(cx));
                 let blocks = blocks.clone();
                 bg_spawn(cx, move || {
@@ -671,7 +796,9 @@ impl Workspace {
         let mut run: Option<(String, Vec<(Value, Instant)>)> = None;
         for msg in batch {
             match msg {
-                Msg::Event(sid, ev, rx) if run.as_ref().is_none_or(|(s, _)| *s == sid) => {
+                // From an earlier attach: dropped.
+                Msg::Event(_, _, _, gen) if gen != self.attach_gen => {}
+                Msg::Event(sid, ev, rx, _) if run.as_ref().is_none_or(|(s, _)| *s == sid) => {
                     run.get_or_insert_with(|| (sid, Vec::new())).1.push((ev, rx));
                 }
                 other => {
@@ -679,7 +806,7 @@ impl Workspace {
                         self.apply_events(&sid, evs, cx);
                     }
                     match other {
-                        Msg::Event(sid, ev, rx) => run = Some((sid, vec![(ev, rx)])),
+                        Msg::Event(sid, ev, rx, _) => run = Some((sid, vec![(ev, rx)])),
                         m => self.handle(m, window, cx),
                     }
                 }
@@ -737,6 +864,10 @@ impl Workspace {
                 let working = self.thread.claude_status.as_deref() == Some("working");
                 self.thread_view.update(cx, |tv, cx| tv.set_working(working, cx));
                 self.sync_composer(cx);
+                // D19: the status change that ends a failed turn (no new items).
+                self.signed_out_check(cx);
+                // TAG-006: a turn that ends without new items is captured too.
+                self.links_sync(cx);
             }
         }
         let bytes = self.client.bytes_received();
@@ -756,7 +887,7 @@ impl Workspace {
     fn handle(&mut self, msg: Msg, window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var_os("AGENT_STUDIO_DEBUG").is_some() {
             match &msg {
-                Msg::Snapshot(s, snap, _) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
+                Msg::Snapshot(s, snap, _, _) => eprintln!("[ui] snapshot {s}: {:?} events", snap.as_ref().map(|x| x.events.len())),
                 Msg::Error(e) => eprintln!("[ui] error: {e}"),
                 Msg::Attempt(n) => eprintln!("[ui] reconnect attempt {n}"),
                 Msg::Disconnected(g) => eprintln!("[ui] disconnected (client {g})"),
@@ -764,22 +895,19 @@ impl Workspace {
             }
         }
         match msg {
-            Msg::Sessions(mut list) => {
-                list.sort_by(|a, b| {
-                    let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
-                    let kb = b.last_attached_at.as_deref().unwrap_or(&b.created_at);
-                    kb.cmp(ka)
-                });
+            // Kept in the engine's order (ROSTER-003: rows don't jump).
+            Msg::Sessions(list) => {
                 self.sessions = list;
                 let live: HashSet<String> = self.sessions.iter().map(|m| m.id.clone()).collect();
-                self.composer.update(cx, |c, _| c.prune_drafts(&live));
-                // SESS-013 (bookmarks part): only from a live engine list.
-                if self.engine_status == EngineStatus::Connected {
+                // SESS-013 / PREF-004: drafts and bookmarks behind the prune gate.
+                if self.may_prune() {
+                    self.composer.update(cx, |c, _| c.prune_drafts(&live));
                     let before = self.bookmarks.clone();
                     self.bookmarks.prune(&live);
                     if before != self.bookmarks {
                         self.save_bookmarks();
                     }
+                    self.links_prune(&live, cx);
                 }
                 // The open session was deleted: close its chat (SESS-011).
                 if self.selected.as_ref().is_some_and(|s| !live.contains(s)) {
@@ -788,8 +916,17 @@ impl Workspace {
                     self.thread = SessionThread::new();
                     self.composer.update(cx, |c, cx| c.set_session(None, window, cx));
                 }
+                self.roster_on_sessions(cx);
+                self.push_task_sessions(cx);
+                self.usage_sync_targets(cx);
+                self.transfer_sessions_changed(cx);
                 if self.select_first && self.selected.is_none() {
-                    if let Some(first) = self.sessions.first().map(|m| m.id.clone()) {
+                    let newest = self.sessions.iter().max_by(|a, b| {
+                        let ka = a.last_attached_at.as_deref().unwrap_or(&a.created_at);
+                        let kb = b.last_attached_at.as_deref().unwrap_or(&b.created_at);
+                        ka.cmp(kb)
+                    });
+                    if let Some(first) = newest.map(|m| m.id.clone()) {
                         self.select_first = false;
                         self.select(first, window, cx);
                     }
@@ -801,9 +938,13 @@ impl Workspace {
                     }
                 }
             }
-            Msg::Event(sid, ev, rx) => self.apply_events(&sid, vec![(ev, rx)], cx),
-            Msg::Snapshot(sid, snap, timing) => {
-                if self.selected.as_deref() == Some(sid.as_str()) {
+            Msg::Event(sid, ev, rx, gen) => {
+                if gen == self.attach_gen {
+                    self.apply_events(&sid, vec![(ev, rx)], cx)
+                }
+            }
+            Msg::Snapshot(sid, snap, timing, gen) => {
+                if self.selected.as_deref() == Some(sid.as_str()) && gen == self.attach_gen {
                     match snap {
                         Some(s) => {
                             let t0 = Instant::now();
@@ -868,6 +1009,10 @@ impl Workspace {
                 }
             }
             Msg::Error(e) => self.status = Some(e),
+            Msg::Agents(list) => self.roster_set_agents(list),
+            Msg::AgentOpened(sid, character) => self.agent_opened(sid, character, window, cx),
+            Msg::ElectronCheck => self.electron_check(false, cx),
+            Msg::Usage(key, r) => self.usage_result(key, r, cx),
             // The demo's default session, unless one was asked for by name.
             Msg::Select(sid) if !self.named => self.select(sid, window, cx),
             Msg::Select(_) => {}
@@ -885,10 +1030,14 @@ impl Workspace {
         cx.notify();
     }
 
-    fn select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn select(&mut self, sid: String, window: &mut Window, cx: &mut Context<Self>) {
+        // Opening a session closes the board and the switcher (SESS-004, NAV-009).
+        self.chrome.switcher = None;
+        self.close_board(window, cx);
         if self.selected.as_deref() == Some(sid.as_str()) {
             return;
         }
+        let old = self.selected.clone();
         // COMP-005: keep the old session's draft, show this one's; focus the box.
         self.composer.update(cx, |c, cx| c.set_session(Some(sid.clone()), window, cx));
         // Attach protocol: subscribe, then snapshot; the thread buffers live events until it lands.
@@ -907,6 +1056,11 @@ impl Workspace {
         self.chrome.renaming = None;
         self.attach(sid.clone(), cx);
         self.push_bookmarks(cx);
+        self.push_task_sessions(cx);
+        self.roster_on_view(old.as_deref(), cx);
+        self.usage_on_select(cx);
+        // P2-M7: the previous session's links go; the repo link is fetched.
+        self.links_sync(cx);
         // MEDIA-003: an agent's session also shows images from the agent's home
         // and allowed folders (those not under the session folder).
         if let Some(agent) = self.sessions.iter().find(|m| m.id == sid).and_then(|m| m.agent_id.clone()) {
@@ -963,7 +1117,7 @@ impl Workspace {
     }
 
     /// SESS-001: "+ New" opens the New Session picker.
-    fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_palette(window, cx);
     }
 
@@ -989,6 +1143,10 @@ impl Workspace {
 
     #[cfg(feature = "screenshot")]
     pub fn probe_thread_view(&self) -> Entity<ThreadView> {
+        self.thread_view.clone()
+    }
+
+    pub(crate) fn thread_view_entity(&self) -> Entity<ThreadView> {
         self.thread_view.clone()
     }
 
@@ -1117,73 +1275,6 @@ impl Workspace {
     fn selected_meta(&self) -> Option<&SessionMeta> {
         self.sessions.iter().find(|m| Some(&m.id) == self.selected.as_ref())
     }
-
-    // ── rendering ─────────────────────────────────────────────────────────────
-
-    fn render_sessions(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("sessions")
-            .flex()
-            .flex_col()
-            .w(px(260.))
-            .h_full()
-            .flex_none()
-            .bg(rgb(PANEL))
-            .border_r_1()
-            .border_color(rgb(SURFACE))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .px_3()
-                    .py_2()
-                    .child(div().text_color(rgb(DIM)).text_size(px(11.)).child("SESSIONS"))
-                    .child(
-                        button("new", "+ New", ACCENT)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.new_session(window, cx))),
-                    ),
-            )
-            .child(div().id("sessions-scroll").flex_1().overflow_y_scroll().children(self.sessions.iter().map(|m| {
-                let sid = m.id.clone();
-                let sid_menu = m.id.clone();
-                let busy = self.chrome.busy.get(&m.id).map(|b| format!("{b}…"));
-                let selected = self.selected.as_ref() == Some(&m.id);
-                let dot = match (m.status.as_str(), m.claude_status.as_deref()) {
-                    (_, Some("waiting")) => ORANGE,
-                    (_, Some("working")) => ACCENT,
-                    ("running", _) => GREEN,
-                    _ => FAINT,
-                };
-                let folder = m.cwd.rsplit('/').next().unwrap_or(&m.cwd).to_string();
-                div()
-                    .id(SharedString::from(format!("s-{}", m.id)))
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .px_3()
-                    .py_2()
-                    .cursor_pointer()
-                    .when(selected, |d| d.bg(rgb(SURFACE)))
-                    .hover(|d| d.bg(rgb(0x262637)))
-                    .child(div().size(px(8.)).rounded_full().bg(rgb(dot)).flex_none())
-                    .child(div().flex().flex_col().overflow_hidden().child(div().truncate().child(m.name.clone())).child(
-                        div().truncate().text_size(px(11.)).text_color(rgb(DIM)).child(format!(
-                            "{folder} · {}",
-                            busy.unwrap_or_else(|| m.claude_status.clone().unwrap_or_else(|| m.status.clone()))
-                        )),
-                    ))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.select(sid.clone(), window, cx)))
-                    .on_mouse_down(
-                        gpui::MouseButton::Right,
-                        cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.open_session_menu(sid_menu.clone(), ev.position, window, cx);
-                        }),
-                    )
-            })))
-            .child(div().px_3().py_2().text_size(px(10.)).text_color(rgb(FAINT)).child(format!("engine {}", self.engine_id)))
-    }
 }
 
 pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color: u32) -> gpui::Stateful<gpui::Div> {
@@ -1198,7 +1289,7 @@ pub fn button(id: impl Into<SharedString>, label: impl Into<SharedString>, color
         .text_color(c)
         .text_size(px(12.))
         .cursor_pointer()
-        .hover(|d| d.bg(rgb(SURFACE)))
+        .hover(|d| d.bg(rgb(SURFACE())))
         .child(label.into())
 }
 
@@ -1392,6 +1483,7 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
         let _ = c.prompt_text(&m.id, "demo-images");
         idle(&m.id);
     }
+    seed_team(c, cwd);
     if let Ok(m) = c.create_session(cwd, Some("M1 thread demo")) {
         wait_ready(&m.id);
         let _ = c.prompt_text(&m.id, "Can you summarise what changed?");
@@ -1411,6 +1503,91 @@ fn seed_demo(c: &Client, cwd: &Path) -> Option<String> {
     None
 }
 
+/// P2-M1 demo: a team for the roster and the strip — agent "Mia" whose front
+/// chat waits for a permission, with a running task and a finished one; agent
+/// "Bo Builder" with no front chat (not running); a plain running session.
+pub const TEAM_AGENT: &str = "Mia";
+pub const TEAM_IDLE_AGENT: &str = "Bo Builder";
+pub const TEAM_RUNNING_TASK: &str = "Mia · Port the roster #42";
+pub const TEAM_DONE_TASK: &str = "Mia · Release notes";
+pub const TEAM_PLAIN_RUNNING: &str = "watch CI – tiếng Việt";
+
+fn seed_team(c: &Client, cwd: &str) {
+    let ready = |sid: &str| {
+        for _ in 0..100 {
+            if c.snapshot(sid).ok().flatten().is_some_and(|s| s.acp_session_id.is_some() && s.claude_status.as_deref() != Some("working")) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    if let Ok(mia) = c.create_agent(TEAM_AGENT, "Release") {
+        ready(&mia.session.id);
+        let home = mia.agent.home.clone();
+        if let Ok(t) = c.create_agent_session(&home, TEAM_DONE_TASK, &mia.agent.id, Some("t-notes")) {
+            ready(&t.id);
+            let _ = c.prompt_text(&t.id, "Draft the notes");
+        }
+        if let Ok(t) = c.create_agent_session(&home, TEAM_RUNNING_TASK, &mia.agent.id, Some("t-roster")) {
+            ready(&t.id);
+            let _ = c.prompt_text(&t.id, "slow");
+        }
+        let _ = c.prompt_text(&mia.session.id, "permission");
+    }
+    if let Ok(bo) = c.create_agent(TEAM_IDLE_AGENT, "Builds things") {
+        ready(&bo.session.id);
+        let _ = c.kill(&bo.session.id);
+    }
+    if let Ok(m) = c.create_session(cwd, Some(TEAM_PLAIN_RUNNING)) {
+        ready(&m.id);
+        let _ = c.prompt_text(&m.id, "slow");
+    }
+}
+
+/// P2-M2 demo: the character the seeded Electron export gives the plain running session.
+pub const ELECTRON_CHARACTER: &str = "Scout";
+/// …and the face it gives Mia (her interim face would be another).
+pub const ELECTRON_MIA_LOOK: &str = "panda";
+
+/// P2-M2 demo: what an Electron app with this team would have exported
+/// (`<sandbox>/electron-userdata/electron-export.json`, docs/rewrite/ELECTRON-DATA.md):
+/// Mia's character (her face, linked to her agent), "Scout" on the plain
+/// running session, a pin and a tag. Never written outside the sandbox.
+fn seed_electron_export(c: &Client, dir: &Path) -> bool {
+    let Ok(agents) = c.list_agents() else { return false };
+    let Some(mia) = agents.iter().find(|a| a.name == TEAM_AGENT) else { return false };
+    let sessions = c.list_sessions().unwrap_or_default();
+    let plain = sessions.iter().find(|m| m.name == TEAM_PLAIN_RUNNING).map(|m| m.id.clone()).unwrap_or_default();
+    let mut assignments = serde_json::Map::new();
+    if let Some(front) = &mia.front_sid {
+        assignments.insert(front.clone(), json!("electron-mia"));
+    }
+    assignments.insert(plain.clone(), json!("electron-scout"));
+    let characters = json!({ "state": { "characters": [
+        { "id": "electron-mia", "name": TEAM_AGENT, "role": "Release", "look": ELECTRON_MIA_LOOK, "agent": { "id": mia.id, "host": null } },
+        { "id": "electron-scout", "name": ELECTRON_CHARACTER, "role": "Watches CI", "look": "fox" },
+    ], "assignments": assignments }, "version": 3 });
+    let prefs = json!({ "state": { "pinnedSessions": { plain.clone(): true }, "sessionTag": { plain: "bug" } }, "version": 2 });
+    let export = json!({
+        "format": studio_core::electron_data::EXPORT_FORMAT,
+        "version": 1,
+        "exportedAt": "2026-12-28T00:00:00.000Z",
+        "appVersion": "0.6.6",
+        "localStorage": {
+            "studio.colorTheme": "dark-modern",
+            "agent-studio.view-prefs": prefs.to_string(),
+            "agent-studio.tags": json!({ "state": { "tags": [{ "id": "bug", "name": "Bug", "color": "red" }] }, "version": 1 }).to_string(),
+            "agent-studio.characters": characters.to_string(),
+            "agent-studio.captures": null,
+            // No recent commands: the composer probe checks the "/" list order.
+            "agent-studio.recent-commands": null,
+            "agent-studio.bookmarks": null,
+        },
+    });
+    let _ = std::fs::create_dir_all(dir);
+    std::fs::write(dir.join(studio_core::electron_data::EXPORT_FILE), serde_json::to_string_pretty(&export).unwrap_or_default()).is_ok()
+}
+
 /// The name of the real-shape demo's big session (stress probe).
 pub const REAL_SHAPE_SESSION: &str = "Real-shape thread – tiếng Việt ⌘";
 /// Rounds in the big session: each is 5–6 rows (thought, read, command, diff,
@@ -1427,18 +1604,29 @@ pub fn real_shape_demo() -> bool {
 /// Seeded after the small demo (which stays selected): many sessions with
 /// long non-ASCII names, and one big thread from the fake adapter's
 /// "demo-big" turn — long tool outputs, diffs, images, code and tables.
+/// The real-shape seed's small sessions: `"<name> #<i>"` for i in 0..REAL_SHAPE_COUNT.
+const REAL_SHAPE_NAMES: [&str; 6] = [
+    "Sửa lỗi đăng nhập",
+    "Refactor parser – CRLF ⌘",
+    "日本語のセッション",
+    "Release notes ✅ 🚀",
+    "A very long session name that keeps going well past the width of the sessions list",
+    "café / naïve / Zürich",
+];
+pub const REAL_SHAPE_COUNT: usize = 24;
+
+/// One of the real-shape seed's small sessions (probes wait for their turns).
+#[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
+pub fn is_real_shape_name(name: &str) -> bool {
+    name.rsplit_once(" #")
+        .is_some_and(|(base, n)| REAL_SHAPE_NAMES.contains(&base) && n.parse::<usize>().is_ok_and(|n| n < REAL_SHAPE_COUNT))
+}
+
 fn seed_real_shape(c: &Client, cwd: &Path) {
     let cwd = cwd.to_str().unwrap_or("~");
-    const NAMES: [&str; 6] = [
-        "Sửa lỗi đăng nhập",
-        "Refactor parser – CRLF ⌘",
-        "日本語のセッション",
-        "Release notes ✅ 🚀",
-        "A very long session name that keeps going well past the width of the sessions list",
-        "café / naïve / Zürich",
-    ];
+    const NAMES: [&str; 6] = REAL_SHAPE_NAMES;
     let mut ids = Vec::new();
-    for i in 0..24 {
+    for i in 0..REAL_SHAPE_COUNT {
         if let Ok(m) = c.create_session(cwd, Some(&format!("{} #{i}", NAMES[i % NAMES.len()]))) {
             ids.push(m.id);
         }
@@ -1544,6 +1732,12 @@ pub fn seed_resume_demo(c: &Client, cwd: &Path, rounds: usize) -> anyhow::Result
 }
 
 impl Workspace {
+    /// The sandbox's environment (`--sandbox`: the sign-in terminal runs the
+    /// fake `claude` with the sandbox's HOME); None = this process's.
+    pub(crate) fn sandbox_env(&self) -> Option<std::collections::BTreeMap<String, String>> {
+        self._sandbox.as_ref().map(|s| s.env.clone())
+    }
+
     pub(crate) fn composer_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected.is_some() {
             self.composer.update(cx, |c, cx| c.focus(window, cx));
@@ -1552,12 +1746,14 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.roster_begin_frame();
+        self.sync_badge();
         let items_empty = self.thread.thread_items().is_empty();
         let thread = if self.selected.is_none() {
             div().flex_1().into_any_element()
         } else if items_empty && (!self.thread.has_snapshot || self.thread.loading) && !self.overlay.is_shown() {
-            div().flex_1().p_5().text_color(rgb(DIM)).child("Loading…").into_any_element()
+            div().flex_1().p_5().text_color(rgb(DIM())).child("Loading…").into_any_element()
         } else if items_empty && !self.overlay.is_shown() {
             // CHAT-006
             div()
@@ -1571,41 +1767,76 @@ impl Render for Workspace {
                 .child(
                     div()
                         .text_size(px(12.))
-                        .text_color(rgb(DIM))
+                        .text_color(rgb(DIM()))
                         .child("Edits, commands, and explanations. Tool calls and permission requests appear inline."),
                 )
                 .into_any_element()
         } else {
             div().flex().flex_col().flex_1().min_h_0().child(self.thread_view.clone()).into_any_element()
         };
-        let title = self.render_title_bar(cx);
+        let title = self.render_title_bar(window, cx);
+        let strip = self.render_strip(window, cx);
+        // NAV-001: the board is drawn over the chat and the roster (which keep
+        // their state underneath); the roster hides while it's open.
+        let board_open = self.board.open;
+        let roster = (self.roster.prefs.roster_visible && !board_open).then(|| (self.render_sash(cx), self.render_roster(window, cx)));
+        let activity = self.render_activity_bar(cx);
+        let board = board_open.then(|| self.render_board(window, cx));
+        self.roster_end_frame(cx);
+        let dragging = self.sash_dragging();
         let banners = self.render_banners(cx);
         let overlay = self.render_overlay();
         let toasts = self.render_toasts(cx);
+        let status_bar = self.render_status_bar(cx);
+        let usage_popover = self.render_usage_popover(cx);
         let modal = self.render_modal(cx);
         let menu = self.render_menu();
 
+        let (sash, roster) = roster.unzip();
         div()
             .relative()
             .flex()
+            .flex_col()
             .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(BG()))
+            .text_color(rgb(TEXT()))
             .text_size(px(13.5))
-            .child(self.render_sessions(cx))
+            .when(dragging, |d| d.cursor(gpui::CursorStyle::ResizeLeftRight))
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| this.sash_move(ev, window, cx)))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.sash_up(cx)))
+            // NAV-014 (bound in main.rs; work from any focused field).
+            .on_action(cx.listener(|this, _: &crate::ToggleBoard, window, cx| this.toggle_board(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::TogglePalette, window, cx| this.toggle_palette(window, cx)))
+            .on_action(cx.listener(|this, _: &crate::ToggleSwitcher, window, cx| this.toggle_switcher(window, cx)))
+            .child(title)
+            .children(strip)
+            .children(banners)
             .child(
                 div()
                     .flex()
-                    .flex_col()
                     .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(title)
-                    .children(banners)
-                    .child(div().relative().flex().flex_col().flex_1().min_h_0().child(thread).children(overlay))
-                    .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
+                    .min_h_0()
+                    .w_full()
+                    .child(activity)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .when(board_open, |d| d.hidden())
+                            .child(div().relative().flex().flex_col().flex_1().min_h_0().child(thread).children(overlay))
+                            .children(self.render_signed_out(cx))
+                            .when(self.selected.is_some(), |d| d.child(self.composer.clone())),
+                    )
+                    .children(board)
+                    .children(sash)
+                    .children(roster),
             )
+            .child(status_bar)
             .children(toasts)
+            .children(usage_popover)
             .children(modal)
             .children(menu)
     }
@@ -1614,6 +1845,11 @@ impl Render for Workspace {
 /// M5 probe / screenshot hooks.
 #[cfg(feature = "screenshot")]
 impl Workspace {
+    /// P2-M8: the sandbox folder (exports are written there).
+    pub fn probe_sandbox_root(&self) -> Option<std::path::PathBuf> {
+        self._sandbox.as_ref().map(|sb| sb.root.clone())
+    }
+
     /// Kill the sandbox daemon hard (SIGKILL), like a crash.
     pub fn probe_kill_daemon(&mut self) -> bool {
         match self._sandbox.as_mut() {
@@ -1632,6 +1868,28 @@ impl Workspace {
     pub fn probe_error_dialog(&mut self, message: &str, cx: &mut Context<Self>) {
         self.chrome.dialog = Some(crate::chrome::Dialog::Error { message: message.into() });
         cx.notify();
+    }
+
+    /// Screenshot helper (P2-M1).
+    pub fn demo_p2(&mut self, mode: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.roster_on_focus(true, cx);
+        self.roster.attention.done.retain(|sid, _| self.sessions.iter().any(|m| m.id == *sid && m.name == TEAM_DONE_TASK));
+        if let Some(sid) = self.sessions.iter().find(|m| m.name == TEAM_AGENT && m.agent_id.is_some()).map(|m| m.id.clone()) {
+            self.named = true;
+            self.select(sid, window, cx);
+        }
+        if mode == "hidden" {
+            self.roster.prefs.roster_visible = false;
+        }
+        cx.notify();
+    }
+
+    pub fn probe_prefs_file(&self) -> String {
+        self._sandbox.as_ref().and_then(|sb| std::fs::read_to_string(sb.root.join("agent-studio.view-prefs.json")).ok()).unwrap_or_default()
+    }
+
+    pub fn probe_characters_file(&self) -> String {
+        self._sandbox.as_ref().and_then(|sb| std::fs::read_to_string(sb.root.join("agent-studio.characters.json")).ok()).unwrap_or_default()
     }
 
     pub fn probe_bookmarks_file(&self) -> String {

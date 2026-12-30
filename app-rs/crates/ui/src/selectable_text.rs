@@ -47,6 +47,11 @@ impl TextRegistry {
         self.0.borrow().is_empty()
     }
 
+    /// Where text was painted this frame (probes: a press that starts a selection).
+    pub fn painted_bounds(&self) -> Vec<Bounds<Pixels>> {
+        self.0.borrow().iter().map(|p| p.bounds).collect()
+    }
+
     fn push(&self, key: FragKey, bounds: Bounds<Pixels>, layout: TextLayout) {
         let mut v = self.0.borrow_mut();
         v.retain(|p| p.key != key);
@@ -172,7 +177,7 @@ impl SelectableText {
             selected: None,
             links: Vec::new(),
             registry: registry.clone(),
-            selection_color: gpui::rgba(0x89b4fa55).into(),
+            selection_color: gpui::rgba(crate::theme::SELECTION()).into(),
         }
     }
 

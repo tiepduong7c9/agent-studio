@@ -103,6 +103,24 @@ pub fn is_tool_running(status: &str) -> bool {
     !matches!(status, "completed" | "failed" | "cancelled")
 }
 
+/// CHAT-018: whether a row sits on the timeline (has a dot and connectors).
+/// User bubbles (incl. app messages), notices and interrupted rows don't.
+pub fn on_rail(it: &ThreadItem) -> bool {
+    !matches!(it, ThreadItem::User { .. } | ThreadItem::Notice { .. } | ThreadItem::Interrupted { .. })
+}
+
+/// CHAT-018 connectors of row `ix` (AcpThread.css `.acp-row::after`): each
+/// rail row joins the next one when that is on the rail too, so the line
+/// never overhangs the first or last dot and breaks around user / meta rows.
+/// (from the previous row down to this dot, from this dot down to the next).
+pub fn rail_segments(on: impl Fn(usize) -> Option<bool>, ix: usize) -> (bool, bool) {
+    if on(ix) != Some(true) {
+        return (false, false);
+    }
+    let up = ix > 0 && on(ix - 1) == Some(true);
+    (up, on(ix + 1) == Some(true))
+}
+
 fn text_of(c: Option<&Value>) -> &str {
     c.and_then(|c| c.get("text")).and_then(Value::as_str).unwrap_or("")
 }
@@ -514,6 +532,22 @@ pub fn model_label(id: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rail_connects_rail_rows_only() {
+        // user, thought, tool, notice, assistant, tool, user, error
+        let on = [false, true, true, false, true, true, false, true];
+        let seg = |ix| rail_segments(|i| on.get(i).copied(), ix);
+        assert_eq!(seg(0), (false, false));
+        assert_eq!(seg(1), (false, true));
+        assert_eq!(seg(2), (true, false));
+        assert_eq!(seg(3), (false, false));
+        assert_eq!(seg(4), (false, true));
+        assert_eq!(seg(5), (true, false));
+        assert_eq!(seg(7), (false, false), "the last row has no connector below");
+        assert!(!on_rail(&ThreadItem::Interrupted { id: "i".into() }));
+        assert!(on_rail(&ThreadItem::Error { id: "e".into(), message: "x".into() }));
+    }
 
     /// Apply `d` to `mirror` using the model's current items.
     fn splice(mirror: &mut Vec<usize>, d: &Delta, next_id: &mut usize) {

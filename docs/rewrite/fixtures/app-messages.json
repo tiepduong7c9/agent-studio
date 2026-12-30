@@ -1,5 +1,5 @@
 {
-  "description": "Prompts the app/engine sends into a chat (src/renderer/src/acp/app-messages.ts). Text starting \"[Agent Studio]\" is an app message: task notices parse into task-update cards (from _meta.agentStudio.notices when present, else from the text), anything else is a system note. Inputs were produced by engine/src/acp/task-notice.ts.",
+  "description": "Prompts the app/engine sends into a chat (src/renderer/src/acp/app-messages.ts). Text starting \"[Agent Studio]\" is an app message: task notices parse into task-update cards (from _meta.agentStudio.notices when present, else from the text), anything else is a system note. Inputs were produced by engine/src/acp/task-notice.ts. appMessageView = what AppMessageCard.tsx draws for parseAppMessage(text, meta) (transcribed in tests/unit/task-cards.mjs; numbers formatted en-US); taskSession = its useTaskSession(sessions, chatSid, taskId) → the sid \"Open task\" opens, or null (no button).",
   "generatedBy": "tests/unit/gen-fixtures.mjs",
   "cases": [
     {
@@ -213,6 +213,1043 @@
           }
         ]
       }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "non-ASCII notices via _meta (cut reply, 11 steps, exited)",
+      "args": [
+        "[Agent Studio] Task viet-7a (\"Sửa lỗi “Đăng nhập” – ⌘K 🚀\") finished its turn.\n\nReply:\n## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn\n\n[Reply cut here: 2134 more characters. read_task shows all of it.]\n\nRecent steps (last 8 of 11):\n- Bước 4: đọc tệp – ⌘K 🚀\n- Bước 5: đọc tệp – ⌘K 🚀\n- Bước 6: đọc tệp – ⌘K 🚀\n- Bước 7: đọc tệp – ⌘K 🚀\n- Bước 8: đọc tệp – ⌘K 🚀\n- Bước 9: đọc tệp – ⌘K 🚀\n- Bước 10: đọc tệp – ⌘K 🚀 (cancelled)\n- Bước 11: đọc tệp – ⌘K 🚀 (in_progress)\n\n---\n\nTask gone-3 (\"Dọn dẹp\") stopped (its session ended).\n\nReply: (no text in its latest turn)",
+        {
+          "agentStudio": {
+            "notices": [
+              {
+                "kind": "task",
+                "taskId": "viet-7a",
+                "title": "Sửa lỗi “Đăng nhập” – ⌘K 🚀",
+                "status": "done",
+                "reply": "## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn",
+                "replyCut": 2134,
+                "waitingOn": [],
+                "steps": [
+                  {
+                    "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                    "status": "cancelled"
+                  },
+                  {
+                    "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                    "status": "in_progress"
+                  }
+                ],
+                "stepCount": 11
+              },
+              {
+                "kind": "task",
+                "taskId": "gone-3",
+                "title": "Dọn dẹp",
+                "status": "exited",
+                "reply": "",
+                "replyCut": 0,
+                "waitingOn": [],
+                "steps": [],
+                "stepCount": 0
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "tasks",
+        "updates": [
+          {
+            "taskId": "viet-7a",
+            "title": "Sửa lỗi “Đăng nhập” – ⌘K 🚀",
+            "status": "done",
+            "reply": "## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn",
+            "replyCut": 2134,
+            "waitingOn": [],
+            "steps": [
+              {
+                "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                "status": "cancelled"
+              },
+              {
+                "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                "status": "in_progress"
+              }
+            ],
+            "stepCount": 11
+          },
+          {
+            "taskId": "gone-3",
+            "title": "Dọn dẹp",
+            "status": "exited",
+            "reply": "",
+            "replyCut": 0,
+            "waitingOn": [],
+            "steps": [],
+            "stepCount": 0
+          }
+        ]
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "non-ASCII notices via text only",
+      "args": [
+        "[Agent Studio] Task viet-7a (\"Sửa lỗi “Đăng nhập” – ⌘K 🚀\") finished its turn.\n\nReply:\n## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn\n\n[Reply cut here: 2134 more characters. read_task shows all of it.]\n\nRecent steps (last 8 of 11):\n- Bước 4: đọc tệp – ⌘K 🚀\n- Bước 5: đọc tệp – ⌘K 🚀\n- Bước 6: đọc tệp – ⌘K 🚀\n- Bước 7: đọc tệp – ⌘K 🚀\n- Bước 8: đọc tệp – ⌘K 🚀\n- Bước 9: đọc tệp – ⌘K 🚀\n- Bước 10: đọc tệp – ⌘K 🚀 (cancelled)\n- Bước 11: đọc tệp – ⌘K 🚀 (in_progress)\n\n---\n\nTask gone-3 (\"Dọn dẹp\") stopped (its session ended).\n\nReply: (no text in its latest turn)"
+      ],
+      "expected": {
+        "kind": "tasks",
+        "updates": [
+          {
+            "taskId": "viet-7a",
+            "title": "Sửa lỗi “Đăng nhập” – ⌘K 🚀",
+            "status": "done",
+            "reply": "## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn",
+            "replyCut": 2134,
+            "waitingOn": [],
+            "steps": [
+              {
+                "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                "status": "completed"
+              },
+              {
+                "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                "status": "cancelled"
+              },
+              {
+                "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                "status": "in_progress"
+              }
+            ],
+            "stepCount": 11
+          },
+          {
+            "taskId": "gone-3",
+            "title": "Dọn dẹp",
+            "status": "exited",
+            "reply": "",
+            "replyCut": 0,
+            "waitingOn": [],
+            "steps": [],
+            "stepCount": 0
+          }
+        ]
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "legacy text format",
+      "args": [
+        "[Agent Studio] Task old-1 (\"Cũ – legacy 🧪\") finished its turn. Latest:\nAssistant: First part\n  • Read src/app.ts (completed)\n  • Bash npm test (failed)\nAssistant: Kết quả: xong 🎉\nsecond line\n… [120 characters omitted] …\nthe tail of the reply – còn lại\nWaiting for the user to approve: Bash rm -rf build\nError: boom\n(turn interrupted)"
+      ],
+      "expected": {
+        "kind": "tasks",
+        "updates": [
+          {
+            "taskId": "old-1",
+            "title": "Cũ – legacy 🧪",
+            "status": "done",
+            "reply": "the tail of the reply – còn lại",
+            "replyCut": 0,
+            "waitingOn": [
+              "Waiting for the user to approve: Bash rm -rf build"
+            ],
+            "steps": [
+              {
+                "title": "Read src/app.ts",
+                "status": "completed"
+              },
+              {
+                "title": "Bash npm test",
+                "status": "failed"
+              }
+            ],
+            "stepCount": 2,
+            "error": "boom",
+            "interrupted": true,
+            "clippedStart": true
+          }
+        ]
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "header not at the start → system note",
+      "args": [
+        "[Agent Studio] Note first.\n\nTask x-1 (\"X\") finished its turn."
+      ],
+      "expected": {
+        "kind": "system",
+        "text": "Note first.\n\nTask x-1 (\"X\") finished its turn."
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "bad _meta notice → parsed from the text",
+      "args": [
+        "[Agent Studio] Task team-rrss (\"Team: sort by recent\") finished its turn.\n\nReply:\nDone. **All checks pass.**\n\n- one\n- two\n\nSteps:\n- Read a.ts\n- Run tests (failed)",
+        {
+          "agentStudio": {
+            "notices": [
+              {
+                "kind": "task",
+                "taskId": 7
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "tasks",
+        "updates": [
+          {
+            "taskId": "team-rrss",
+            "title": "Team: sort by recent",
+            "status": "done",
+            "reply": "Done. **All checks pass.**\n\n- one\n- two",
+            "replyCut": 0,
+            "waitingOn": [],
+            "steps": [
+              {
+                "title": "Read a.ts",
+                "status": "completed"
+              },
+              {
+                "title": "Run tests",
+                "status": "failed"
+              }
+            ],
+            "stepCount": 2
+          }
+        ]
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "_meta notices win even without the prefix",
+      "args": [
+        "Nothing to see",
+        {
+          "agentStudio": {
+            "notices": [
+              {
+                "kind": "task",
+                "taskId": "team-rrss",
+                "title": "Team: sort by recent",
+                "status": "done",
+                "reply": "Done. **All checks pass.**\n\n- one\n- two",
+                "replyCut": 0,
+                "waitingOn": [],
+                "steps": [
+                  {
+                    "title": "Read a.ts",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Run tests",
+                    "status": "failed"
+                  }
+                ],
+                "stepCount": 2
+              },
+              {
+                "kind": "task",
+                "taskId": "pub-1x2y",
+                "title": "Publish",
+                "status": "waiting",
+                "reply": "",
+                "replyCut": 0,
+                "waitingOn": [
+                  "Waiting for the user to approve: Bash npm publish"
+                ],
+                "steps": [],
+                "stepCount": 0
+              },
+              {
+                "kind": "task",
+                "taskId": "bad-9",
+                "title": "Bad",
+                "status": "failed",
+                "reply": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "replyCut": 1000,
+                "waitingOn": [],
+                "error": "Internal error",
+                "interrupted": true,
+                "steps": [],
+                "stepCount": 0
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "tasks",
+        "updates": [
+          {
+            "taskId": "team-rrss",
+            "title": "Team: sort by recent",
+            "status": "done",
+            "reply": "Done. **All checks pass.**\n\n- one\n- two",
+            "replyCut": 0,
+            "waitingOn": [],
+            "steps": [
+              {
+                "title": "Read a.ts",
+                "status": "completed"
+              },
+              {
+                "title": "Run tests",
+                "status": "failed"
+              }
+            ],
+            "stepCount": 2
+          },
+          {
+            "taskId": "pub-1x2y",
+            "title": "Publish",
+            "status": "waiting",
+            "reply": "",
+            "replyCut": 0,
+            "waitingOn": [
+              "Waiting for the user to approve: Bash npm publish"
+            ],
+            "steps": [],
+            "stepCount": 0
+          },
+          {
+            "taskId": "bad-9",
+            "title": "Bad",
+            "status": "failed",
+            "reply": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "replyCut": 1000,
+            "waitingOn": [],
+            "error": "Internal error",
+            "interrupted": true,
+            "steps": [],
+            "stepCount": 0
+          }
+        ]
+      }
+    },
+    {
+      "fn": "parseAppMessage",
+      "name": "empty _meta notices → text",
+      "args": [
+        "[Agent Studio] Xin chào – tiếng Việt 👋",
+        {
+          "agentStudio": {
+            "notices": []
+          }
+        }
+      ],
+      "expected": {
+        "kind": "system",
+        "text": "Xin chào – tiếng Việt 👋"
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "cards via _meta",
+      "args": [
+        "[Agent Studio] Task team-rrss (\"Team: sort by recent\") finished its turn.\n\nReply:\nDone. **All checks pass.**\n\n- one\n- two\n\nSteps:\n- Read a.ts\n- Run tests (failed)\n\n---\n\nTask pub-1x2y (\"Publish\") is waiting for the user.\n\nReply: (no text in its latest turn)\n\nWaiting for the user to approve: Bash npm publish\n\n---\n\nTask bad-9 (\"Bad\") finished its turn with an error.\n\nReply:\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n[Reply cut here: 1000 more characters. read_task shows all of it.]\n\n(The turn was interrupted.)\n\nError: Internal error",
+        {
+          "agentStudio": {
+            "notices": [
+              {
+                "kind": "task",
+                "taskId": "team-rrss",
+                "title": "Team: sort by recent",
+                "status": "done",
+                "reply": "Done. **All checks pass.**\n\n- one\n- two",
+                "replyCut": 0,
+                "waitingOn": [],
+                "steps": [
+                  {
+                    "title": "Read a.ts",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Run tests",
+                    "status": "failed"
+                  }
+                ],
+                "stepCount": 2
+              },
+              {
+                "kind": "task",
+                "taskId": "pub-1x2y",
+                "title": "Publish",
+                "status": "waiting",
+                "reply": "",
+                "replyCut": 0,
+                "waitingOn": [
+                  "Waiting for the user to approve: Bash npm publish"
+                ],
+                "steps": [],
+                "stepCount": 0
+              },
+              {
+                "kind": "task",
+                "taskId": "bad-9",
+                "title": "Bad",
+                "status": "failed",
+                "reply": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "replyCut": 1000,
+                "waitingOn": [],
+                "error": "Internal error",
+                "interrupted": true,
+                "steps": [],
+                "stepCount": 0
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "tasks",
+        "cards": [
+          {
+            "titleTip": "Task team-rrss",
+            "chip": "Finished its turn",
+            "empty": null,
+            "leadNote": null,
+            "cutNote": null,
+            "interrupted": null,
+            "error": null,
+            "waiting": [],
+            "stepsLabel": "2 steps",
+            "earlierLabel": null,
+            "steps": [
+              {
+                "title": "Read a.ts",
+                "icon": "check"
+              },
+              {
+                "title": "Run tests",
+                "icon": "x"
+              }
+            ]
+          },
+          {
+            "titleTip": "Task pub-1x2y",
+            "chip": "Needs you",
+            "empty": "No reply text in its latest turn.",
+            "leadNote": null,
+            "cutNote": null,
+            "interrupted": null,
+            "error": null,
+            "waiting": [
+              "Waiting for the user to approve: Bash npm publish"
+            ],
+            "stepsLabel": null,
+            "earlierLabel": null,
+            "steps": []
+          },
+          {
+            "titleTip": "Task bad-9",
+            "chip": "Failed",
+            "empty": null,
+            "leadNote": null,
+            "cutNote": "Reply cut here (1,000 more characters in the task).",
+            "interrupted": "The turn was interrupted.",
+            "error": "Internal error",
+            "waiting": [],
+            "stepsLabel": null,
+            "earlierLabel": null,
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "non-ASCII cards via _meta",
+      "args": [
+        "[Agent Studio] Task viet-7a (\"Sửa lỗi “Đăng nhập” – ⌘K 🚀\") finished its turn.\n\nReply:\n## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn\n\n[Reply cut here: 2134 more characters. read_task shows all of it.]\n\nRecent steps (last 8 of 11):\n- Bước 4: đọc tệp – ⌘K 🚀\n- Bước 5: đọc tệp – ⌘K 🚀\n- Bước 6: đọc tệp – ⌘K 🚀\n- Bước 7: đọc tệp – ⌘K 🚀\n- Bước 8: đọc tệp – ⌘K 🚀\n- Bước 9: đọc tệp – ⌘K 🚀\n- Bước 10: đọc tệp – ⌘K 🚀 (cancelled)\n- Bước 11: đọc tệp – ⌘K 🚀 (in_progress)\n\n---\n\nTask gone-3 (\"Dọn dẹp\") stopped (its session ended).\n\nReply: (no text in its latest turn)",
+        {
+          "agentStudio": {
+            "notices": [
+              {
+                "kind": "task",
+                "taskId": "viet-7a",
+                "title": "Sửa lỗi “Đăng nhập” – ⌘K 🚀",
+                "status": "done",
+                "reply": "## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn",
+                "replyCut": 2134,
+                "waitingOn": [],
+                "steps": [
+                  {
+                    "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                    "status": "completed"
+                  },
+                  {
+                    "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                    "status": "cancelled"
+                  },
+                  {
+                    "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                    "status": "in_progress"
+                  }
+                ],
+                "stepCount": 11
+              },
+              {
+                "kind": "task",
+                "taskId": "gone-3",
+                "title": "Dọn dẹp",
+                "status": "exited",
+                "reply": "",
+                "replyCut": 0,
+                "waitingOn": [],
+                "steps": [],
+                "stepCount": 0
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "tasks",
+        "cards": [
+          {
+            "titleTip": "Task viet-7a",
+            "chip": "Finished its turn",
+            "empty": null,
+            "leadNote": null,
+            "cutNote": "Reply cut here (2,134 more characters in the task).",
+            "interrupted": null,
+            "error": null,
+            "waiting": [],
+            "stepsLabel": "11 steps",
+            "earlierLabel": "3 earlier steps",
+            "steps": [
+              {
+                "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                "icon": "circle-slash"
+              },
+              {
+                "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                "icon": "loader-circle"
+              }
+            ]
+          },
+          {
+            "titleTip": "Task gone-3",
+            "chip": "Session ended",
+            "empty": "No reply text in its latest turn.",
+            "leadNote": null,
+            "cutNote": null,
+            "interrupted": null,
+            "error": null,
+            "waiting": [],
+            "stepsLabel": null,
+            "earlierLabel": null,
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "non-ASCII cards via text",
+      "args": [
+        "[Agent Studio] Task viet-7a (\"Sửa lỗi “Đăng nhập” – ⌘K 🚀\") finished its turn.\n\nReply:\n## Kết quả\n\nĐã sửa xong. Tất cả kiểm thử đều qua ✅\n\nDòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn định. Dòng dài tiếng Việt có dấu – ổn\n\n[Reply cut here: 2134 more characters. read_task shows all of it.]\n\nRecent steps (last 8 of 11):\n- Bước 4: đọc tệp – ⌘K 🚀\n- Bước 5: đọc tệp – ⌘K 🚀\n- Bước 6: đọc tệp – ⌘K 🚀\n- Bước 7: đọc tệp – ⌘K 🚀\n- Bước 8: đọc tệp – ⌘K 🚀\n- Bước 9: đọc tệp – ⌘K 🚀\n- Bước 10: đọc tệp – ⌘K 🚀 (cancelled)\n- Bước 11: đọc tệp – ⌘K 🚀 (in_progress)\n\n---\n\nTask gone-3 (\"Dọn dẹp\") stopped (its session ended).\n\nReply: (no text in its latest turn)"
+      ],
+      "expected": {
+        "kind": "tasks",
+        "cards": [
+          {
+            "titleTip": "Task viet-7a",
+            "chip": "Finished its turn",
+            "empty": null,
+            "leadNote": null,
+            "cutNote": "Reply cut here (2,134 more characters in the task).",
+            "interrupted": null,
+            "error": null,
+            "waiting": [],
+            "stepsLabel": "11 steps",
+            "earlierLabel": "3 earlier steps",
+            "steps": [
+              {
+                "title": "Bước 4: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 5: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 6: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 7: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 8: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 9: đọc tệp – ⌘K 🚀",
+                "icon": "check"
+              },
+              {
+                "title": "Bước 10: đọc tệp – ⌘K 🚀",
+                "icon": "circle-slash"
+              },
+              {
+                "title": "Bước 11: đọc tệp – ⌘K 🚀",
+                "icon": "loader-circle"
+              }
+            ]
+          },
+          {
+            "titleTip": "Task gone-3",
+            "chip": "Session ended",
+            "empty": "No reply text in its latest turn.",
+            "leadNote": null,
+            "cutNote": null,
+            "interrupted": null,
+            "error": null,
+            "waiting": [],
+            "stepsLabel": null,
+            "earlierLabel": null,
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "legacy cards",
+      "args": [
+        "[Agent Studio] Task old-1 (\"Cũ – legacy 🧪\") finished its turn. Latest:\nAssistant: First part\n  • Read src/app.ts (completed)\n  • Bash npm test (failed)\nAssistant: Kết quả: xong 🎉\nsecond line\n… [120 characters omitted] …\nthe tail of the reply – còn lại\nWaiting for the user to approve: Bash rm -rf build\nError: boom\n(turn interrupted)"
+      ],
+      "expected": {
+        "kind": "tasks",
+        "cards": [
+          {
+            "titleTip": "Task old-1",
+            "chip": "Finished its turn",
+            "empty": null,
+            "leadNote": "…",
+            "cutNote": null,
+            "interrupted": "The turn was interrupted.",
+            "error": "boom",
+            "waiting": [
+              "Waiting for the user to approve: Bash rm -rf build"
+            ],
+            "stepsLabel": "2 steps",
+            "earlierLabel": null,
+            "steps": [
+              {
+                "title": "Read src/app.ts",
+                "icon": "check"
+              },
+              {
+                "title": "Bash npm test",
+                "icon": "x"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "system line",
+      "args": [
+        "[Agent Studio] Phiên này sẽ khởi động lại – ⌘R"
+      ],
+      "expected": {
+        "kind": "system",
+        "from": "Agent Studio",
+        "text": "Phiên này sẽ khởi động lại – ⌘R"
+      }
+    },
+    {
+      "fn": "appMessageView",
+      "name": "a user prompt",
+      "args": [
+        "Hello"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "taskSession",
+      "name": "same agent as the chat",
+      "args": [
+        [
+          {
+            "id": "front",
+            "name": "front",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1"
+          },
+          {
+            "id": "t-a",
+            "name": "t-a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "team-rrss"
+          },
+          {
+            "id": "t-other",
+            "name": "t-other",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "bob-2",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "t-b",
+            "name": "t-b",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "plain",
+            "name": "plain",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        "front",
+        "pub-1x2y"
+      ],
+      "expected": "t-b"
+    },
+    {
+      "fn": "taskSession",
+      "name": "first task of that id when the chat has no agent",
+      "args": [
+        [
+          {
+            "id": "front",
+            "name": "front",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1"
+          },
+          {
+            "id": "t-a",
+            "name": "t-a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "team-rrss"
+          },
+          {
+            "id": "t-other",
+            "name": "t-other",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "bob-2",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "t-b",
+            "name": "t-b",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "plain",
+            "name": "plain",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        "plain",
+        "pub-1x2y"
+      ],
+      "expected": "t-other"
+    },
+    {
+      "fn": "taskSession",
+      "name": "unknown chat: any agent",
+      "args": [
+        [
+          {
+            "id": "front",
+            "name": "front",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1"
+          },
+          {
+            "id": "t-a",
+            "name": "t-a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "team-rrss"
+          },
+          {
+            "id": "t-other",
+            "name": "t-other",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "bob-2",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "t-b",
+            "name": "t-b",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "plain",
+            "name": "plain",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        "nope",
+        "team-rrss"
+      ],
+      "expected": "t-a"
+    },
+    {
+      "fn": "taskSession",
+      "name": "unknown task → no button",
+      "args": [
+        [
+          {
+            "id": "front",
+            "name": "front",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1"
+          },
+          {
+            "id": "t-a",
+            "name": "t-a",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "team-rrss"
+          },
+          {
+            "id": "t-other",
+            "name": "t-other",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "bob-2",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "t-b",
+            "name": "t-b",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1",
+            "agentTask": "pub-1x2y"
+          },
+          {
+            "id": "plain",
+            "name": "plain",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z"
+          }
+        ],
+        "front",
+        "zzz-0"
+      ],
+      "expected": null
+    },
+    {
+      "fn": "taskSession",
+      "name": "task of another agent only → no button",
+      "args": [
+        [
+          {
+            "id": "front",
+            "name": "front",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "mia-1"
+          },
+          {
+            "id": "t-other",
+            "name": "t-other",
+            "mode": "acp",
+            "status": "running",
+            "cwd": "/w",
+            "createdAt": "2026-12-24T12:00:00.000Z",
+            "agentId": "bob-2",
+            "agentTask": "pub-1x2y"
+          }
+        ],
+        "front",
+        "pub-1x2y"
+      ],
+      "expected": null
     }
   ]
 }
