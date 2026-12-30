@@ -204,9 +204,9 @@ impl TestSshd {
         self.dir.join("known_hosts")
     }
 
-    /// The masters' sockets.
+    /// The masters' sockets (a space in the name, like "Application Support").
     pub fn control_dir(&self) -> PathBuf {
-        self.dir.join("c")
+        self.dir.join("c d")
     }
 
     pub fn key(&self, name: &str) -> PathBuf {

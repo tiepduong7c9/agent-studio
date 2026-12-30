@@ -147,6 +147,26 @@ Use the packaged app (below). Nothing here was run against a real host or the re
 6. **Changed key** (optional): edit that host's line in `~/.ssh/known_hosts` to another key →
    Connect → refused with the `ssh-keygen -R` hint; restore the line.
 
-## Numbers
+## Screenshots (probe `hosts`)
 
-(see "Checks" below)
+`p3-m1-connect.png` (the dialog), `p3-m1-host-key.png` (new host key + fingerprint),
+`p3-m1-passphrase.png` (a wrong passphrase, retry), `p3-m1-password.png`, `p3-m1-status.png`
+(the status bar item), `p3-m1-error.png` (auth failed inline), `p3-m1-changed-key.png`,
+`p3-m1-saved.png` (saved hosts after the Electron import).
+
+## Checks and numbers (2026-12-30, Apple Silicon)
+
+- `cargo build`, `cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets
+  -- -D warnings` with and without `--features screenshot`, `cargo fmt --check`: all pass.
+- `npm ci --ignore-scripts` (root and engine), `npm test` (1032 + 84 pass), `npx tsc --noEmit
+  -p tsconfig.web.json`, `electron-vite build`: pass. No engine change.
+- `scripts/probes.sh all load`, run once: all 15 pass first time (composer 47, cards 32, media
+  15, m5 55, stress 19, roster 43, agents 68, tasks 28, board 75, accounts 76, theme 40, links
+  44, transfer 53, **hosts 49**, load 23); none took focus.
+- Exec over the master: ~10–25 ms per command; kill -9 of the master → next command answered
+  in < 1 s (reconnect).
+- Release binary 37,944,800 bytes, **+0.57 MB** vs P2-M8 (37,371,104); `.app` 38 MB
+  (ad-hoc signed by the script here). No new crate (serde / serde_json were already in the
+  workspace; `host` now uses them directly).
+- Not run: Linux CI (P3-M6); a real host, a real password and the login Keychain (by hand,
+  above).
